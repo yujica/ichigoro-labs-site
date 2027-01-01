@@ -1476,6 +1476,26 @@ assert.deepEqual(await p.evaluate(async encoded=>{
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS reference exchange, project and loose scopes, notes and status',f75)
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';const ch=makeChapter('第一夜'),pg=ch.pages[0],q=makePage('2ページ');ch.pages.push(q);z.chapters=[ch];ch.v2=extraChapter(ch);pg.v2=extraPage(pg);q.v2=extraPage(q);q.dialogue='まだ下書き';
+ const proposal=(type,t,image='')=>createRecord(t,t,{type,source:'検証',image});
+ const story=proposal('plot','灯台が光る');ch.v2.plot=[story];ch.v2.adopted=story.id;
+ const img=practiceArt();pg.v2.versions=[proposal('text','旧稿'),proposal('text','新稿'),proposal('image','絵',img),proposal('final','完成',img)];
+ for(const a of pg.v2.versions)recordAdoption(pg,ch,a.type,a.id,'正式採用');
+ z.name='海辺の窓口76';save();location.hash='inbox'
+});
+await p.waitForSelector('[data-v2=inboxPaste]');await click('[data-v2=inboxPaste]');
+const block76=(n,ai,body)=>['---','schemaVersion: 1','作品: 海辺の窓口76','話: 1','page: '+n,'kind: textname','sourceAI: '+ai,'---',body].join('\n'),input76=[block76(1,'Claude','別案の台詞'),block76(2,'Gemini','夜明けの台詞'),block76(99,'ChatGPT','範囲外')].join('\n\n');
+await p.$eval('dialog textarea[name=text]',(x,t)=>x.value=t,input76);await click('dialog button[value=ok]');await p.waitForSelector('[data-v2=fileTargets]');
+assert.deepEqual(await p.evaluate(()=>[project().v2.inbox.length,batchTargets().length]),[3,2]);
+assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await click('[data-v2=fileTargets]');await click('dialog button[value=cancel]');assert.equal(await p.$eval('dialog',d=>d.open),false);assert.equal(await p.evaluate(()=>batchTargets().length),2);
+await click('[data-v2=fileTargets]');await click('dialog button[value=ok]');await p.waitForFunction(()=>batchTargets().length===0);await p.reload();await p.waitForSelector('[data-v2=inboxPaste]');
+assert.deepEqual(await p.evaluate(()=>[...chapter().pages.map(x=>[x.v2.versions[0].text,x.v2.versions[0].source]),project().v2.inbox.filter(x=>x.status==='pending').length,page().v2.versions.find(x=>x.id===page().v2.adopted.text).text]),[['別案の台詞','Claude'],['夜明けの台詞','Gemini'],1,'新稿']);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS bulk routing, cancel, unresolved, per-page sources and no adoption')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

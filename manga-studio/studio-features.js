@@ -348,7 +348,67 @@ function drawingFiles(d){
  return d.images.map(x=>new File([Uint8Array.from(atob(x.image.split(',')[1]),c=>c.charCodeAt(0))],x.title+'.'+imageExt(x.image),{type:x.image.slice(5,x.image.indexOf(';'))}))
 }
 function renderVersions(){const pg=page(),v=pg.v2;const list=v.versions.filter(x=>x.type===verType);const current=list.find(x=>x.id===v.adopted[verType]);xPage('story','versions','正式版・制作履歴','候補を追加し、比較して採用します。採用しても以前の版は残ります。','<div class="surface x-pad"><div class="row">'+pagePicker()+'</div><div class="actions">'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKINGの画像ネームを追加','receiveNames')+vb('全ページをMMB用JSONに保存','sendNames')+'</div><div class="x-pillnav">'+Object.entries(VTYPE).map(([k,n])=>vb(n+(v.adopted[k]?' ✓':''),'verType','data-kind="'+k+'"',k===verType?'primary':'secondary')).join('')+'</div></div><div class="stack" style="margin-top:15px">'+(verType==='final'?drawingPanel():'')+reviewButtons()+comparisonTools(list)+section('現在の正式版',current?cardRecord(current,vb('採用を解除','unadopt',xid(current.id))+vb('コピー','copyVersion',xid(current.id))+vb('書き出し','exportVersion',xid(current.id))):'<div class="empty">採用された版はありません。</div>')+section('候補・版の履歴',list.map(a=>cardRecord({...a,status:v.adopted[verType]===a.id?'採用中':a.status==='一部採用'?'一部採用':a.source||'候補'},vb('この版を採用','adoptVersion',xid(a.id),'primary')+vb('新しい修正版','revVersion',xid(a.id))+vb('コピー','copyVersion',xid(a.id))+vb('メモ','versionMemo',xid(a.id))+vb('削除','deleteVersion',xid(a.id),'danger'))).join('')||'<div class="empty">案や画像を追加してください。</div>',vb('＋ 候補を追加','addVersion','','primary'))+section('採用の履歴',(v.adoptions||[]).filter(x=>x.type===verType).map(x=>cardRecord({...x,status:x.source||'',date:dateLabel(x.created)})).join('')||'<p>記録はありません。旧版の採用日時は不明です。</p>')+section('ページ検収',xfield('検収メモ','page.notes',v.notes)+'<div class="actions">'+vb('脚本から候補にする','scriptVersion')+vb('現在のネームを画像候補に','boardVersion')+vb(v.publish?'公開済みを解除':'公開済みにする','publishPage')+'</div>')+'</div>');bindPagePicker()}
-function renderInbox(){const v=v2p(),arr=v.inbox.filter(x=>x.status===inboxFilter);xPage('story','inbox','AI案の受信箱','AI回答を原文のまま取り込み、作品や話・ページへ仕分けます。正式版は自動で変更しません。','<div class="surface x-pad"><div class="x-pillnav">'+[['pending','確認待ち'],['registered','登録済み'],['reference','資料'],['archived','片付け']].map(([k,n])=>vb(n+' '+v.inbox.filter(x=>x.status===k).length,'inboxFilter','data-kind="'+k+'"',inboxFilter===k?'primary':'secondary')).join('')+'</div><div class="actions">'+vb('貼り付けて取り込む','inboxPaste','','primary')+vb('ファイルを選ぶ','inboxFiles')+vb('コマ割りを貼り付ける','pasteDraft')+vb('編集用下書きを開く','openEditable')+vb('AI回答テンプレート','inboxTemplate')+'</div></div><div class="stack" style="margin-top:14px">'+(arr.map(a=>cardRecord(a,answerButton(a)+(a.text?.includes('mmb-name-draft')?vb('コマ割りに変換','inboxDraft',xid(a.id)):'')+vb('候補へ振り分け','inboxAssign',xid(a.id),'primary')+vb('資料へ','inboxReference',xid(a.id))+vb(a.status==='archived'?'確認待ちに戻す':'片付け','inboxArchive',xid(a.id))+vb('原文コピー','copyRecord',xkind('inbox')+' '+xid(a.id)))).join('')||'<div class="empty">現在この分類には項目がありません。</div>')+'</div>')}
+
+function routingHeader(raw){
+ const h=raw.match(/^\s*---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/),data=Object.create(null);
+ if(!h)return {data,text:raw};
+ for(const row of h[1].split(/\r?\n/)){
+  const n=row.search(/[:：]/),k=row.slice(0,n).trim();
+  if(n<1||Object.hasOwn(data,k))return {data:Object.create(null),text:raw};
+  data[k]=row.slice(n+1).trim()
+ }
+ return {data,text:raw.slice(h[0].length).trim()}
+}
+function receiveBlocks(raw,title,source){
+ const blocks=raw.split(/\r?\n(?=---[ \t]*\r?\n(?:schemaVersion|workId|作品|requestId)[:：])/);
+ if(blocks.length>1000||blocks.some(x=>x.length>30000))return [];
+ return blocks.filter(x=>x.trim()).map(x=>{
+  const {data,text}=routingHeader(x);
+  return createRecord(textLimit(title||text.split(/\r?\n/)[0]||'AIの回答',300),x,{source:textLimit(data.sourceAI||source,100),status:'pending'})
+ })
+}
+function routeAnswer(x){
+ if(x.status!=='pending')return;
+ const {data:d,text}=routingHeader(x.text),type=new Map([['textname','text'],['imagename','image'],['story','plot']]).get(d.kind);
+ if(!type||!text||d.schemaVersion&&d.schemaVersion!=='1')return;
+ const works=state.projects.filter(p=>d.workId?d.workId==='work_'+p.id||d.workId===p.id:d.作品===p.name);
+ if(works.length!==1)return;
+ const p=works[0],chs=p.chapters.filter((ch,i)=>d.episodeId?d.episodeId==='ep_'+ch.id||d.episodeId===ch.id:String(episodeNumber(ch,i))===d.話);
+
+ if(chs.length!==1)return;
+ const ch=chs[0],pg=type==='plot'?null:ch.pages[Number(d.page)-1];
+ if(type!=='plot'&&(!pg||!/^[1-9]\d*$/.test(d.page)))return;
+ const list=pg?pg.v2.versions:ch.v2.plot;
+ if(list.some(a=>a.text===text&&(!pg||a.type===type)))return;
+ const base=pg?pg.v2.adopted[type]:ch.v2.adopted;
+ if(d.baseVersionId&&d.baseVersionId!=='ms_'+base)return;
+ return {x,p,ch,pg,type,text,list,label:p.name+' / '+ch.title+(pg?' / '+d.page+'ページ':'')+' / '+VTYPE[type]}
+}
+function batchTargets(){
+ const rows=[],seen=new Map();
+ for(const x of project().v2.inbox){
+  const a=routeAnswer(x);if(!a)continue;
+  if(!seen.has(a.list))seen.set(a.list,new Set());
+  const keys=seen.get(a.list),key=a.type+'\n'+a.text;
+  if(keys.has(key)||keys.size+a.list.length>=(a.pg?1000:300))continue;
+  keys.add(key);rows.push(a)
+ }
+ return rows
+}
+async function fileTargets(id){
+ const rows=batchTargets().filter(a=>!id||a.x.id===id);
+ if(!rows.length)return toast('重複や登録先を確認してください');
+ if(!await dialog(rows.length+'件を候補として登録','<p>採用内容は変わりません。原文はこの受信箱に残ります。</p>'+rows.map(a=>'<article class="candidate"><strong>'+esc(a.label)+'</strong><p>'+esc(a.x.source)+'</p><p>'+esc(a.text)+'</p></article>').join(''),prepareMerge))return;
+
+ const changes=[];
+ for(const {x,ch,pg,list,text,type} of rows){
+  const item=createRecord(x.title,text,{source:x.source,type,from:x.id});
+  changes.push({x,before:{...x},list,item});list.unshift(item);Object.assign(x,{status:'registered',chapterId:ch.id,pageId:pg?.id||'',type,to:item.id})
+ }
+ if(!await flush()){for(const {x,before,list,item} of changes){const i=list.indexOf(item);if(i>=0)list.splice(i,1);Object.assign(x,before)}return toast('保存できないため取り消しました')}
+ render();toast(rows.length+'件を候補に登録しました')
+}
+function renderInbox(){const ready=new Map(batchTargets().map(a=>[a.x.id,a.label])),v=v2p(),arr=v.inbox.filter(x=>x.status===inboxFilter);xPage('story','inbox','AI案の受信箱','AI回答を原文のまま取り込み、作品や話・ページへ仕分けます。正式版は自動で変更しません。','<div class="surface x-pad"><div class="x-pillnav">'+[['pending','確認待ち'],['registered','登録済み'],['reference','資料'],['archived','片付け']].map(([k,n])=>vb(n+' '+v.inbox.filter(x=>x.status===k).length,'inboxFilter','data-kind="'+k+'"',inboxFilter===k?'primary':'secondary')).join('')+'</div><div class="actions">'+(ready.size&&inboxFilter==='pending'?vb('振り分け可能な'+ready.size+'件をまとめて登録','fileTargets','','primary'):'')+vb('貼り付けて取り込む','inboxPaste','','primary')+vb('ファイルを選ぶ','inboxFiles')+vb('コマ割りを貼り付ける','pasteDraft')+vb('編集用下書きを開く','openEditable')+vb('AI回答テンプレート','inboxTemplate')+'</div></div><div class="stack" style="margin-top:14px">'+(arr.map(a=>cardRecord(a,(ready.has(a.id)?vb(esc(ready.get(a.id))+' に登録','fileTargets',xid(a.id)):'')+answerButton(a)+(a.text?.includes('mmb-name-draft')?vb('コマ割りに変換','inboxDraft',xid(a.id)):'')+vb('候補へ振り分け','inboxAssign',xid(a.id),'primary')+vb('資料へ','inboxReference',xid(a.id))+vb(a.status==='archived'?'確認待ちに戻す':'片付け','inboxArchive',xid(a.id))+vb('原文コピー','copyRecord',xkind('inbox')+' '+xid(a.id)))).join('')||'<div class="empty">現在この分類には項目がありません。</div>')+'</div>')}
 function libraryIndex(){let p=project(),v=p.v2,rows=[];for(const k of ['library','decisions','memory','rules','foreshadow','timeline','inbox','prompts'])for(const a of v[k])rows.push({...a,indexKind:k});for(const c of p.characters)rows.push({title:c.name,text:castFull(c),indexKind:'character'});for(const ch of p.chapters)for(const pg of ch.pages){rows.push({title:ch.title+' / '+pg.title,text:pg.summary+'\n'+pg.dialogue,indexKind:'page'});for(const a of pg.v2.versions)rows.push({...a,indexKind:pg.v2.adopted[a.type]===a.id?'official':'versions',title:pg.title+' / '+a.title})}return rows}
 function renderLibrary(){let rows=libraryIndex().filter(x=>(!libraryFilter||x.indexKind===libraryFilter)&&matches(libraryQuery,x.title,x.text,x.memo,x.tags));xPage('story','library','資料庫・横断検索','正式版・AI案・キャラクター・ルール・制作記録・伏線をまとめて検索します。','<div class="surface x-pad"><div class="split"><label class="field">キーワード<input id="libraryQuery" value="'+esc(libraryQuery)+'" placeholder="複数語で検索"></label><label class="field">種類<select id="libraryFilter"><option value="">全種類</option>'+[['official','正式版'],['versions','候補'],['library','資料'],['inbox','受信箱'],['decisions','決定事項'],['memory','制作メモ'],['rules','制作ルール'],['foreshadow','伏線'],['timeline','時系列'],['character','人物'],['page','話・ページ'],['prompts','プロンプト']].map(([k,n])=>'<option value="'+k+'" '+(libraryFilter===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></div><div class="stack" style="margin-top:14px">'+rows.slice(0,200).map(a=>cardRecord(a,(a.indexKind==='library'?vb('編集','editRecord',xkind('library')+' '+xid(a.id))+vb('ごみ箱','trashRecord',xkind('library')+' '+xid(a.id),'danger'):''))).join('')+'</div>',vb('＋ 資料を追加','addRecord',xkind('library'),'primary')+vb('ファイルを選ぶ','libraryFiles'));X('libraryQuery').onchange=e=>{libraryQuery=e.target.value;render()};X('libraryFilter').onchange=e=>{libraryFilter=e.target.value;render()}}
 const rulePurposes={all:'すべての依頼',story:'ストーリー案',textname:'テキストネーム',imagename:'画像ネームのプロンプト'};
@@ -917,7 +977,8 @@ case'boardVersion':{const cv=document.createElement('canvas');cv.width=PW;cv.hei
 case'publishPage':if(!pv.publish&&!pv.adopted.final){toast('完成原稿を採用してから公開済みにしてください');return}pv.publish=!pv.publish;break;
 case'inboxFilter':inboxFilter=kind;render();return;
 case'reviewOpen':await showReview(v.inbox.find(z=>z.id===k));return;
-case'inboxPaste':{let r=await dialog('AIの回答を受信','<label class="field">タイトル<input name="title" placeholder="AIの回答"></label><label class="field">生成AI・モデル<input name="source"></label><label class="field">原文<textarea name="text" rows="10" required></textarea></label>');if(!r||!r.text.trim())return;v.inbox.unshift(createRecord(r.title||'AI回答',r.text,{source:r.source,status:'pending'}));break}
+case'fileTargets':return fileTargets(k);
+case'inboxPaste':{let r=await dialog('AIの回答を受信','<label class="field">タイトル<input name="title" placeholder="AIの回答"></label><label class="field">生成AI・モデル<input name="source"></label><label class="field">原文<textarea name="text" rows="10" required></textarea></label>');if(!r||!r.text.trim())return;const rows=receiveBlocks(r.text,r.title,r.source);if(!rows.length||rows.length+v.inbox.length>1000)return toast('1件3万字、合計1000件までです');v.inbox.unshift(...rows);inboxFilter='pending';break}
 case'inboxFiles':case'libraryFiles':{const fs=await filePick('.md,.txt,.json,text/plain,text/markdown,application/json',true);let arr=a==='inboxFiles'?v.inbox:libWork==='_loose'?state.v2.looseDocs:libWork?state.projects.find(x=>x.id===libWork)?.v2.library:v.library;
  if(!arr||!fs.length)return;
  if(fs.length>100||arr.length+fs.length>1000)return toast('一度に100件、保存先に合計1000件までです');
@@ -926,11 +987,11 @@ case'inboxFiles':case'libraryFiles':{const fs=await filePick('.md,.txt,.json,tex
   if(f.size>2*1024*1024)return toast('2MBを超えるファイルがあるため取り込みを中止しました');
   const body=await f.text();
   if(body.length>30000)return toast('3万字を超えるファイルがあります。分割して取り込んでください');
-  incoming.push(createRecord(f.name,body,{status:a==='inboxFiles'?'pending':'未整理',source:'ファイル'}))
+  if(a==='inboxFiles'){const rows=receiveBlocks(body,f.name,'ファイル');if(!rows.length||arr.length+incoming.length+rows.length>1000)return toast('原文の件数を確認してください');incoming.push(...rows)}else incoming.push(createRecord(f.name,body,{status:'未整理',source:'ファイル'}))
  }
  arr.unshift(...incoming);if(a==='libraryFiles'){libPage=0;libOrder=libraryQuery=libraryFilter=''}break}
 case'inboxTemplate':await copy('以下の作品・話・ページの案を提示してください。\n作品：'+p.name+'\n話：'+ch.title+'\nページ：'+pg.title+'\n種類：ストーリー／テキストネーム／画像ネーム構成／完成原稿\n案は候補として扱い、正式版を自動更新しない。');return;
-case'inboxAssign':{let x=v.inbox.find(x=>x.id===k);if(!x)return;let r=await dialog('候補へ振り分け','<label class="field">対象ページ<select name="pageId">'+p.chapters.flatMap(ch=>ch.pages.map(pg=>'<option value="'+esc(pg.id)+'" '+(pg.id===pageId?'selected':'')+'>'+esc(ch.title+' / '+pg.title)+'</option>')).join('')+'</select></label><label class="field">種類<select name="type">'+Object.entries(VTYPE).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')+'</select></label>');if(!r)return;let t=p.chapters.flatMap(ch=>ch.pages).find(pg=>pg.id===r.pageId);if(!t)return;t.v2.versions.unshift(createRecord(x.title,x.text,{source:x.source,type:r.type}));x.status='registered';x.pageId=t.id;break}
+case'inboxAssign':{let x=v.inbox.find(x=>x.id===k);if(!x)return;let r=await dialog('候補へ振り分け','<label class="field">対象ページ<select name="pageId">'+p.chapters.flatMap(ch=>ch.pages.map(pg=>'<option value="'+esc(pg.id)+'" '+(pg.id===pageId?'selected':'')+'>'+esc(ch.title+' / '+pg.title)+'</option>')).join('')+'</select></label><label class="field">種類<select name="type">'+Object.entries(VTYPE).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')+'</select></label>');if(!r)return;let t=p.chapters.flatMap(ch=>ch.pages).find(pg=>pg.id===r.pageId);if(!t)return;const parent=p.chapters.find(z=>z.pages.includes(t)),list=r.type==='plot'?parent.v2.plot:t.v2.versions,body=routingHeader(x.text).text||x.text;if(list.length>=(r.type==='plot'?300:1000)||list.some(y=>y.type===r.type&&y.text===body))return toast('候補の重複や上限を確認してください');const item=createRecord(x.title,body,{source:x.source,type:r.type,from:x.id});list.unshift(item);x.status='registered';x.pageId=r.type==='plot'?'':t.id;x.chapterId=parent.id;x.to=item.id;break}
 case'libAdd':case'libEdit':case'libSorted':{
  const listFor=key=>key==='_loose'?state.v2.looseDocs:state.projects.find(x=>x.id===key)?.v2.library;
  const arr=listFor(kind),old=arr?.find(x=>x.id===k);if(!arr||a!=='libAdd'&&!old)return;

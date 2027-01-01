@@ -45,3 +45,6 @@ dialog.merge-dialog{width:min(820px,94vw)}
 .recent-images img{width:100%;height:112px;object-fit:contain}
 #castTools .output-choice{min-height:48px}
 #castTools input[type=checkbox]{width:22px;height:22px}
+
+#app button[data-v2="fileTargets"]{white-space:normal;overflow-wrap:anywhere;max-width:100%;min-width:0}
+#app .candidate{min-width:0;overflow-wrap:anywhere}
