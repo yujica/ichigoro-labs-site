@@ -375,12 +375,59 @@ if(f?.v2?.locked)for(const el of a.querySelectorAll('[data-fig],[data-boardfield
 if(findOverlay()?.x.locked)for(const el of a.querySelectorAll('[data-boardfield^="object."],[data-v2="deleteOverlay"],[data-v2="flipOverlay"],[data-v2="toggleVertical"],[data-v2="toggleTail"],[data-v2="toggleOutside"],[data-v2="toggleOverflow"]'))el.disabled=true;
 if(pg.board.panels.some(x=>x.v2.locked))for(const button of a.querySelectorAll('[data-action="layout"]'))button.disabled=true;
 const bg=a.querySelector('[data-boardfield="panel.backdrop"]');if(bg)bg.addEventListener('input',pushUndo)}
+function dragStore(b,i,key){
+ const pn=b.panels[i];return key==='figures'?pn.figures:pn.v2[key]
+}
+function dragStart(item,key,r,x,y,pointer){
+ const b=page().board,origin=panelIndex;
+ return {item,key,r,pointer,origin,current:origin,start:clone(item),dx:r.x+item.x*r.w-x,dy:r.y+item.y*r.h-y,
+  order:objectLayers(b).map(o=>o.x.id),previous:b.layerOrder,slot:dragStore(b,origin,key).indexOf(item)}
+}
+function dragAcross(d,x,y){
+ const b=page().board,px=x+d.dx,py=y+d.dy,hit=frontPanel(b,px,py);
+ let next=hit<0?d.current:hit;
+ const {item,key,start,r}=d,margin=key==='figures' ? .01 : .02;
+ if(next!==d.current&&dragStore(b,next,key).length>=({figures:20,parts:100,effects:80,bubbles:80})[key]){
+  if(d.blocked!==next)toast('移動先のコマにこれ以上配置できません');
+  d.blocked=next;return
+ }
+ const target=rectFor(next,b);
+ if(next!==d.current){
+  const from=dragStore(b,d.current,key),to=dragStore(b,next,key),slot=from.indexOf(item);
+  if(slot<0)return;
+  from.splice(slot,1);
+  if(next===d.origin)to.splice(d.slot,0,item);else to.push(item);
+  b.layerOrder=next===d.origin?d.previous:d.order;
+  d.current=panelIndex=next;
+  const factor=Math.min(r.w,r.h)/Math.min(target.w,target.h);
+  if(key==='figures'||key==='parts'){
+   item.scale=clamp(start.scale*factor,.01,60);
+   const spec=paperSpec(b.paper),m=page().v2.nativeCanvas?M:0;
+   const extent=q=>key==='parts'?1:Math.min(q.w*spec.width/(PW-2*m),q.h*spec.height/(PH-2*m));
+   (item.v2||item).exportFactor=(start.v2||start).exportFactor||1;
+   if(next!==d.origin)(item.v2||item).exportFactor*=start.scale*extent(r)/(item.scale*extent(target))
+  }else if(key==='bubbles'){
+   item.w=clamp(start.w*r.w/target.w,.01,24);item.h=clamp(start.h*r.h/target.h,.01,24)
+  }
+ }
+ item.x=clamp((px-target.x)/target.w,margin,1-margin);
+ item.y=clamp((py-target.y)/target.h,margin,1-margin)
+}
+function cancelTransfer(d){
+ const b=undoBoard.pop();
+ if(b)page().board=b;
+ panelIndex=d.origin
+}
+function restoreDragSelection(b){
+ const moved=objectLayers(b).find(o=>o.x.id===(selectedOverlay||figureId));
+ panelIndex=moved?.i??clamp(panelIndex,0,b.panels.length-1)
+}
 function attachOverlay(){const cv=X('paper');if(!cv)return;const point=e=>{let r=cv.getBoundingClientRect();return[(e.clientX-r.left)*PW/r.width,(e.clientY-r.top)*PH/r.height]};
 cv.addEventListener('pointerdown',e=>{if(boardMode!=='normal')return;let [x,y]=point(e),b=page().board,i=frontPanel(b,x,y);
  const active=findOverlay()?.x;if(active?.overflow){const box=rectFor(panelIndex,b);if(Math.abs((x-box.x)/box.w-active.x)<active.w/2&&Math.abs((y-box.y)/box.h-active.y)<active.h/2)i=panelIndex}
- if(i<0)return;const pn=b.panels[i].v2,r=rectFor(i,b);if(!pn)return;let ox=(x-r.x)/r.w,oy=(y-r.y)/r.h;let found=[...pn.bubbles,...pn.parts,...pn.effects].reverse().find(o=>o.id===selectedOverlay&&Math.abs(o.x-ox)<(o.w?o.w*.5:.08)&&Math.abs(o.y-oy)<(o.h?o.h*.5:.10));if(!found||selectedOverlay!==found.id)return;e.stopImmediatePropagation();e.preventDefault();panelIndex=i;if(found.locked)return;pushUndo();overlayDrag={o:found,r,pointer:e.pointerId};cv.setPointerCapture(e.pointerId)},true);
-cv.addEventListener('pointermove',e=>{if(!overlayDrag||e.pointerId!==overlayDrag.pointer)return;e.stopImmediatePropagation();let[x,y]=point(e),d=overlayDrag;d.o.x=clamp((x-d.r.x)/d.r.w,.02,.98);d.o.y=clamp((y-d.r.y)/d.r.h,.02,.98);drawPaper(cv,true)},true);
-cv.addEventListener('pointerup',e=>{if(!overlayDrag)return;e.stopImmediatePropagation();overlayDrag=null;done()},true)}
+ if(i<0)return;const pn=b.panels[i].v2,r=rectFor(i,b);if(!pn)return;let ox=(x-r.x)/r.w,oy=(y-r.y)/r.h;let found=[...pn.bubbles,...pn.parts,...pn.effects].reverse().find(o=>o.id===selectedOverlay&&Math.abs(o.x-ox)<(o.w?o.w*.5:.08)&&Math.abs(o.y-oy)<(o.h?o.h*.5:.10));if(!found||selectedOverlay!==found.id)return;e.stopImmediatePropagation();e.preventDefault();panelIndex=i;if(found.locked)return;pushUndo();overlayDrag=dragStart(found,pn.parts.includes(found)?'parts':pn.effects.includes(found)?'effects':'bubbles',r,x,y,e.pointerId);cv.setPointerCapture(e.pointerId)},true);
+cv.addEventListener('pointermove',e=>{if(!overlayDrag||e.pointerId!==overlayDrag.pointer)return;e.stopImmediatePropagation();let[x,y]=point(e),d=overlayDrag;dragAcross(d,x,y);drawPaper(cv,true)},true);
+for(const type of ['pointerup','pointercancel'])cv.addEventListener(type,e=>{if(!overlayDrag||overlayDrag.pointer!==e.pointerId)return;e.stopImmediatePropagation();if(type==='pointercancel')cancelTransfer(overlayDrag);overlayDrag=null;done()},true)}
 function makeBubble(text,speaker,shape='round'){return{id:id(),text,speaker,shape,voice:'normal',x:.65,y:.24,w:.36,h:.28,size:16,vertical:true,flip:false,tail:shape==='round'}}
 function makePart(kind,characterId){return{id:id(),kind,characterId,x:.5,y:.5,scale:.8,rotation:0,flip:false}}
 function templateName(pg=page()){return '# '+pg.title+'\n場所・時間：\n\n'+groupedPanels(pg).map((pn,i)=>'## '+(pn.scene===undefined?'所属なし':'コマ '+(i+1))+'\n状況：'+(pn.scene||'')+'\n表情・しぐさ・目線：\n'+(pn.bubble?'セリフ：'+pn.bubble+'\n':'')+(pn.v2?.bubbles||[]).map(b=>'セリフ（'+(project().characters.find(c=>c.id===b.speaker)?.name||'ナレーション')+'）「'+b.text+'」').join('\n')+'\n小道具・音・演出：'+(pn.v2?.effects||[]).map(o=>o.text).join('、')).join('\n\n')}
@@ -449,7 +496,7 @@ case'deletePanel':{if(b.panels.length<2)return false;if(!await confirmDelete('�
 case'mergePanel':{if(b.panels.length<2)return false;let rs=boardRects(),i=panelIndex,j=i+1<rs.length?i+1:i-1;if(b.panels[j].v2.locked){toast('隣のコマが固定されています');return false}if(!await confirmDelete('隣のコマと統合しますか？ 取り消しできます。'))return false;pushUndo();const aa=rs[i],bb=rs[j],x=Math.min(aa[0],bb[0]),y=Math.min(aa[1],bb[1]),rr=Math.max(aa[0]+aa[2],bb[0]+bb[2]),bot=Math.max(aa[1]+aa[3],bb[1]+bb[3]);const pa=b.panels[i],pb=b.panels[j];pa.figures.push(...pb.figures);pa.scene=[pa.scene,pb.scene].filter(Boolean).join(' / ');for(const key of ['bubbles','parts','effects'])pa.v2[key].push(...pb.v2[key]);rs[i]=[x,y,rr-x,bot-y];rs.splice(j,1);b.panels.splice(j,1);setRects(rs);panelIndex=i>j?i-1:i;break}
 case'replacePanel':{const [f]=await filePick('image/jpeg,image/png,image/webp');if(!f)return false;pushUndo();pn.replacement=await resizeImage(f);break}
 case'clearPanel':pushUndo();pn.replacement='';break;
-case'redoBoard':if(!redoStack.length)return false;undoBoard.push(clone(b));pg.board=redoStack.pop();panelIndex=clamp(panelIndex,0,pg.board.panels.length-1);figureId=figure()?.id||'';if(!findOverlay())selectedOverlay='';break;
+case'redoBoard':if(!redoStack.length)return false;undoBoard.push(clone(b));pg.board=redoStack.pop();restoreDragSelection(pg.board);figureId=figure()?.id||'';if(!findOverlay())selectedOverlay='';break;
 case'prevPage':case'nextPage':{const all=project().chapters.flatMap(ch=>ch.pages.map(pg=>[ch.id,pg.id])),i=all.findIndex(x=>x[1]===pageId),t=all[i+(a==='prevPage'?-1:1)];if(!t){toast('これ以上ページがありません');return false}[chapterId,pageId]=t;panelIndex=0;undoBoard=[];redoStack=[];selectedOverlay='';break}
 case'setPaper':{
  const aspectId=X('paperChoice')?.value;if(!Object.hasOwn(paperTypes,aspectId))return false;

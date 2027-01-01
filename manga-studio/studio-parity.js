@@ -562,7 +562,7 @@ function readEditable(raw){
     if(group==='figures'){
      const c=cast.get(o.characterId),f=makeFigure(c?.id||'',c?.color||colors[0]);
      f.pose=draftPoses[o.pose?.preset]||'立つ';f.joints=o.pose?.joints?poseAngles(o.pose.joints):clone(poseLibrary[f.pose]);
-     Object.assign(f,pos,{flipped:!!o.flipX,rotation:clamp(o.rotation??0,-180,180),scale:clamp((o.scale??1)*380/Math.min(w,h),.2,2.5)});
+     Object.assign(f,pos,{flipped:!!o.flipX,rotation:clamp(o.rotation??0,-180,180),scale:clamp((o.scale??1)*380/Math.min(w,h),.01,60)});
      f.v2=extraFigure(f,{owner,heads:o.body==="sd3"?3:o.body==="sd2"?2:0,locked:!!o.locked,facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing});
      layerIds.set(mid,f.id);pn.figures.push(f)
     }else if(group==='parts'){
@@ -572,7 +572,7 @@ function readEditable(raw){
      check(Number.isFinite(o.w)&&Number.isFinite(o.h));
      layerIds.set(mid,id());const at={id:layerIds.get(mid),owner,locked:!!o.locked,x:clamp(pos.x+.5*o.w/w,.02,.98),y:clamp(pos.y+.5*o.h/h,.02,.98),text:textLimit(o.dialogue||o.text,o.shape==='sfx'?200:1000)};
      if(o.shape==='sfx')v.effects.push({...at,size:28,rotation:0,style:Object.hasOwn(effectStyles,o.sfxStyle)?o.sfxStyle:'bold',vertical:false});
-     else v.bubbles.push({...at,speaker:ref(o.speakerId),shape:Object.hasOwn(sourceShapes,o.shape)?sourceShapes[o.shape]:'round',voice:Object.hasOwn(voiceOptions,o.voice)?o.voice:'normal',offscreen:!!o.offscreen,overflow:!!o.overflow,w:clamp(o.w/w,.12,.96),h:clamp(o.h/h,.08,.93),size:16,vertical:o.h>o.w,flip:!!o.flipX,tail:o.tailType!=='none'})
+     else v.bubbles.push({...at,speaker:ref(o.speakerId),shape:Object.hasOwn(sourceShapes,o.shape)?sourceShapes[o.shape]:'round',voice:Object.hasOwn(voiceOptions,o.voice)?o.voice:'normal',offscreen:!!o.offscreen,overflow:!!o.overflow,w:clamp(o.w/w,.01,24),h:clamp(o.h/h,.01,24),size:16,vertical:o.h>o.w,flip:!!o.flipX,tail:o.tailType!=='none'})
     }
    }
    check(pn.figures.length<=20&&v.parts.length<=100&&v.effects.length<=80&&v.bubbles.length<=80);
@@ -611,11 +611,11 @@ function editableFile(){
    z.panels[panelId]=o;q.panelIds.push(panelId);
    function add(group,kind,source,item){const id=uid(kind);layerKeys.set(id,source);z[group][id]={id,pageId,panelId,locked:false,...item};if((source.v2||source).owner)fixed.push([z[group][id],assignedIndex(pg.board,source,i)]);else o.memberIds.push(id);q.layerOrder.push(id)}
    for(const f of pn.figures){
-    add('figures','fig',f,{body:f.v2.heads?'sd'+f.v2.heads:undefined,locked:!!f.v2.locked,...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
+    add('figures','fig',f,{body:f.v2.heads?'sd'+f.v2.heads:undefined,locked:!!f.v2.locked,...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*(f.v2.exportFactor||1)*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
    }
    for(const a of v.parts){
     const kind=draftParts[PARTS.indexOf(a.kind)];if(!kind)throw Error('対応外のパーツがあります。ページ設定JSONで保存してください。');
-    add('parts','prt',a,{locked:!!a.locked,...point(a.x,a.y),characterId:refs.get(a.characterId)||null,kind,scale:a.scale,rotation:a.rotation,flipX:a.flip})
+    add('parts','prt',a,{locked:!!a.locked,...point(a.x,a.y),characterId:refs.get(a.characterId)||null,kind,scale:a.scale*(a.exportFactor||1),rotation:a.rotation,flipX:a.flip})
    }
    function bubble(b,sound){
     const w=b.w||.24,h=b.h||.16;

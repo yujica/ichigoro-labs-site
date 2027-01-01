@@ -137,6 +137,44 @@ if(native){
  fs.writeFileSync(path.join(out,'studio-editable.json'),JSON.stringify(edited));
  assert.ok(await p.evaluate(()=>{const r=editableFile(),z=readEditable(r);if(z.p.chapters[0].pages[0].board.panels[0].figures[0].v2.outfit!=='緑の上着')return false;r.project.pageOrder.push(r.project.pageOrder[0]);try{readEditable(r);return false}catch{return true}}));
  console.log('PASS editable draft: native import, right-to-left panels, pose, dialogue, speaker, SFX, parts, gaze, outfit, camera, export, reload and malformed file rejection');
+const move27=async overlay=>{
+ await p.$eval('#paper',el=>window.scrollBy(0,el.getBoundingClientRect().top-180));await new Promise(r=>setTimeout(r,320));
+ const [sx,sy,tx,ty]=await p.evaluate(overlay=>{
+  const box=X('paper').getBoundingClientRect(),r=rectFor(0),obj=overlay?v2pn().bubbles[0]:panel().figures[0];
+  const x=r.x+obj.x*r.w,y=r.y+obj.y*r.h;
+  const target=[M+236.738629*(PW-2*M)/1000,M+574.067176*(PH-2*M)/1778];
+  const toScreen=(u,v)=>[box.x+box.width*u/PW,box.y+box.height*v/PH];
+  return [...toScreen(x,y),...toScreen(...target)]
+ },overlay);
+ assert.equal(await p.evaluate((x,y)=>document.elementFromPoint(x,y)?.id,sx,sy),'paper');
+ await p.mouse.move(sx,sy);await p.mouse.down();await p.mouse.move(tx,ty,{steps:16});await p.mouse.up();await new Promise(r=>setTimeout(r,260))
+};
+const inspect27=async()=>p.evaluate(()=>{const z=editableFile().project,pg=z.pages[z.pageOrder[0]],f=z.figures[pg.layerOrder[0]],b=page().board,layer=objectLayers(b)[0],r=rectFor(layer.i);
+ return {i:layer.i,owner:pg.panelIds.indexOf(f.panelId),locked:!!f.panelFixed,x:f.x,y:f.y,scale:f.scale,visual:layer.x.scale*Math.min(r.w,r.h),count:pg.layerOrder.length}
+});
+const before27=await inspect27();
+await move27(false);
+const verify27=async fixed=>{
+ const o=await inspect27();
+ assert.equal(o.i,1);assert.equal(o.owner,fixed?0:1);assert.equal(o.locked,fixed);assert.equal(o.count,6);
+ assert.ok(Math.abs(o.x-236.738629)<6&&Math.abs(o.y-574.067176)<6,JSON.stringify(o));
+ assert.ok(Math.abs(o.scale-before27.scale)<1e-6&&Math.abs(o.visual-before27.visual)<1e-6)
+};
+await verify27(false);
+
+await click('[data-action=undoBoard]');assert.deepEqual(await inspect27(),before27);
+await click('[data-v2=redoBoard]');await verify27(false);
+await click('[data-action=undoBoard]');
+await p.select('[data-owner=figure]','0');await click('[data-v2=setOwner][data-target=figure]');
+await move27(false);await verify27(true);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');await verify27(true);
+fs.writeFileSync(path.join(out,'studio-drag27.json'),JSON.stringify(await p.evaluate(()=>editableFile())));
+await go('settings');
+const [restore27]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await restore27.accept([input]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
+await click('[data-v2=boardTool][data-kind=objects]');await click('[data-v2=selectOverlay]');
+await move27(true);
+assert.deepEqual(await p.evaluate(()=>page().board.panels.map(p=>p.v2.bubbles.length)),[0,1,0]);
+await click('[data-action=undoBoard]');assert.deepEqual(await p.evaluate(()=>page().board.panels.map(p=>p.v2.bubbles.length)),[1,0,0]);
+console.log('PASS cross-panel mouse drag, automatic and fixed membership, visual scale, native scale, layer, undo redo reload and balloon');
  await click('[data-v2=boardTool][data-kind=objects]');
  await click('[data-v2=lockFigure]');
  assert.ok(await p.evaluate(()=>figure().v2.locked&&document.querySelector('[data-fig=x]').disabled&&document.querySelector('[data-action=deleteFigure]').disabled));
