@@ -34,3 +34,11 @@ Run on isolated local browser, avoiding external CI and external network request
 Use environment variables PUPPETEER_MODULE and CHROME_HEADLESS_SHELL pointing to installed Puppeteer and Chrome Headless Shell. Tests use loopback only. The migration test reads the exact V1 Git commit and uses the same origin to upgrade the actual IndexedDB.
 
 Known unverified scope: third-party backup and exchange file formats, all of the reference apps' nuanced gestures and edge cases, semantic (as opposed to structural) consistency review, full fidelity of reference image handling, real-device Safari. Do not label this as full parity until those comparisons are completed. The published app uses distinct original design and original sample material.
+
+## 2027-01-01 independent second inspection
+
+Fresh isolated Chromium profiles and public sample data only. Inspected local record structures and native export actions. No source, sample data, or images from the other products are bundled.
+
+* CHARACTER BASE full ZIP v2 contains manifest and store data with separate original and thumbnail entries. The observed settings rows link a character, variant and world, with separate confirmation and lock state. The sample contains 24 rows for two people. Combined world overrides, relation change history, and fully compatible import remain open. Matching field counts alone do not establish parity.
+* MASTER BASE sample backup requires a second save action. Its proposal, adoption and manuscript records are separate. Adoption rows include previous and new proposal references and timestamp. Studio now logs page adoption transitions including removal. Prior timestamps cannot be reconstructed. Separate manuscript snapshots with revision reasons and per-source AI permissions need further checks.
+* BLOCKING stores page dimensions and layer order, panel point lists, overflow and lock state, independent figure framing, and dialogue/narration, speaker and tail type. Studio rectangular splits and overlay positioning do not cover all those states. Test diagonal panel editing, stacking order, locks, overflow, framing and tail controls separately. Sample-only backup did not expose an export action in the tested path. Test a new blank project separately.
