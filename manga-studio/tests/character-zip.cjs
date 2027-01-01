@@ -61,6 +61,22 @@ if(native){
  await fill('dialog [name=field0]','');await confirm();
  assert.equal(await p.evaluate(()=>Object.keys(branchRows(character(),'worlds')[0].fields).length),0);
  console.log('PASS native variant, common world across projects, per-character sparse overrides, reset and persistence');
+ await p.select('#xCharSelect',ids[0]);await click('[data-group=history][data-v2=detailTab]');
+ assert.deepEqual(await p.evaluate(()=>character().v2.history.map(x=>x.memo).sort()),['そら','ふゆ'].sort());
+ const histId=await p.evaluate(()=>character().v2.history.find(x=>x.type==='variants').id);
+ await click('[data-v2=restoreField][data-xid="'+histId+'"]');await confirm();
+ assert.ok(await p.evaluate(()=>{const c=character().v2;return !c.variants[0].fields['読み方']&&c.worlds[0].fields['読み方'].value==='そら'&&!c.fields['読み方']}));
+ await click('[data-v2=restoreField]');await confirm();
+ assert.equal(await p.evaluate(()=>character().v2.variants[0].fields['読み方'].value),'ふゆ');
+ await go('settings');await chooseZip(fileAt('exchange/timeline'));await confirm();
+ await p.reload();await p.waitForSelector('[data-v2=importCharZip]');
+ const actor=await p.evaluate(()=>project().characters.slice(-2).find(c=>c.v2.life.length).id);
+ await go('details');await p.select('#xCharSelect',actor);await click('[data-group=life][data-v2=detailTab]');
+ assert.deepEqual(await p.evaluate(()=>{const ev=character().v2.life[0];return [ev.title,ev.date,ev.status,ev.text,project().characters.slice(-2).some(x=>x.id!==character().id&&ev.tags.includes(x.id))]}),['架空の転校','12歳の夏','出会い','友達との約束',true]);
+ await click('[data-v2=editRecord][data-kind=life]');await fill('dialog [name=date]','冬休み');await click('dialog [data-life]:checked');await confirm();
+ await p.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='端末内保存');await p.reload();await p.waitForSelector('#xCharSelect');await p.select('#xCharSelect',actor);
+ assert.deepEqual(await p.evaluate(()=>[character().v2.life[0].date,character().v2.life[0].tags]),['冬休み',[]]);
+ console.log('PASS native history, scoped restore and undo, timeline links, edit and reload');
 }
 assert.ok(await p.evaluate(async()=>{
  const before=JSON.stringify(state);

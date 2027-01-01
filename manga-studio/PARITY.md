@@ -82,3 +82,14 @@ The Mac character-zip test imports the native file through the UI and verifies w
 Created a winter design and space world with separate readings on the same character in CHARACTER BASE 1.21.0. The public export uses character_variants, worlds, and character_settings with individual variantId or worldId values. The observed empty world_overrides store has no inferred mapping. A shared world name is visible across the workspace while individual changes are attached to the character. Previous local world records are retained. Empty inputs now inherit current base values. A design can store a generation prompt separately from notes.
 
 Mac browser tests/character-zip.cjs exercised native import, separate readings, visibility across two works, editing a second character in the same world, persistence, and clearing the override. Legacy independent variant test also passed. World relationships, imported change history, and branch-specific image palettes still need separate coverage.
+
+## Reference inspection and character records
+
+Mac mini public-page methods, 2027-01-01 JST. See yujica/hermes-agent-ops docs/19-zigxng-zrawl-search-scrape.md, docs/2026-12-29-agent-browser-macmini.md and docs/2026-12-31-firecrawl-blood-fcb.md.
+
+- firecrawl-local scrape gave no usable results for these three app roots (two unverifiable robots checks and one incomplete result).
+- Zrawl auto --public-only --no-daemon gave an error view for CHARACTER BASE and partial initial text for MANGA MASTER BASE and MANGA BLOCKING.
+- agent-browser isolated open and snapshot -i produced 40, 20 and 20 lines respectively, including structural nodes. These are not feature counts. Master and Blocking have guided entry screens. Blocking explicitly offers six practice topics and file exchange.
+- Isolated Puppeteer with disposable data is used to test interactions and exported results. Public browser output cannot establish private server behavior.
+
+CHARACTER BASE: native life_events with free text date, type, body and linked people now import using remapped IDs. Replayed an event with one related person and changed both its period and links through the UI. Imported character_history before and after values for variant and world settings. Restored a design reading without changing the base or shared world and reversed that restore. Mac tests/character-zip.cjs passed with the private exported fixtures. History for palette changes and event metadata outside the tested fields are not certified. Relationship history from the source app is separate.

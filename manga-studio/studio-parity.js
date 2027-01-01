@@ -67,7 +67,7 @@ async function prepareCharacterArchive(files){
    check(typeof w.id==='string'&&w.id&&!catalog.has(w.id)&&typeof w.name==='string'&&w.name.trim()&&catalog.size<300);
    catalog.set(w.id,createRecord(textLimit(w.name,300),textLimit(w.memo)))
   }
-  const unsupported=Object.keys(s).filter(k=>!['characters','character_settings','tags','assets','asset_links','app_settings','relationships','works','work_characters','relation_maps','worlds','character_variants'].includes(k)&&Array.isArray(s[k])&&s[k].length);
+  const unsupported=Object.keys(s).filter(k=>!['characters','character_settings','tags','assets','asset_links','app_settings','relationships','works','work_characters','relation_maps','worlds','character_variants','character_history','life_events'].includes(k)&&Array.isArray(s[k])&&s[k].length);
   warnings+=unsupported.reduce((n,k)=>n+s[k].length,0);
   for(const row of s.characters){
    check(typeof row.name==='string'&&row.name.trim()&&row.name.length<=150&&typeof row.id==='string'&&row.id&&!seen.has(row.id));seen.add(row.id);
@@ -99,6 +99,13 @@ async function prepareCharacterArchive(files){
     const link=profileLinks.get(key);if(link)c[link]=x.value.slice(0,link==='role'?100:20000);
     if(key==='イメージカラー'&&/^#[0-9a-f]{6}$/i.test(x.value))c.color=x.value
    }
+   for(const h of s.character_history||[]){
+    if(h.characterId!==row.id)continue;
+    const title=archiveKeys.get(h.fieldKey),scope=h.worldId?catalog.get(h.worldId):h.variantId?variants.get(h.variantId):null;
+    if(!title||h.fieldKey==='imageColors'||((h.worldId||h.variantId)&&!scope)||c.v2.history.length>=400){warnings++;continue}
+    const stamp=new Date(h.changedAt);
+    c.v2.history.push(createRecord(title,textLimit(h.before),{created:isNaN(stamp.getTime())?when():stamp.toISOString(),type:h.worldId?'worlds':h.variantId?'variants':'base',source:scope?.title||'基本設定',from:scope?.id||'',memo:textLimit(h.after),status:textLimit(h.afterStatus,50),category:textLimit(h.reason,100),date:textLimit(h.relatedNote,100)}))
+   }
    const linked=(s.asset_links||[]).filter(x=>x.targetType==='character'&&x.targetId===row.id).sort((a,b)=>a.order-b.order);
    const ids=new Set([row.mainAssetId,...linked.map(a=>a.assetId)].filter(Boolean));
    for(const assetId of ids){
@@ -126,6 +133,14 @@ async function prepareCharacterArchive(files){
   for(const key of Object.keys(c.v2.fields))if(!Object.values(FIELDS).flat().includes(key)&&!state.v2.customFields.some(x=>x.name===key))unknown.add(key)
  }
  const roster=new Map((native?.characters||[]).map((x,i)=>[x.id,items[i]]));
+ for(const ev of [...(native?.life_events||[])].sort((a,b)=>a.sortKey-b.sortKey)){
+  const c=roster.get(ev.characterId);
+  if(!c||ev.worldId||ev.variantId){warnings++;continue}
+  check(c.v2.life.length<300&&typeof ev.title==='string'&&ev.title.length<=300&&typeof ev.body==='string'&&ev.body.length<=30000&&Array.isArray(ev.relatedIds||[]),'年表の形式または件数を確認してください。');
+  const tags=(ev.relatedIds||[]).map(x=>roster.get(x)?.id).filter(Boolean);
+  warnings+=(ev.relatedIds||[]).length-tags.length;
+  c.v2.life.push(createRecord(ev.title,ev.body,{date:textLimit(ev.when,100),status:textLimit(ev.kind,50),tags}))
+ }
  const works=new Map(),edges=[],maps=[];
  for(const w of native?.works||[]){
   check(typeof w.id==='string'&&!works.has(w.id)&&typeof w.title==='string'&&w.title.trim());
@@ -156,6 +171,7 @@ async function prepareCharacterArchive(files){
   const extra=[...unknown].filter(key=>chosen.some(c=>Object.hasOwn(c.v2.fields,key)));
   check(p.characters.length+chosen.length<=200&&state.v2.customFields.length+extra.length<=100,'人物数または独自項目数の上限を超えます。');
   if(!chosen.length)return 0;
+  if(native)for(const c of chosen)for(const ev of c.v2.life)ev.tags=ev.tags.filter(k=>chosen.some(z=>z.id===k));
   function connect(dest,cast,workId){
    const keys=new Set(cast.map(c=>c.id));
    const links=edges.filter(r=>keys.has(r.from)&&keys.has(r.to));
@@ -173,7 +189,7 @@ async function prepareCharacterArchive(files){
     let name=w.title,n=1;while(names.has(name))name=w.title.slice(0,130)+'（取込 '+n+++'）';names.add(name);
     const dest=makeProject(name);dest.setting=textLimit(f.world);
     dest.v2=extraProject(dest,{synopsis:f.synopsis,phase:f.status,theme:f.theme,memory:[createRecord('作品メモ',textLimit(f.memo)),createRecord('形式',textLimit(f.format))]});
-    dest.characters=clone(cast);for(const c of dest.characters)c.role=w.cast.get(c.id)||c.role;
+    dest.characters=clone(cast);for(const c of dest.characters){c.role=w.cast.get(c.id)||c.role;for(const ev of c.v2.life)ev.tags=ev.tags.filter(k=>w.cast.has(k))}
     connect(dest,cast,key);added.push(dest)
    }
   }
@@ -187,7 +203,7 @@ async function importCharacterArchive(){
  const [f]=await filePick('.zip');if(!f)return;
  try{
   const plan=await prepareCharacterArchive(await zipRead(f));
-  const summary=plan.items.map((c,i)=>'<label class="field">'+esc(c.name)+' ・ 設定 '+Object.keys(c.v2.fields).length+' 件 ・ 派生 '+c.v2.variants.length+' 件 ・ 世界線の差分 '+c.v2.worlds.length+' 件 ・ 画像 '+(c.refs.length+c.v2.materials.length)+' 枚<select name="row'+i+'"><option value="add">新しい人物として追加</option><option value="skip">取り込まない</option></select></label>').join('');
+  const summary=plan.items.map((c,i)=>'<label class="field">'+esc(c.name)+' ・ 設定 '+Object.keys(c.v2.fields).length+' 件 ・ 派生 '+c.v2.variants.length+' 件 ・ 世界線の差分 '+c.v2.worlds.length+' 件 ・ 年表 '+c.v2.life.length+' 件 ・ 履歴 '+c.v2.history.length+' 件 ・ 画像 '+(c.refs.length+c.v2.materials.length)+' 枚<select name="row'+i+'"><option value="add">新しい人物として追加</option><option value="skip">取り込まない</option></select></label>').join('');
   const answer=await dialog('人物ZIPの取り込み','<p>選んだ人物を現在の作品に追加します。同名の場合は別名を付けます。既存の人物は変更しません。</p>'+(plan.worldCount?'<p>共通の世界線 '+plan.worldCount+' 件を追加します。同名でも別の世界線になります。</p>':'')+(plan.works?'<label class="field">出演作品 '+plan.works+' 件<select name="includeWorks"><option value="no">出演メモのみ</option><option value="yes">独立した作品も作成（人物はコピー後に同期しません）</option></select></label>':'')+'<p>関係 '+plan.edges+' 件、相関図 '+plan.maps+' 件のうち選択した人物に該当する分を追加します。配置は再計算します。</p>'+summary+(plan.warnings?'<p>対象外の記録・素材が '+plan.warnings+' 件あります。対象外の履歴や関連素材などは移行されません。</p>':'')+(plan.scaled?'<p>大きな画像 '+plan.scaled+' 枚を端末用に圧縮します。</p>':''));
   if(!answer)return;
   if(await commitCastPlan(plan,answer)){cid=plan.items.find((_,i)=>answer['row'+i]!=='skip').id;render();toast('人物と画像を追加しました')}
@@ -245,6 +261,11 @@ async function editOverride(c,b,world){
  const rows=world?c.v2.worlds:c.v2.variants;
  let item=rows.find(x=>x.id===b.id);
  if(!item){if(rows.length>=300){toast('人物ごとの世界線の上限です');return false}item={...b};rows.push(item)}
+ for(const key of new Set([...Object.keys(item.fields||{}),...Object.keys(updates)])){
+  const old=item.fields?.[key]?.value||'',value=updates[key]?.value||'';
+  if(old!==value)c.v2.history.unshift(createRecord(key,old,{type:world?'worlds':'variants',source:b.title,from:b.id,memo:value}))
+ }
+ c.v2.history.length=Math.min(400,c.v2.history.length);
  item.fields=updates;return true
 }
 const priorXact=xact;
