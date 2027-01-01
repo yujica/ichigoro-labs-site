@@ -135,3 +135,7 @@ Tested a page with three figures, one part, a speech balloon and an SFX. Locked 
 ## Figure proportions
 
 Original MANGA BLOCKING: changed one figure from normal to 3 and 2 heads and back. On the pointing fixture, selection height 459.30 / 336.08 / 276.23 / 459.30, lower edge 705.16 throughout. Head circle radii 24 / 33.6 / 38.4 / 24. Verified reference backup and supplement, then imported a mixed page in Studio and re-exported it. Original backup after re-import preserved sd3, sd2, normal. Studio independently scales the skeleton and head with a foot anchor. Tested rendering differences, undo-safe original joints, lock, labels and anchor on Mac. Separate JS test exercised 6552 joint coordinate conversions. Absolute alignment at panel edges, exact glyphs and silhouettes are not verified.
+
+## Page-wide object stacking
+
+Original MANGA BLOCKING 1.50.1 kept panel membership unchanged when moving the first figure above the other five page objects. On an independently imported three-panel page, Studio preserved the page-wide order separately from membership. Tested four movement commands, an overlay move and undo, reload, and different overlapping figure/balloon renderings in the editor and guide. Studio export was loaded and backed up again in the original. The resulting six ranks relative to panel membership matched [1,4,5,2,3,0]. No pixel equality assertion. Unassigned objects, replacement images, legacy inline captions and overlapping frames with bleed require separate checks.

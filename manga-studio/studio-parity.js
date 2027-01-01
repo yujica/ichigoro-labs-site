@@ -513,7 +513,7 @@ function readEditable(raw){
  for(const key of z.pageOrder){
   const src=get(z.pages,key),pg=makePage(String(Number(src.no)||ch.pages.length+1)+'ページ');
   check(!pages.has(key)&&Number.isFinite(src.width)&&src.width>0&&Number.isFinite(src.height)&&src.height>0&&Array.isArray(src.panelIds)&&src.panelIds.length&&src.panelIds.length<=40);pages.add(key);
-  const b=pg.board;b.panels=[];b.customRects=[];pg.v2=extraPage(pg);pg.v2.nativeCanvas=true;b.paper=paperSpec(src);pg.v2.notes='原稿サイズ '+src.width+' × '+src.height;
+  const layerIds=new Map(),b=pg.board;b.panels=[];b.customRects=[];pg.v2=extraPage(pg);pg.v2.nativeCanvas=true;b.paper=paperSpec(src);pg.v2.notes='原稿サイズ '+src.width+' × '+src.height;
   for(const pid of src.panelIds){
    const srcPanel=get(z.panels,pid),points=srcPanel.points,pn=makePanel();
    check(!panelKeys.has(pid)&&srcPanel.pageId===key&&Array.isArray(points)&&points.length>=3&&points.length<=64&&points.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));
@@ -537,13 +537,13 @@ function readEditable(raw){
      f.pose=draftPoses[o.pose?.preset]||'立つ';f.joints=o.pose?.joints?poseAngles(o.pose.joints):clone(poseLibrary[f.pose]);
      Object.assign(f,pos,{flipped:!!o.flipX,rotation:clamp(o.rotation??0,-180,180),scale:clamp((o.scale??1)*380/Math.min(w,h),.2,2.5)});
      f.v2=extraFigure(f,{heads:o.body==="sd3"?3:o.body==="sd2"?2:0,locked:!!o.locked,facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing});
-     pn.figures.push(f)
+     layerIds.set(mid,f.id);pn.figures.push(f)
     }else if(group==='parts'){
      const kind=PARTS[draftParts.indexOf(o.kind)];if(!kind){warnings++;continue}
-     v.parts.push({...pos,id:id(),locked:!!o.locked,kind,characterId:ref(o.characterId),scale:clamp(o.scale??1,.1,3),rotation:clamp(o.rotation??0,-180,180),flip:!!o.flipX})
+     layerIds.set(mid,id());v.parts.push({...pos,id:layerIds.get(mid),locked:!!o.locked,kind,characterId:ref(o.characterId),scale:clamp(o.scale??1,.1,3),rotation:clamp(o.rotation??0,-180,180),flip:!!o.flipX})
     }else{
      check(Number.isFinite(o.w)&&Number.isFinite(o.h));
-     const at={id:id(),locked:!!o.locked,x:clamp(pos.x+.5*o.w/w,.02,.98),y:clamp(pos.y+.5*o.h/h,.02,.98),text:textLimit(o.dialogue||o.text,o.shape==='sfx'?200:1000)};
+     layerIds.set(mid,id());const at={id:layerIds.get(mid),locked:!!o.locked,x:clamp(pos.x+.5*o.w/w,.02,.98),y:clamp(pos.y+.5*o.h/h,.02,.98),text:textLimit(o.dialogue||o.text,o.shape==='sfx'?200:1000)};
      if(o.shape==='sfx')v.effects.push({...at,size:28,rotation:0,style:Object.hasOwn(effectStyles,o.sfxStyle)?o.sfxStyle:'bold',vertical:false});
      else v.bubbles.push({...at,speaker:ref(o.speakerId),shape:Object.hasOwn(sourceShapes,o.shape)?sourceShapes[o.shape]:'round',voice:Object.hasOwn(voiceOptions,o.voice)?o.voice:'normal',offscreen:!!o.offscreen,overflow:!!o.overflow,w:clamp(o.w/w,.12,.96),h:clamp(o.h/h,.08,.93),size:16,vertical:o.h>o.w,flip:!!o.flipX,tail:o.tailType!=='none'})
     }
@@ -551,6 +551,7 @@ function readEditable(raw){
    check(pn.figures.length<=20&&v.parts.length<=100&&v.effects.length<=80&&v.bubbles.length<=80);
    b.panels.push(pn)
   }
+  if(Array.isArray(src.layerOrder))b.layerOrder=[...new Set(src.layerOrder.map(k=>layerIds.get(k)).filter(Boolean))];
   ch.pages.push(pg)
  }
  return {p,warnings}
@@ -574,29 +575,31 @@ function editableFile(){
   const key=uid('chr');refs.set(c.id,key);z.characters.push({id:key,label:(i>=26?String.fromCharCode(64+Math.floor(i/26)):'')+String.fromCharCode(65+i%26),name:c.name,look:c.appearance||''})
  }
  for(const [n,pg] of ch.pages.entries()){
-  const pageId=uid('pg'),q={id:pageId,...paperSpec(pg.board.paper),no:n+1,panelIds:[],layerOrder:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
+  const layerKeys=new Map(),pageId=uid('pg'),q={id:pageId,...paperSpec(pg.board.paper),no:n+1,panelIds:[],layerOrder:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
   for(const [i,pn] of pg.board.panels.entries()){
    const r=rectFor(i,pg.board),margin=pg.v2.nativeCanvas?M:0;
    r.x-=margin;r.y-=margin;
    const sx=q.width/(PW-2*margin),sy=q.height/(PH-2*margin),point=(x,y)=>({x:Math.round((r.x+x*r.w)*sx),y:Math.round((r.y+y*r.h)*sy)});
    const panelId=uid('pnl'),v=pn.v2,o={id:panelId,pageId,points:(v.corners||[[0,0],[1,0],[1,1],[0,1]]).map(([x,y])=>({x:+((r.x+x*r.w)*sx).toFixed(6),y:+((r.y+y*r.h)*sy).toFixed(6)})),memberIds:[],allowOverflow:v.overflow,locked:v.locked,textName:pn.scene||'',camera:v.camera||undefined,bg:reverse(draftBgs,v.backdrop),frame:v.border===0?'none':undefined};
    z.panels[panelId]=o;q.panelIds.push(panelId);
-   function add(group,kind,item){const id=uid(kind);z[group][id]={id,pageId,panelId,locked:false,...item};o.memberIds.push(id);q.layerOrder.push(id)}
+   function add(group,kind,source,item){const id=uid(kind);layerKeys.set(id,source);z[group][id]={id,pageId,panelId,locked:false,...item};o.memberIds.push(id);q.layerOrder.push(id)}
    for(const f of pn.figures){
-    add('figures','fig',{body:f.v2.heads?'sd'+f.v2.heads:undefined,locked:!!f.v2.locked,...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
+    add('figures','fig',f,{body:f.v2.heads?'sd'+f.v2.heads:undefined,locked:!!f.v2.locked,...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
    }
    for(const a of v.parts){
     const kind=draftParts[PARTS.indexOf(a.kind)];if(!kind)throw Error('対応外のパーツがあります。ページ設定JSONで保存してください。');
-    add('parts','prt',{locked:!!a.locked,...point(a.x,a.y),characterId:refs.get(a.characterId)||null,kind,scale:a.scale,rotation:a.rotation,flipX:a.flip})
+    add('parts','prt',a,{locked:!!a.locked,...point(a.x,a.y),characterId:refs.get(a.characterId)||null,kind,scale:a.scale,rotation:a.rotation,flipX:a.flip})
    }
    function bubble(b,sound){
     const w=b.w||.24,h=b.h||.16;
-    add('bubbles',sound?'sfx':'bub',{locked:!!b.locked,...point(b.x-w/2,b.y-h/2),w:w*r.w*sx,h:h*r.h*sy,tail:point(b.x+(b.flip?.45:-.45)*w,b.y+.7*h),tailType:b.tail?(b.shape==='thought'?'bubbles':'normal'):'none',shape:sound?'sfx':reverse(sourceShapes,b.shape)||'ellipse',voice:b.voice&&b.voice!=='normal'?b.voice:undefined,overflow:b.overflow||undefined,offscreen:b.offscreen||undefined,flipX:!!b.flip,speakerId:refs.get(b.speaker)||null,text:'',dialogue:b.text||'',sfxStyle:sound?(b.style||'bold'):undefined})
+    add('bubbles',sound?'sfx':'bub',b,{locked:!!b.locked,...point(b.x-w/2,b.y-h/2),w:w*r.w*sx,h:h*r.h*sy,tail:point(b.x+(b.flip?.45:-.45)*w,b.y+.7*h),tailType:b.tail?(b.shape==='thought'?'bubbles':'normal'):'none',shape:sound?'sfx':reverse(sourceShapes,b.shape)||'ellipse',voice:b.voice&&b.voice!=='normal'?b.voice:undefined,overflow:b.overflow||undefined,offscreen:b.offscreen||undefined,flipX:!!b.flip,speakerId:refs.get(b.speaker)||null,text:'',dialogue:b.text||'',sfxStyle:sound?(b.style||'bold'):undefined})
    }
    for(const a of v.bubbles)bubble(a,false);
    if(pn.bubble)bubble({x:pn.bubbleX,y:pn.bubbleY,text:pn.bubble,tail:true});
    for(const a of v.effects)bubble(a,true)
   }
+  const ranks=new Map(objectLayers(pg.board).map(({x},k)=>[x,k]));
+  q.layerOrder.sort((a,b)=>(ranks.get(layerKeys.get(a))??Infinity)-(ranks.get(layerKeys.get(b))??Infinity));
  }
  return {app:'manga-name-tool',appVersion:'1.37.0',exportedAt:when(),from:'ichigoro-manga-studio',project:z}
 }

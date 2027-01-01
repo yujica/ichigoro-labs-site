@@ -186,6 +186,38 @@ if(native){
  assert.equal(images24.size,3);
  await click('[data-v2=lockFigure]');assert.ok(await p.$eval('[data-v2=setHeads]',b=>b.disabled));
  console.log('PASS native 3/2 heads, three renderings, foot anchor, joint transformations, reset, lock and supplement');
+ await go('settings');
+ const d25=path.join(native,'exchange/order25'),f25=path.join(d25,fs.readdirSync(d25).find(n=>n.startsWith('project-backup')));
+ const [fc25]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc25.accept([f25]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
+ await p.reload();await p.waitForSelector('#paper');
+ const signature25=z=>{const pg=z.project.pages[z.project.pageOrder[0]],members=pg.panelIds.flatMap(k=>z.project.panels[k].memberIds);return pg.layerOrder.map(id=>members.indexOf(id))};
+ const order25=async()=>signature25(await p.evaluate(()=>editableFile()));
+ const source25=signature25(JSON.parse(fs.readFileSync(f25)));
+ assert.deepEqual(source25,[1,4,5,2,3,0]);assert.deepEqual(await order25(),source25);
+ const shift25=async mode=>click('[data-v2=objectLayer][data-target=figure][data-kind='+mode+']');
+ await shift25('down');assert.deepEqual(await order25(),[1,4,5,2,0,3]);
+ await shift25('back');assert.deepEqual(await order25(),[0,1,4,5,2,3]);
+ await shift25('up');assert.deepEqual(await order25(),[1,0,4,5,2,3]);
+ await shift25('front');assert.deepEqual(await order25(),source25);
+ await click('[data-v2=boardTool][data-kind=objects]');await click('[data-v2=selectOverlay]');
+ await click('[data-v2=objectLayer][data-target=overlay][data-kind=front]');
+ assert.deepEqual(await order25(),[1,4,5,3,0,2]);
+ await click('[data-action=undoBoard]');assert.deepEqual(await order25(),source25);
+ await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');assert.deepEqual(await order25(),source25);
+ fs.writeFileSync(path.join(out,'studio-order.json'),JSON.stringify(await p.evaluate(()=>editableFile())));
+ assert.deepEqual(await p.evaluate(async()=>{
+  const b=page().board,pn=b.panels[0],f=pn.figures[0],o=pn.v2.bubbles[0],r=rectFor(0,b),saved=clone(b);
+  try{
+   Object.assign(f,{x:.5,y:.5,scale:.7,rotation:0,joints:clone(defaultJoints)});
+   Object.assign(o,{x:.5,y:.5,w:.9,h:.85,text:'',shape:'round',overflow:false});
+   const frame=async()=>{const cv=document.createElement('canvas');cv.width=PW;cv.height=PH;drawPaper(cv,false);
+    const im=await createImageBitmap(await renderGuide(0)),c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);im.close();
+    return [cv.toDataURL(),c.toDataURL()]};
+   const front=await frame();b.layerOrder.unshift(b.layerOrder.pop());const back=await frame();
+   return front.map((v,i)=>v!==back[i])
+  }finally{page().board=saved}
+ }),[true,true]);
+ console.log('PASS native page order across six objects, four moves, overlay, undo, reload and screen/guide overlap');
  await go('inbox');await click('[data-v2=pasteDraft]');await fill('dialog [name=draft]',fs.readFileSync(path.join(folder,'test.md'),'utf8'));
  await click('dialog button[value=ok]');await p.waitForSelector('#draftCounts',{timeout:5000});await confirm();await p.waitForSelector('#paper');
  expected[6]='青い上着';assert.deepEqual(await check17(),expected);

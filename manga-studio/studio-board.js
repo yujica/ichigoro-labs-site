@@ -281,9 +281,53 @@ drawPaper=function(canvas,editing=false){if(!canvas)return;const b=page().board;
  const ctx=canvas.getContext('2d');ctx.save();ctx.lineWidth=3;ctx.strokeStyle='#2454dc';ctx.fillStyle='#fff';
  shapeHandles(panel(),rectFor(panelIndex)).forEach(([x,y],i)=>{ctx.beginPath();if(i<(v2pn().corners?.length||4))ctx.arc(x,y,10,0,2*Math.PI);else ctx.rect(x-7,y-7,14,14);ctx.fill();ctx.stroke()});ctx.restore()}
 };
-function drawPanelExtras(ctx,pn,i,r,canvas,editing){
+function objectLayers(b){
+ const items=[];
+ for(const i of stackIndices(b)){
+  const pn=b.panels[i],v=pn.v2;
+  for(const [kind,objects] of [['figure',pn.figures],['part',v.parts],['effect',v.effects],['bubble',v.bubbles]]){
+   for(const x of objects)items.push({kind,x,i})
+  }
+ }
+ const ranks=new Map((b.layerOrder||[]).map((id,k)=>[id,k]));
+ return items.sort((a,b)=>(ranks.get(a.x.id)??Infinity)-(ranks.get(b.x.id)??Infinity))
+}
+function objectLayerControls(x,type){
+ const list=objectLayers(page().board),at=list.findIndex(entry=>entry.x===x);
+ if(at<0)return '';
+ const last=list.length-1;
+ return '<div class="stack"><span class="muted">ページの重なり順　背面から '+(at+1)+' / '+list.length+'</span><div class="actions">'+
+ [['front','最前面'],['up','前面へ'],['down','背面へ'],['back','最背面']].map(([mode,label],i)=>vb(label,'objectLayer','data-target="'+type+'" data-kind="'+mode+'" '+((i<2?at===last:!at)?'disabled':''))).join('')+'</div></div>'
+}
+function moveObjectLayer(b,x,kind){
+ const list=objectLayers(b),at=list.findIndex(o=>o.x===x);
+ const to=({back:0,down:at-1,up:at+1,front:list.length-1})[kind];
+ if(at<0||!Number.isInteger(to)||to<0||to>=list.length||to===at)return false;
+ pushUndo();list.splice(to,0,list.splice(at,1)[0]);b.layerOrder=list.map(o=>o.x.id);return true
+}
+function paintObjectLayers(ctx,b,indices,editing){
+ const visible=new Map(indices.map((i,k)=>[i,k]));
+ for(const {kind,x,i} of objectLayers(b)){
+  if(!visible.has(i)||boardMode==='art'&&kind==='bubble'||boardMode==='text'&&kind!=='bubble')continue;
+  const pn=b.panels[i],v=pn.v2,r=rectFor(i,b);
+  if(v.replacement&&kind==='figure'&&boardMode!=='text')continue;
+  const outside=kind==='bubble'&&x.overflow;
+  ctx.save();
+  if(!outside&&!v.overflow){panelPath(ctx,pn,r);ctx.clip()}
+  if(!outside)for(let n=visible.get(i)+1;n<indices.length;n++){
+   const j=indices[n],top=rectFor(j,b);
+   if(!v.overflow&&(r.x+r.w<top.x||top.x+top.w<r.x||r.y+r.h<top.y||top.y+top.h<r.y))continue;
+   panelPath(ctx,b.panels[j],top);ctx.rect(-PW,-PH,3*PW,3*PH);ctx.clip('evenodd')
+  }
+  const selected=editing&&i===panelIndex;
+  if(kind==='figure')paintBoardFigure(ctx,x,r,selected&&figureId===x.id,pn);
+  else ({bubble:drawBubble,part:drawPart,effect:drawEffect})[kind](ctx,x,r,selected&&selectedOverlay===x.id);
+  ctx.restore()
+ }
+}
+function drawPanelExtras(ctx,pn,i,r,canvas,editing,ordered){
  const v=pn.v2||extraPanel(pn);
- if(v.replacement&&boardMode!=='text'){let im=replacementImage(v.replacement,canvas,editing);if(im){ctx.fillStyle='#fff';ctx.fillRect(r.x,r.y,r.w,r.h);const q=Math.max(r.w/im.width,r.h/im.height);ctx.drawImage(im,r.x+(r.w-im.width*q)/2,r.y+(r.h-im.height*q)/2,im.width*q,im.height*q)}}if(boardMode!=='text'){for(const o of v.parts)drawPart(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);for(const o of v.effects)drawEffect(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id)}if(boardMode!=='art')for(const o of v.bubbles)if(!o.overflow)drawBubble(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);
+ if(v.replacement&&boardMode!=='text'){let im=replacementImage(v.replacement,canvas,editing);if(im){ctx.fillStyle='#fff';ctx.fillRect(r.x,r.y,r.w,r.h);const q=Math.max(r.w/im.width,r.h/im.height);ctx.drawImage(im,r.x+(r.w-im.width*q)/2,r.y+(r.h-im.height*q)/2,im.width*q,im.height*q)}}if(ordered)return;if(boardMode!=='text'){for(const o of v.parts)drawPart(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);for(const o of v.effects)drawEffect(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id)}if(boardMode!=='art')for(const o of v.bubbles)if(!o.overflow)drawBubble(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);
 }
 function xRange(label,key,value,min,max,step=.01){return '<label class="range-row"><span>'+esc(label)+'</span><input type="range" data-boardfield="'+esc(key)+'" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'"><output>'+Number(value).toFixed(step===1?0:2)+'</output></label>'}
 function boardObjects(){const v=v2pn();return [...v.bubbles.map(x=>({...x,kind:'bubble',label:x.text||'吹き出し'})),...v.parts.map(x=>({...x,kind:'part',label:x.kind})),...v.effects.map(x=>({...x,kind:'effect',label:x.text}))]}
@@ -292,7 +336,7 @@ function objectInspector(){const found=findOverlay();if(!found)return '<p class=
 if(kind==='bubble'){extra=optionMenu('声量','voice',x.voice,voiceOptions)+'<label class="field">文章<textarea data-boardfield="object.text">'+esc(x.text)+'</textarea></label><label class="field">話者<select data-boardfield="object.speaker"><option value="">ナレーション</option>'+charOptions(x.speaker)+'</select></label><label class="field">形<select data-boardfield="object.shape">'+Object.entries(SHAPES).map(([k,n])=>'<option value="'+k+'" '+(x.shape===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+xRange('幅','object.w',x.w,.12,.96)+xRange('高さ','object.h',x.h,.08,.93)+xRange('文字','object.size',x.size,8,44,1)+'<div class="actions">'+vb(x.vertical?'横書き':'縦書き','toggleVertical')+vb(x.tail?'しっぽなし':'しっぽあり','toggleTail')+vb('反転','flipOverlay')+vb(x.offscreen?'画面外の声':'画面内の声','toggleOutside','aria-pressed="'+!!x.offscreen+'"')+vb(x.overflow?'コマ外にはみ出す':'コマ内に収める','toggleOverflow','aria-pressed="'+!!x.overflow+'"')+'</div>'}
 else if(kind==='part')extra=xRange('大きさ','object.scale',x.scale,.1,3,.05)+xRange('回転','object.rotation',x.rotation,-180,180,1)+vb('左右反転','flipOverlay');
 else extra=optionMenu('描き文字の表現','style',x.style,effectStyles)+'<label class="field">描き文字<input data-boardfield="object.text" value="'+esc(x.text)+'"></label>'+xRange('文字','object.size',x.size,10,80,1)+xRange('回転','object.rotation',x.rotation,-180,180,1)+vb(x.vertical?'横書き':'縦書き','toggleVertical');
-return '<div class="stack">'+vb(x.locked?'要素の固定を解除':'この要素を固定','lockOverlay','aria-pressed="'+!!x.locked+'"')+extra+xRange('左右','object.x',x.x,.02,.98)+xRange('上下','object.y',x.y,.02,.98)+'<div class="actions">'+vb('複製','duplicateOverlay')+vb('削除','deleteOverlay','','danger')+'</div></div>'}
+return '<div class="stack">'+objectLayerControls(x,'overlay')+vb(x.locked?'要素の固定を解除':'この要素を固定','lockOverlay','aria-pressed="'+!!x.locked+'"')+extra+xRange('左右','object.x',x.x,.02,.98)+xRange('上下','object.y',x.y,.02,.98)+'<div class="actions">'+vb('複製','duplicateOverlay')+vb('削除','deleteOverlay','','danger')+'</div></div>'}
 function enhanceBoard(){const a=$('.board-grid .inspector'),f=figure(),rects=boardRects(),r=rects[panelIndex],pn=v2pn(),pg=page();if(!a||!pn)return;
  if(pg.board.paper&&X('paper')){
   const spec=paperSpec(pg.board.paper);
@@ -349,6 +393,7 @@ case'setHeads':{
  const f=figure(),n=Number(kind);
  if(!f||f.v2.locked||![0,2,3].includes(n)||n===f.v2.heads)return false;
  pushUndo();changeHeads(f,n,rectFor(panelIndex));break}
+case'objectLayer':return moveObjectLayer(b,e.dataset.target==='figure'?figure():found?.x,kind);
 case'lockFigure':{
  const f=figure();if(!f)return false;
  pushUndo();f.v2.locked=!f.v2.locked;break}
