@@ -42,6 +42,25 @@ if(native){
  await p.reload();await p.waitForSelector('#graphSelect');
  assert.ok(await p.evaluate(()=>{const [a,b]=project().relations.slice(-2);return a.from===b.to&&a.to===b.from&&a.detail.like===4&&a.history[0].title==='再会'&&b.label==='恩人'&&b.detail.trust===5&&state.projects.at(-1).relations[0].detail.like===1}));
  console.log('PASS native work, two roles, graph, five feelings and notes, reverse, edit history, isolation and reload');
+ await go('settings');await chooseZip(fileAt('exchange/branches'));await confirm();
+ await p.reload();await p.waitForSelector('[data-v2=importCharZip]');
+ const ids=await p.evaluate(()=>{
+  const pair=project().characters.slice(-2),first=pair.find(c=>c.v2.variants.length),other=pair.find(c=>c!==first);
+  const b=first.v2.variants[0],w=branchRows(first,'worlds')[0];
+  return [first.id,other.id,b.title,b.fields['読み方'].value,w.title,w.fields['読み方'].value,first.v2.fields['読み方']?.value||'',branchRows(other,'worlds')[0].id===w.id,branchRows(state.projects.at(-1).characters[0],'worlds')[0].id===w.id]
+ });
+ assert.deepEqual(ids.slice(2),['架空冬服','ふゆ','架空宇宙','そら','',true,true]);
+ await go('details');await p.select('#xCharSelect',ids[1]);await click('[data-group=worlds][data-v2=detailTab]');
+ await click('[data-v2=branchEdit]');await fill('dialog [name=field0]','うみ');await confirm();
+ await p.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='端末内保存');await p.reload();await p.waitForSelector('#xCharSelect');
+ assert.deepEqual(await p.evaluate(ids=>ids.slice(0,2).map(id=>{
+  const c=project().characters.find(x=>x.id===id),b=branchRows(c,'worlds')[0];
+  return [b.fields['読み方'].value,Object.keys(b.fields).length,c.v2.fields['読み方']?.value||'']
+ }),ids),[['そら',1,''],['うみ',1,'']]);
+ await p.select('#xCharSelect',ids[1]);await click('[data-group=worlds][data-v2=detailTab]');await click('[data-v2=branchEdit]');
+ await fill('dialog [name=field0]','');await confirm();
+ assert.equal(await p.evaluate(()=>Object.keys(branchRows(character(),'worlds')[0].fields).length),0);
+ console.log('PASS native variant, common world across projects, per-character sparse overrides, reset and persistence');
 }
 assert.ok(await p.evaluate(async()=>{
  const before=JSON.stringify(state);

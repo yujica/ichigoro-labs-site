@@ -22,6 +22,7 @@ function renderDetails(){const c=character();if(!c){xPage('cast','details','人�
  else if(routeDetail==='history'){content='<div class="stack">'+(v.history.map(x=>cardRecord(x,vb('この値に戻す','restoreField',xid(x.id)))).join('')||'<p class="muted">まだ変更履歴はありません。</p>')+'</div>'}
  else if(routeDetail==='relations'){const p=project(),selected=p.characters.map(x=>x.id);content=section('この人物の関係',p.relations.filter(r=>r.from===c.id||r.to===c.id).map(r=>relationCard(p,r)).join('')||'まだ登録されていません',vb('関係を追加','graphAddRel',xid(c.id)))}
  else if(routeDetail==='works'){content='<div class="stack">'+state.projects.filter(p=>p.characters.some(x=>x.id===c.id||x.name===c.name)).map(p=>'<article class="candidate"><h3>'+esc(p.name)+'</h3><p>'+esc(p.setting)+'</p></article>').join('')+'</div>'+sectionRecords('出演・役柄のメモ',v.appearances,'appearances')+vb('別作品へコピー','copyCharToProject')}
+ else if(['worlds','variants'].includes(routeDetail)){content=''}
  else{content=sectionRecords(FNAME[routeDetail],v[routeDetail],routeDetail)}
  xPage('cast','details','人物の詳細設定','標準70項目・独自項目・確定／固定・派生デザイン・人物の人生を管理します。','<div class="surface x-pad"><div class="row">'+avatar(c)+'<div class="fill">'+xSelectChar()+'</div>'+vb(v.favorite?'★ お気に入り':'☆ お気に入り','favorite')+vb('タグを編集','tags')+vb('この人物をZIP保存','charZip')+'</div><div class="row" style="margin-top:10px">'+v.tags.map(t=>'<span class="pill">#'+esc(t)+'</span>').join('')+'</div></div><div class="surface x-pad" style="margin-top:16px">'+nav+content+'</div>');X('xCharSelect').onchange=e=>{cid=e.target.value;render()};if(X('filledToggle'))X('filledToggle').onchange=e=>{onlyFilled=e.target.checked;render()}}
 function materialRecords(){const p=project();return [...p.v2.assets.map(a=>({...a,owner:'project'})),...p.characters.flatMap(c=>[...c.v2.materials.map(a=>({...a,owner:c.id})),...c.refs.map((image,i)=>({id:'ref-'+i,owner:c.id,category:'参照画像',title:c.name+' 参照 '+(i+1),image,reference:true}))])]}
@@ -167,7 +168,7 @@ function planCastExchange(src){
 async function commitCastPlan(plan,choices){
  if(storageBlocked)throw Error('保存できないため取り込みを中止しました。');
  const p=project(),original=p.characters.slice(),custom=state.v2.customFields.slice();
- const projectsBefore=state.projects.slice(),relationsBefore=p.relations.slice(),graphsBefore=p.v2.graphs.slice();
+ const worldsBefore=state.v2.worldCatalog,projectsBefore=state.projects.slice(),relationsBefore=p.relations.slice(),graphsBefore=p.v2.graphs.slice();
  const oldValues=original.map(c=>({...c}));
  const busy=X('dialog');X('dialogContent').textContent='人物設定を保存しています…';
  const buttons=[...busy.querySelectorAll('button')];
@@ -178,7 +179,7 @@ async function commitCastPlan(plan,choices){
   if(!await flush())throw Error('保存できなかったため変更を取り消しました。');
   return true
  }catch(e){
-  original.forEach((c,i)=>Object.assign(c,oldValues[i]));p.characters=original;state.v2.customFields=custom;state.projects=projectsBefore;p.relations=relationsBefore;p.v2.graphs=graphsBefore;
+  original.forEach((c,i)=>Object.assign(c,oldValues[i]));p.characters=original;state.v2.customFields=custom;state.v2.worldCatalog=worldsBefore;state.projects=projectsBefore;p.relations=relationsBefore;p.v2.graphs=graphsBefore;
   throw e
  }finally{
   busy.removeEventListener('cancel',prevent);buttons.forEach(b=>b.disabled=false);busy.close('cancel')

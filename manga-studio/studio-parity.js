@@ -48,7 +48,7 @@ async function editDirection(old,reverse=false,source){
 const archiveKeys=new Map('reading nickname intro catchcopy age birthday gender species height weight job affiliation residence family hobby skill ability likes dislikes free hairStyle hairColor bangs eyeShape eyeColor face skin bodyType headRatio outfit outfitVariations accessory extra imageColors silhouette mustKeep mustNot voice motion personality strengths weaknessTrait weakPoint complex values belief desire fear dream lifeGoal principle emotion stress treatOthers past trauma contradiction growth firstPerson secondPerson speechStyle catchphrase ending oftenWords neverWords lineHappy lineAngry lineSad callOthers lineSamples'.split(' ').map((key,i)=>[key,Object.values(FIELDS).flat()[i]]));
 async function prepareCharacterArchive(files){
  const p=project(),items=[],unknown=new Set();
- let native=null,warnings=0,scaled=0;
+ const catalog=new Map();let native=null,warnings=0,scaled=0;
  const check=(test,reason='人物ZIPの構成が正しくありません')=>{if(!test)throw Error(reason)};
  const readJson=name=>{check(Object.hasOwn(files,name));return JSON.parse(utf8d.decode(files[name]))};
  if(files['character.json']){
@@ -63,22 +63,39 @@ async function prepareCharacterArchive(files){
   const assetFiles=new Map(m.files.map(x=>[x.assetId,x.original]));
   const assets=new Map((s.assets||[]).map(x=>[x.id,x])),images=new Map(),seen=new Set();
   const tagNames=row=>(row.tagIds||[]).map(k=>tags.get(k)).filter(Boolean).slice(0,200);
-  const unsupported=Object.keys(s).filter(k=>!['characters','character_settings','tags','assets','asset_links','app_settings','relationships','works','work_characters','relation_maps'].includes(k)&&Array.isArray(s[k])&&s[k].length);
+  for(const w of s.worlds||[]){
+   check(typeof w.id==='string'&&w.id&&!catalog.has(w.id)&&typeof w.name==='string'&&w.name.trim()&&catalog.size<300);
+   catalog.set(w.id,createRecord(textLimit(w.name,300),textLimit(w.memo)))
+  }
+  const unsupported=Object.keys(s).filter(k=>!['characters','character_settings','tags','assets','asset_links','app_settings','relationships','works','work_characters','relation_maps','worlds','character_variants'].includes(k)&&Array.isArray(s[k])&&s[k].length);
   warnings+=unsupported.reduce((n,k)=>n+s[k].length,0);
   for(const row of s.characters){
    check(typeof row.name==='string'&&row.name.trim()&&row.name.length<=150&&typeof row.id==='string'&&row.id&&!seen.has(row.id));seen.add(row.id);
    const c=makeChar(row.name);c.v2=extraCharacter(c);c.v2.favorite=!!row.favorite;c.v2.tags=tagNames(row);
+   const variants=new Map(),worlds=new Map();
+   for(const v of s.character_variants||[]){
+    if(v.characterId!==row.id)continue;
+    check(typeof v.id==='string'&&v.id&&!variants.has(v.id)&&typeof v.name==='string'&&v.name.trim()&&variants.size<300);
+    const item=createRecord(textLimit(v.name,300),textLimit(v.memo),{memo:textLimit(v.prompt),fields:{}});
+    variants.set(v.id,item);c.v2.variants.push(item)
+   }
    for(const x of s.character_settings||[]){
     if(x.characterId!==row.id)continue;
-    if(x.variantId||x.worldId){warnings++;continue}
+    if(x.variantId&&x.worldId){warnings++;continue}
+    if(x.worldId&&catalog.has(x.worldId)&&!worlds.has(x.worldId)){
+     const item={...catalog.get(x.worldId),fields:{}};worlds.set(x.worldId,item);c.v2.worlds.push(item)
+    }
+    const target=x.variantId?variants.get(x.variantId):x.worldId?worlds.get(x.worldId):c.v2;
+    if(!target){warnings++;continue}
     const key=archiveKeys.get(x.fieldKey);
     if(!key){warnings++;continue}
-    check(typeof x.value==='string'&&x.value.length<=30000&&!Object.hasOwn(c.v2.fields,key),'設定の重複または未対応の値があります。');
+    check(typeof x.value==='string'&&x.value.length<=30000&&!Object.hasOwn(target.fields,key),'設定の重複または未対応の値があります。');
     if(x.fieldKey==='imageColors'&&x.value){
      const palette=JSON.parse(x.value);check(Array.isArray(palette)&&palette.length<=100&&palette.every(x=>/^#[0-9a-f]{6}$/i.test(x.hex)),'未対応のカラーパレットです。');
-     c.v2.palette=palette.map(x=>({hex:x.hex,name:textLimit(x.name,100)}));x.value=palette[0]?.hex||''
+     if(target===c.v2)c.v2.palette=palette.map(x=>({hex:x.hex,name:textLimit(x.name,100)}));x.value=palette[0]?.hex||''
     }
-    c.v2.fields[key]={value:x.value,status:x.locked?'locked':x.status==='confirmed'?'confirmed':'draft'};
+    target.fields[key]={value:x.value,status:x.locked?'locked':x.status==='confirmed'?'confirmed':'draft'};
+    if(target!==c.v2)continue;
     const link=profileLinks.get(key);if(link)c[link]=x.value.slice(0,link==='role'?100:20000);
     if(key==='イメージカラー'&&/^#[0-9a-f]{6}$/i.test(x.value))c.color=x.value
    }
@@ -133,7 +150,7 @@ async function prepareCharacterArchive(files){
   if(!members.size){warnings++;continue}
   maps.push({work:g.workId,title:(textLimit(g.name,100)||w?.title||'人物相関図').slice(0,100),members:[...members]})
  }
- return {items,warnings,scaled,works:works.size,edges:edges.length,maps:maps.length,apply(choices={}){
+ return {items,warnings,scaled,worldCount:catalog.size,works:works.size,edges:edges.length,maps:maps.length,apply(choices={}){
   check(project()===p,'作品が切り替わりました。');
   const chosen=items.filter((_,i)=>choices['row'+i]!=='skip');
   const extra=[...unknown].filter(key=>chosen.some(c=>Object.hasOwn(c.v2.fields,key)));
@@ -160,7 +177,9 @@ async function prepareCharacterArchive(files){
     connect(dest,cast,key);added.push(dest)
    }
   }
-  connect(p,chosen);state.projects.push(...added);
+  const shared=[...(state.v2.worldCatalog||[]),...catalog.values()];
+  check(shared.length<=300,'共通の世界線の上限を超えます。');
+  connect(p,chosen);state.v2.worldCatalog=shared;state.projects.push(...added);
   state.v2.customFields.push(...extra.map(name=>({name,group:'profile'})));p.characters.push(...chosen);hydrate();return chosen.length
  }}
 }
@@ -168,8 +187,8 @@ async function importCharacterArchive(){
  const [f]=await filePick('.zip');if(!f)return;
  try{
   const plan=await prepareCharacterArchive(await zipRead(f));
-  const summary=plan.items.map((c,i)=>'<label class="field">'+esc(c.name)+' ・ 設定 '+Object.keys(c.v2.fields).length+' 件 ・ 画像 '+(c.refs.length+c.v2.materials.length)+' 枚<select name="row'+i+'"><option value="add">新しい人物として追加</option><option value="skip">取り込まない</option></select></label>').join('');
-  const answer=await dialog('人物ZIPの取り込み','<p>選んだ人物を現在の作品に追加します。同名の場合は別名を付けます。既存の人物は変更しません。</p>'+(plan.works?'<label class="field">出演作品 '+plan.works+' 件<select name="includeWorks"><option value="no">出演メモのみ</option><option value="yes">独立した作品も作成（人物はコピー後に同期しません）</option></select></label>':'')+'<p>関係 '+plan.edges+' 件、相関図 '+plan.maps+' 件のうち選択した人物に該当する分を追加します。配置は再計算します。</p>'+summary+(plan.warnings?'<p>対象外の記録・素材が '+plan.warnings+' 件あります。派生、世界線、履歴などは移行されません。</p>':'')+(plan.scaled?'<p>大きな画像 '+plan.scaled+' 枚を端末用に圧縮します。</p>':''));
+  const summary=plan.items.map((c,i)=>'<label class="field">'+esc(c.name)+' ・ 設定 '+Object.keys(c.v2.fields).length+' 件 ・ 派生 '+c.v2.variants.length+' 件 ・ 世界線の差分 '+c.v2.worlds.length+' 件 ・ 画像 '+(c.refs.length+c.v2.materials.length)+' 枚<select name="row'+i+'"><option value="add">新しい人物として追加</option><option value="skip">取り込まない</option></select></label>').join('');
+  const answer=await dialog('人物ZIPの取り込み','<p>選んだ人物を現在の作品に追加します。同名の場合は別名を付けます。既存の人物は変更しません。</p>'+(plan.worldCount?'<p>共通の世界線 '+plan.worldCount+' 件を追加します。同名でも別の世界線になります。</p>':'')+(plan.works?'<label class="field">出演作品 '+plan.works+' 件<select name="includeWorks"><option value="no">出演メモのみ</option><option value="yes">独立した作品も作成（人物はコピー後に同期しません）</option></select></label>':'')+'<p>関係 '+plan.edges+' 件、相関図 '+plan.maps+' 件のうち選択した人物に該当する分を追加します。配置は再計算します。</p>'+summary+(plan.warnings?'<p>対象外の記録・素材が '+plan.warnings+' 件あります。対象外の履歴や関連素材などは移行されません。</p>':'')+(plan.scaled?'<p>大きな画像 '+plan.scaled+' 枚を端末用に圧縮します。</p>':''));
   if(!answer)return;
   if(await commitCastPlan(plan,answer)){cid=plan.items.find((_,i)=>answer['row'+i]!=='skip').id;render();toast('人物と画像を追加しました')}
  }catch(err){toast('取り込みを中止しました。'+err.message,5500)}
@@ -187,7 +206,11 @@ if(X('castColorPicker')){
  const colors=v.palette||[];
  X('castColorPicker').closest('label').insertAdjacentHTML('afterend','<div class="actions">'+colors.map((x,i)=>vb('<span style="display:inline-block;width:14px;height:14px;background:'+hex(x.hex)+'"></span> '+esc(x.name||x.hex),'setSwatch','data-index="'+i+'" '+(v.fields['イメージカラー']?.status==='locked'?'disabled':''))).join('')+vb('配色を編集','editPalette',v.fields['イメージカラー']?.status==='locked'?'disabled':'')+'</div>')
 }
-if(['variants','worlds'].includes(routeDetail)){$('#app').insertAdjacentHTML('beforeend',section('独立した設定・比較','<p class="muted">基準プロフィールは変えず、派生ごとの設定を編集できます。</p><div class="stack">'+v[routeDetail].map(a=>cardRecord({...a,status:(Object.keys(a.fields||{}).length)+' 設定'},vb('詳細設定を編集','branchEdit',xid(a.id),'primary')+vb('基準と比較','branchCompare',xid(a.id))+vb('基準に反映','branchApply',xid(a.id)))).join('')+'</div>'+vb('基準から派生を作る','branchNew','','primary')))}
+if(['variants','worlds'].includes(routeDetail)){
+ const shared=routeDetail==='worlds';
+ const cards=branchRows(character(),routeDetail).map(a=>cardRecord({...a,status:Object.values(a.fields||{}).filter(x=>x.value).length+' 項目変更'},vb('詳細設定を編集','branchEdit',xid(a.id),'primary')+vb('名前・メモ','branchMeta',xid(a.id))+vb('基準と比較','branchCompare',xid(a.id))+vb('基準に反映','branchApply',xid(a.id))+vb('削除','branchRemove',xid(a.id),'danger'))).join('');
+ $('#app').insertAdjacentHTML('beforeend',section(shared?'世界線':'派生デザイン','<p class="muted">'+(shared?'新しい世界線は全作品で共有します。変更した項目は人物ごとに保存されます。従来の個別の世界線も残ります。':'この人物だけの別デザインです。')+' 空欄の項目には現在の基本設定が使われます。</p><div class="stack">'+cards+'</div>',vb(shared?'共通の世界線を追加':'派生デザインを追加','branchNew','','primary')))
+}
 };
 const priorEnhanceStory=enhanceStory;
 enhanceStory=function(){priorEnhanceStory();const ch=chapter(),v=ch.v2,t=$('.two-col>div:last-child');if(!t)return;t.insertAdjacentHTML('afterbegin',section('話の構成・公開状態','<p><strong>'+esc(ch.title)+'</strong> · '+(v.published?'公開済み':'制作中')+'</p><p class="muted">'+ch.pages.filter(p=>p.v2.adopted.final).length+' / '+ch.pages.length+' ページ完成原稿採用済み</p><div class="actions">'+vb('話のあらすじ・メモ','chapterInfo')+vb('構成案・正式版','chapterPlot')+vb('通し読み','chapterRead')+vb(v.published?'公開状態を解除':'話を公開済みにする','chapterPublish')+'</div>'))};
@@ -200,8 +223,32 @@ const prevAct2=act;
 act=async function(el){const a=el.dataset.action,p=project();if(a==='deleteProject'){if(!await confirmDelete(p.name+' をごみ箱へ移しますか？'))return;archive('project',p.name,p,p.id);state.projects=state.projects.filter(x=>x.id!==p.id);if(!state.projects.length)state.projects=[makeProject()];state.active=state.projects[0].id;cid='';chapterId='';pageId='';panelIndex=0;undoBoard=[];done();return}
 if(a==='editChapter'){const ch=p.chapters.find(x=>x.id===el.dataset.id);if(!ch)return;const r=await dialog('話を編集','<label class="field">タイトル<input name="title" required value="'+esc(ch.title)+'"></label>'+(p.chapters.length>1?'<label class="field">操作<select name="op"><option value="rename">名前を変更</option><option value="delete">ごみ箱へ移す</option></select></label>':''));if(!r)return;if(r.op==='delete'){if(!await confirmDelete(ch.title+' と全ページをごみ箱へ移しますか？'))return;archive('chapter',ch.title,ch,p.id,ch.id);p.chapters=p.chapters.filter(x=>x.id!==ch.id);chapterId='';pageId='';panelIndex=0}else if(r.title.trim())ch.title=r.title.trim();done();return}
 if(a==='deleteChar'){const c=character();if(!c||!await confirmDelete(c.name+' をごみ箱へ移しますか？'))return;const relations=p.relations.filter(r=>r.from===c.id||r.to===c.id);archive('character',c.name,{character:c,relations},p.id);p.characters=p.characters.filter(x=>x.id!==c.id);p.relations=p.relations.filter(r=>!relations.includes(r));cid='';done();return}return prevAct2(el)};
+function branchRows(c,kind){
+ const rows=c.v2[kind]||[];
+ if(kind!=='worlds')return rows;
+ const shared=state.v2.worldCatalog||[];
+ return [...shared.map(w=>({...w,fields:rows.find(r=>r.id===w.id)?.fields||{}})),...rows.filter(r=>!shared.some(w=>w.id===r.id))]
+}
+async function editOverride(c,b,world){
+ const fields=[...new Set([...Object.values(FIELDS).flat(),...state.v2.customFields.map(x=>x.name),...Object.keys(b.fields||{})])];
+ const html='<p>空欄は最新の基本設定を使います。入力した項目だけがこの版に保存されます。</p><label class="row"><input type="checkbox" id="diffOnly">変更した項目だけ表示</label>'+
+ fields.map((f,i)=>'<label class="field" data-diff="'+(b.fields?.[f]?.value?'yes':'no')+'">'+esc(f)+'<span class="muted">基本：'+esc(c.v2.fields[f]?.value||'未設定')+'</span><textarea maxlength="30000" name="field'+i+'" '+(b.fields?.[f]?.status==='locked'?'readonly':'')+'>'+esc(b.fields?.[f]?.value||'')+'</textarea></label>').join('');
+ const r=await dialog(b.title+' の差分',html,d=>{X('diffOnly').onchange=e=>d.querySelectorAll('[data-diff]').forEach(x=>x.style.display=e.target.checked&&!x.querySelector('textarea').value?'none':'')});
+ if(!r)return false;
+ const updates={};
+ for(const [i,f]of fields.entries()){
+  if(['__proto__','prototype','constructor'].includes(f))continue;
+  const old=b.fields?.[f],value=r['field'+i];
+  if(old?.status==='locked')updates[f]=old;
+  else if(value)updates[f]={value,status:value===old?.value?old.status:'draft'}
+ }
+ const rows=world?c.v2.worlds:c.v2.variants;
+ let item=rows.find(x=>x.id===b.id);
+ if(!item){if(rows.length>=300){toast('人物ごとの世界線の上限です');return false}item={...b};rows.push(item)}
+ item.fields=updates;return true
+}
 const priorXact=xact;
-xact=async function(e){const a=e.dataset.v2,k=e.dataset.xid,p=project(),ch=chapter(),v=ch.v2,c=character(),branch=c?.v2[routeDetail]?.find?.(x=>x.id===k);switch(a){
+xact=async function(e){const a=e.dataset.v2,k=e.dataset.xid,p=project(),ch=chapter(),v=ch.v2,c=character(),world=routeDetail==='worlds',branch=c&&(world||routeDetail==='variants')?branchRows(c,routeDetail).find(x=>x.id===k):null,shared=world&&state.v2.worldCatalog?.find(w=>w.id===k);switch(a){
 case'openWork':if(state.projects.some(x=>x.id===k)){state.active=k;cid='';chapterId='';pageId='';panelIndex=0;figureId='';undoBoard=[];redoStack=[];done()}return;
 case'chapterInfo':{const r=await dialog('話の情報','<label class="field">あらすじ<textarea name="synopsis">'+esc(v.synopsis)+'</textarea></label><label class="field">制作メモ<textarea name="notes">'+esc(v.notes)+'</textarea></label>');if(!r)return;Object.assign(v,r);break}
 case'chapterPlot':{const r=await dialog('話の構成案・正式版','<div class="stack">'+v.plot.map(x=>cardRecord({...x,status:v.adopted===x.id?'正式版':'候補'},vb('正式採用','chapterAdopt',xid(x.id))+vb('改稿','chapterRevise',xid(x.id)))).join('')+'</div><label class="field">新規構成案の題名<input name="title"></label><label class="field">構成案<textarea name="text" rows="6"></textarea></label>');if(!r?.title.trim()||!r.text.trim())return;v.plot.push(createRecord(r.title,r.text));break}
@@ -209,10 +256,31 @@ case'chapterAdopt':if(!v.plot.some(x=>x.id===k))return;X('dialog')?.close('cance
 case'chapterRevise':{const x=v.plot.find(x=>x.id===k);if(!x)return;X('dialog').close('cancel');await new Promise(r=>setTimeout(r,30));const r=await dialog('構成案を改稿（旧版を保持）','<label class="field">題名<input name="title" value="'+esc(x.title)+' 改稿"></label><label class="field">構成案<textarea name="text">'+esc(x.text)+'</textarea></label>');if(!r?.title.trim()||!r.text.trim())return;v.plot.push(createRecord(r.title,r.text));break}
 case'chapterPublish':if(!v.published&&ch.pages.some(x=>!x.v2.adopted.final)){toast('全ページの完成原稿を採用してください');return}v.published=!v.published;break;
 case'chapterRead':await dialog(ch.title+' · 通し読み','<div class="stack">'+ch.pages.map(pg=>{const final=pg.v2.versions.find(x=>x.id===pg.v2.adopted.final);return '<article class="candidate"><h3>'+esc(pg.title)+'</h3>'+(final?.image?'<img class="asset-preview" src="'+safeImage(final.image)+'" alt="'+esc(pg.title)+'">':'<p class="muted">完成画像未採用</p>')+'<pre style="white-space:pre-wrap">'+esc(final?.text||pg.dialogue||pg.summary)+'</pre></article>'}).join('')+'</div>');return;
-case'branchNew':{if(!c||!['variants','worlds'].includes(routeDetail))return;const title=await ask('派生設定を作る','名前');if(!title)return;c.v2[routeDetail].push(createRecord(title,'',{fields:clone(c.v2.fields)}));break}
-case'branchEdit':{if(!branch)return;const fields=Object.keys(FIELDS).flatMap(g=>[...FIELDS[g],...state.v2.customFields.filter(x=>x.group===g).map(x=>x.name)]);const r=await dialog(branch.title+' — 独立プロフィール',fields.map((f,i)=>'<label class="field">'+esc(f)+'<textarea name="field'+i+'" '+(branch.fields?.[f]?.status==='locked'?'readonly':'')+'>'+esc(branch.fields?.[f]?.value||'')+'</textarea></label>').join(''));if(!r)return;branch.fields=branch.fields||{};for(const [i,f]of fields.entries())if(branch.fields[f]?.status!=='locked')branch.fields[f]={value:r['field'+i],status:branch.fields[f]?.status||'draft'};break}
-case'branchCompare':if(branch)await dialog('基準と派生の差分','<pre style="white-space:pre-wrap">'+esc([...new Set([...Object.keys(c.v2.fields),...Object.keys(branch.fields||{})])].filter(f=>(c.v2.fields[f]?.value||'')!==(branch.fields?.[f]?.value||'')).map(f=>f+'\n基準：'+(c.v2.fields[f]?.value||'未設定')+'\n派生：'+(branch.fields?.[f]?.value||'未設定')).join('\n\n')||'差分なし')+'</pre>');return;
-case'branchApply':if(!branch||!await confirmDelete('固定済み項目を保護し、派生の値を基準プロフィールに反映しますか？'))return;for(const [f,x]of Object.entries(branch.fields||{}))if(c.v2.fields[f]?.status!=='locked'&&x.value!==c.v2.fields[f]?.value){c.v2.history.unshift(createRecord(f,c.v2.fields[f]?.value||'',{memo:'派生から反映：'+branch.title}));c.v2.fields[f]={value:x.value,status:'draft'}}break;
+case'branchNew':{
+ if(!c||!['variants','worlds'].includes(routeDetail))return;
+ const rows=world?(state.v2.worldCatalog??=[]):c.v2.variants;
+ if(rows.length>=300){toast('登録上限です');return}
+ const title=(await ask(world?'全人物で共有する世界線':'派生デザインを作る','名前'))?.trim().slice(0,300);
+ if(!title)return;
+ rows.push(createRecord(title,'',{fields:{}}));break}
+case'branchEdit':if(!branch||!await editOverride(c,branch,world))return;break;
+case'branchMeta':{
+ if(!branch)return;
+ const r=await dialog(shared?'世界線を編集（全人物共通）':'名前とメモ','<label class="field">名前<input maxlength="300" required name="title" value="'+esc(branch.title)+'"></label><label class="field">メモ<textarea maxlength="30000" name="text">'+esc(branch.text||'')+'</textarea></label>'+(world?'':'<label class="field">生成プロンプト<textarea maxlength="30000" name="memo">'+esc(branch.memo||'')+'</textarea></label>'));
+ if(!r?.title.trim())return;
+ Object.assign(shared||branch,r);
+ if(shared)for(const p of state.projects)for(const z of p.characters){const item=z.v2.worlds.find(x=>x.id===k);if(item)Object.assign(item,r)}
+ break}
+case'branchRemove':{
+ if(!branch)return;
+ if(shared){
+ if(!await confirmDelete('全作品から世界線「'+branch.title+'」と各人物の差分を削除します。元に戻せません。'))return;
+ state.v2.worldCatalog=state.v2.worldCatalog.filter(x=>x.id!==k);
+ for(const p of state.projects)for(const z of p.characters)z.v2.worlds=z.v2.worlds.filter(x=>x.id!==k)
+ }else{if(!await confirmDelete(branch.title+' をごみ箱へ移しますか？'))return;archive('record:'+routeDetail,branch.title,{record:branch,characterId:c.id});c.v2[routeDetail]=c.v2[routeDetail].filter(x=>x.id!==k)}
+ break}
+case'branchCompare':if(branch)await dialog('基準と派生の差分','<pre style="white-space:pre-wrap">'+esc(Object.keys(branch.fields||{}).filter(f=>branch.fields[f].value&&(c.v2.fields[f]?.value||'')!==(branch.fields?.[f]?.value||'')).map(f=>f+'\n基準：'+(c.v2.fields[f]?.value||'未設定')+'\n派生：'+(branch.fields?.[f]?.value||'未設定')).join('\n\n')||'差分なし')+'</pre>');return;
+case'branchApply':if(!branch||!await confirmDelete('固定済み項目を保護し、派生の値を基準プロフィールに反映しますか？'))return;for(const [f,x]of Object.entries(branch.fields||{}))if(x.value&&c.v2.fields[f]?.status!=='locked'&&x.value!==c.v2.fields[f]?.value){c.v2.history.unshift(createRecord(f,c.v2.fields[f]?.value||'',{memo:'派生から反映：'+branch.title}));c.v2.fields[f]={value:x.value,status:'draft'};const link=profileLinks.get(f);if(link)c[link]=x.value.slice(0,link==='role'?100:20000);if(f==='イメージカラー'&&/^#[0-9a-f]{6}$/i.test(x.value))c.color=x.value}break;
 case'setSwatch':{const sw=c.v2.palette?.[Number(e.dataset.index)],picker=X('castColorPicker');if(!sw||!picker||picker.disabled)return;picker.value=sw.hex;for(const type of ['input','change'])picker.dispatchEvent(new Event(type,{bubbles:true}));return}
 case'editPalette':{
  if(!c||c.v2.fields['イメージカラー']?.status==='locked')return;
