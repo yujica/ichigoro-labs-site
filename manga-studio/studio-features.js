@@ -542,7 +542,31 @@ async function answerBrief(r){
  render();toast(rows.length+'件の候補を登録しました')
 }
 function renderRequests(){let a=v2p().requests;xPage('story','requests','AI制作依頼','正式版・人物設定・制作ルール・伏線・決定事項をまとめた依頼資料を準備します。',section('依頼の履歴','<div class="stack">'+(a.map(x=>cardRecord(x,(['story','textname','imagename'].includes(x.type)&&x.chapterId?vb('回答を登録','briefAnswer',xid(x.id)):'')+(x.sentText?vb('前回の受け渡し文','briefSent',xid(x.id)):'')+(Object.hasOwn(briefTypes,x.type)&&!Object.values(reviewKinds).includes(x.type)?vb('依頼を編集','briefEdit',xid(x.id)):'')+vb('全文をコピー','copyRecord',xkind('requests')+' '+xid(x.id),'primary')+vb('Markdownで保存','requestMD',xid(x.id))+vb('ごみ箱','trashRecord',xkind('requests')+' '+xid(x.id),'danger'))).join('')||'<div class="empty">まだ依頼はありません。</div>')+'</div>',vb('＋ 新しい依頼','requestNew','','primary')+vb('現在の編集内容で依頼','requestLegacy')))}
-function renderSettings(){const v=state.v2;xPage('cast','settings','設定・バックアップ','作品データは端末内に保存します。ZIPで画像・版・履歴をまとめて保管してください。','<div class="stack">'+section('データの保護','<p>最終バックアップ：'+dateLabel(v.backupAt)+'</p><div class="actions">'+vb('画像込みZIPを保存','zipBackup','','primary')+vb('ZIP／JSONから復元','zipRestore')+vb('保存領域を点検','storageCheck')+vb('永続保存を依頼','persistStorage')+'</div>')+section('設定データの交換','<div class="actions">'+vb('横型CSV（1人1行）','wideCsv')+vb('縦型CSV（状態付き）','csvCast')+vb('人物設定をテキスト出力','textCast')+vb('CSV/TXTを取り込む','importCast')+vb('人物ZIPを追加（CHARACTER BASE対応）','importCharZip')+vb('作品の人物資料をCHARACTER BASE用に書き出す','nativeProject')+vb('コマ割りJSONを開く（MANGA BLOCKING対応）','openEditable')+vb('作品ZIPを追加（MANGA MASTER BASE対応）','importMaster')+vb('原稿ZIPから人物設定の写しを追加','pickMasterSnapshot')+vb('原稿ZIPを書き出す（MANGA MASTER BASE対応）','nativeMaster')+vb('作品単位の保存','projectExport')+vb('作品を受け取る','projectImport')+'</div>')+section('表示・制作ルール','<div class="stack">'+xselect('配色','settings.theme',v.theme,['system','light','dark'])+xfield('全作品共通の制作ルール','settings.commonRules',v.commonRules)+'</div>')+ruleSection(v.sharedRules,'sharedRules')+section('カテゴリー・独自項目','<div class="actions">'+vb('素材カテゴリーを追加','addCategory')+vb('独自項目を追加','addField')+'</div><div class="row" style="margin-top:10px">'+v.customCategories.map(c=>'<span class="pill">'+esc(c)+'</span>').join('')+'</div>')+section('ごみ箱・一時保管','<div class="stack">'+(v.trash.map(x=>cardRecord({title:x.title,text:x.kind,created:x.created},vb('元に戻す','restoreTrash',xid(x.id),'primary')+vb('完全に削除','deleteTrash',xid(x.id),'danger'))).join('')||'<div class="empty">一時保管は空です。</div>')+'</div>')+section('使い方','<div class="x-guide"><ol><li>キャラクター：詳細設定と参照資料を登録。</li><li>ストーリー：AI案を取り込み、候補を比較して正式版を採用。</li><li>ネーム：コマ・人物・セリフ・擬音を配置し、作画用ZIPを出力。</li><li>外部の作画AIへ渡した後は、完成原稿を候補として読み込み検収・採用。</li></ol></div>'+vb('サンプル作品を追加','addSample'))+'</div>')}
+
+function tagGroups(p){
+ const groups=new Map();
+ function add(item,person){
+  if(!item?.tags)return;
+  for(const label of new Set(item.tags)){
+   if(!groups.has(label))groups.set(label,{people:[],assets:[]});
+   groups.get(label)[person?'people':'assets'].push(item)
+  }
+ }
+ for(const a of p.v2.assets)add(a);
+ for(const c of p.characters){
+  add(c.v2,true);
+  for(const a of [...c.v2.materials,...c.v2.refInfo])add(a)
+ }
+ return groups
+}
+function tagManager(){
+ const rows=[...tagGroups(project())].sort(([a],[b])=>a.localeCompare(b,'ja'));
+ return section('タグの管理','<p>この作品の人物と素材が対象です。</p>'+rows.map(([label,g])=>{
+  const attr=xid(label)+' style="white-space:normal;overflow-wrap:anywhere;max-width:100%"';
+  return '<div class="actions" style="margin-block:10px">'+vb('#'+esc(label),'tagJump',attr)+'<small>人物 '+g.people.length+' ・ 素材 '+g.assets.length+'</small>'+vb('名前を変更','tagRename',attr)+vb('タグを外す','tagDrop',attr,'danger')+'</div>'
+ }).join('')+(rows.length?'':'<p>タグがありません。</p>'))
+}
+function renderSettings(){const v=state.v2;xPage('cast','settings','設定・バックアップ','作品データは端末内に保存します。ZIPで画像・版・履歴をまとめて保管してください。','<div class="stack">'+section('データの保護','<p>最終バックアップ：'+dateLabel(v.backupAt)+'</p><div class="actions">'+vb('画像込みZIPを保存','zipBackup','','primary')+vb('ZIP／JSONから復元','zipRestore')+vb('保存領域を点検','storageCheck')+vb('永続保存を依頼','persistStorage')+'</div>')+section('設定データの交換','<div class="actions">'+vb('横型CSV（1人1行）','wideCsv')+vb('縦型CSV（状態付き）','csvCast')+vb('人物設定をテキスト出力','textCast')+vb('CSV/TXTを取り込む','importCast')+vb('人物ZIPを追加（CHARACTER BASE対応）','importCharZip')+vb('作品の人物資料をCHARACTER BASE用に書き出す','nativeProject')+vb('コマ割りJSONを開く（MANGA BLOCKING対応）','openEditable')+vb('作品ZIPを追加（MANGA MASTER BASE対応）','importMaster')+vb('原稿ZIPから人物設定の写しを追加','pickMasterSnapshot')+vb('原稿ZIPを書き出す（MANGA MASTER BASE対応）','nativeMaster')+vb('作品単位の保存','projectExport')+vb('作品を受け取る','projectImport')+'</div>')+section('表示・制作ルール','<div class="stack">'+xselect('配色','settings.theme',v.theme,['system','light','dark'])+xfield('全作品共通の制作ルール','settings.commonRules',v.commonRules)+'</div>')+ruleSection(v.sharedRules,'sharedRules')+section('カテゴリー・独自項目','<div class="actions">'+vb('素材カテゴリーを追加','addCategory')+vb('独自項目を追加','addField')+'</div><div class="row" style="margin-top:10px">'+v.customCategories.map(c=>'<span class="pill">'+esc(c)+'</span>').join('')+'</div>')+tagManager()+section('ごみ箱・一時保管','<div class="stack">'+(v.trash.map(x=>cardRecord({title:x.title,text:x.kind,created:x.created},vb('元に戻す','restoreTrash',xid(x.id),'primary')+vb('完全に削除','deleteTrash',xid(x.id),'danger'))).join('')||'<div class="empty">一時保管は空です。</div>')+'</div>')+section('使い方','<div class="x-guide"><ol><li>キャラクター：詳細設定と参照資料を登録。</li><li>ストーリー：AI案を取り込み、候補を比較して正式版を採用。</li><li>ネーム：コマ・人物・セリフ・擬音を配置し、作画用ZIPを出力。</li><li>外部の作画AIへ渡した後は、完成原稿を候補として読み込み検収・採用。</li></ol></div>'+vb('サンプル作品を追加','addSample'))+'</div>')}
 function getRecords(kind){if(kind==='sharedRules')return state.v2.sharedRules;if(['life','variants','worlds','history','appearances'].includes(kind))return character()?.v2[kind];return v2p()[kind]}
 function findMat(el){const own=el.dataset.owner,k=el.dataset.xid;return materialRecords().find(a=>a.owner===own&&a.id===k)}
 function csvChars(){let rows=[['人物ID','名前','項目','値','状態']];for(const c of castSelection())for(const [k,v]of Object.entries(c.v2.fields))if(v.value)rows.push([c.id,c.name,k,v.value,v.status]);return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')}
@@ -761,6 +785,29 @@ case'recentCast':case'recentChange':if(!p.characters.some(c=>c.id===k))return;ci
 case'go':setTab(e.dataset.route);return;
 case'detailTab':routeDetail=e.dataset.group;render();return;
 case'favorite':if(fv){fv.favorite=!fv.favorite;fv.updated=when()}break;
+case'tagJump':case'tagRename':case'tagDrop':{
+ const tags=tagGroups(p),g=tags.get(k);if(!g)return;
+ if(a==='tagJump'){
+  if(g.people.length){Object.assign(rosterFilter,{tag:k,work:p.id,favorite:false});filterText='';location.hash='cast'}
+  else{materialQuery=materialCategory='';Object.assign(mediaFilter,{tag:k,favorite:false,free:false});location.hash='assets'}
+  return
+ }
+ let dest='';
+ if(a==='tagRename'){
+  const r=await dialog('タグ名の変更','<label class="field">新しいタグ名<input name="label" value="'+esc(k)+'" maxlength="200" required></label>',prepareMerge);
+  if(!r)return;
+  dest=r.label.trim().replace(/^#/,'').trim();
+  if(!dest||/[,、，\n]/.test(dest))return toast('区切り文字を使わず1件ずつ入力してください');
+  if(dest===k)return
+ }
+ const msg='「'+p.name+'」の人物 '+g.people.length+'件、素材 '+g.assets.length+'件のタグ「'+k+'」を'+(dest?'「'+dest+'」に'+(tags.has(dest)?'統合':'変更')+'しますか？':'外しますか？ 人物と素材は残ります。');
+ if(!await confirmDelete(msg))return;
+ const before=new Map([...g.people,...g.assets].map(x=>[x,x.tags]));
+ for(const [x,labels] of before)x.tags=[...new Set(labels.map(t=>t===k?dest:t).filter(Boolean))];
+ if(!await flush()){for(const [x,labels] of before)x.tags=labels;return toast('保存できず変更を取り消しました')}
+ if(rosterFilter.work===p.id&&rosterFilter.tag===k)rosterFilter.tag=dest;
+ render();return
+}
 case'tags':{const r=await ask('タグを編集','タグ（カンマ区切り）',fv.tags.join(', '));if(r!==null)fv.updated=when();if(r!==null)fv.tags=[...new Set(r.split(/[,、]/).map(s=>s.trim()).filter(Boolean))];else return;break}
 case'lockGroup':if(!fv)return;for(const f of [...FIELDS[routeDetail],...state.v2.customFields.filter(x=>x.group===routeDetail).map(x=>x.name)])if(fv.fields[f]?.status==='confirmed')fv.fields[f].status='locked';break;
 case'addField':{let r=await dialog('独自の設定項目','<label class="field">分類<select name="group">'+Object.keys(FIELDS).map(k=>'<option value="'+k+'" '+(routeDetail===k?'selected':'')+'>'+FNAME[k]+'</option>').join('')+'</select></label><label class="field">項目名<input name="name" required maxlength="80"></label>');if(!r||!r.name.trim()||['__proto__','constructor','prototype'].includes(r.name.trim()))return;if(!state.v2.customFields.some(x=>x.name===r.name.trim())&&!Object.values(FIELDS).flat().includes(r.name.trim()))state.v2.customFields.push({group:r.group,name:r.name.trim()});else toast('同名の項目があります');break}

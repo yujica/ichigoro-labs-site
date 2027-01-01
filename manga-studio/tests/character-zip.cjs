@@ -1496,6 +1496,20 @@ assert.deepEqual(await p.evaluate(()=>[...chapter().pages.map(x=>[x.v2.versions[
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS bulk routing, cancel, unresolved, per-page sources and no adoption')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project(),c=makeChar('試験役');c.v2=extraCharacter(c);c.v2.tags=['赤','緋'];z.characters=[c];const other=makeProject('隔離用78');other.v2=extraProject(other);other.v2.assets=[createRecord('別の作品','',{tags:['赤']})];state.projects.push(other);z.v2.assets=[createRecord('試験用の絵','',{image:practiceArt(),tags:['赤','背景']})];save();location.hash='settings'
+});
+const tag78=(a,n)=>'[data-v2='+a+'][data-xid="'+n+'"]';
+await p.waitForSelector(tag78('tagJump','赤'));await click(tag78('tagJump','赤'));await p.waitForSelector('#rosterTag');assert.equal(await p.$eval('#rosterTag',x=>x.value),'赤');
+await p.evaluate(()=>location.hash='settings');await p.waitForSelector(tag78('tagRename','赤'));await click(tag78('tagRename','赤'));await p.$eval('dialog input[name=label]',x=>x.value='緋');await click('dialog button[value=ok]');await click('dialog button[value=ok]');
+await p.waitForFunction(()=>!tagGroups(project()).has('赤'));await click(tag78('tagDrop','緋'));await click('dialog button[value=cancel]');assert.equal(await p.evaluate(()=>tagGroups(project()).get('緋').assets.length),1);
+await click(tag78('tagDrop','緋'));await click('dialog button[value=ok]');await p.reload();await p.waitForSelector(tag78('tagJump','背景'));
+assert.deepEqual(await p.evaluate(()=>[project().characters[0].v2.tags,project().v2.assets[0].tags,!!project().v2.assets[0].image,state.projects.at(-1).v2.assets[0].tags]),[[],['背景'],true,['赤']]);await click(tag78('tagJump','背景'));await p.waitForSelector('#matTag');assert.equal(await p.$eval('#matTag',x=>x.value),'背景');
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS tag jump, merge, cancellation, detach, retained images and cross-work isolation')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
