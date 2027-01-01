@@ -264,7 +264,13 @@ function drawPart(ctx,o,r,editing){const x=r.x+o.x*r.w,y=r.y+o.y*r.h,s=Math.min(
  else if(kind==='スマートフォン'||kind==='本'){ctx.beginPath();ctx.roundRect(-s*.36,-s*.55,s*.72,s*1.1,s*.06);ctx.fill();ctx.stroke();ctx.strokeRect(-s*.29,-s*.45,s*.58,s*.82);if(kind==='本'){ctx.beginPath();ctx.moveTo(0,-s*.5);ctx.lineTo(0,s*.5);ctx.stroke()}}
  else if(kind==='机'||kind==='椅子'){ctx.fillRect(-s*.65,-s*.15,s*1.3,s*.18);ctx.strokeRect(-s*.65,-s*.15,s*1.3,s*.18);ctx.strokeRect(-s*.5,0,s*.1,s*.75);ctx.strokeRect(s*.4,0,s*.1,s*.75);if(kind==='椅子')ctx.strokeRect(-s*.5,-s*.65,s*1.0,s*.48)}
  else {ctx.beginPath();ctx.roundRect(-s*.4,-s*.4,s*.8,s*.8,s*.1);ctx.fill();ctx.stroke();ctx.font=Math.max(9,s*.22)+'px system-ui';ctx.fillStyle='#38475b';ctx.textAlign='center';if(boardMode!=='guide')ctx.fillText(kind,0,3)}
- if(editing){ctx.strokeStyle='#2856d9';ctx.setLineDash([4,3]);ctx.strokeRect(-s*.8,-s*.8,s*1.6,s*1.6)}ctx.restore()}
+ if(editing){ctx.strokeStyle='#2856d9';ctx.setLineDash([4,3]);ctx.strokeRect(-s*.8,-s*.8,s*1.6,s*1.6);
+ if(!o.locked){
+  ctx.setLineDash([]);ctx.fillStyle='#fff';const d=clamp(11*PW/(ctx.canvas.getBoundingClientRect?.().width||PW),6,s*.5);
+  for(const dx of [-.8,.8])for(const dy of [-.8,.8]){
+   ctx.fillRect(dx*s-d/2,dy*s-d/2,d,d);ctx.strokeRect(dx*s-d/2,dy*s-d/2,d,d)
+  }
+ }}ctx.restore()}
 function drawEffect(ctx,o,r,editing){
  const x=r.x+o.x*r.w,y=r.y+o.y*r.h,style=o.style||'bold';
  ctx.save();ctx.translate(x,y);ctx.rotate(o.rotation*Math.PI/180);
@@ -500,7 +506,7 @@ function attachPaperView(cv){
 const partTasks=[
  '「＋ パーツ」で手を一つ置きます。人物は後で設定できます。',
  '「パーツの種類」で今とは別の形を選びます。',
- '「大きさ」のつまみを右へ動かして拡大します。',
+ '四隅の□を外に引くか、「大きさ」を右へ動かします。',
  '「左右反転」で向きを変えます。',
  '「対象人物」でこのパーツの持ち主を選びます。'
 ];
@@ -595,10 +601,26 @@ function restoreDragSelection(b){
 }
 function attachOverlay(){const cv=X('paper');if(!cv)return;const point=e=>{let r=cv.getBoundingClientRect();return[(e.clientX-r.left)*PW/r.width,(e.clientY-r.top)*PH/r.height]};
 cv.addEventListener('pointerdown',e=>{if(boardMode!=='normal')return;let [x,y]=point(e),b=page().board,i=frontPanel(b,x,y);
- const active=findOverlay()?.x;if(active?.overflow){const box=rectFor(panelIndex,b);if(Math.abs((x-box.x)/box.w-active.x)<active.w/2&&Math.abs((y-box.y)/box.h-active.y)<active.h/2)i=panelIndex}
+ const active=findOverlay()?.x;
+ if(active&&!active.locked&&v2pn().parts.includes(active)&&boardPanelTab==='objects'&&i===panelIndex){
+  const box=rectFor(panelIndex,b),cx=box.x+active.x*box.w,cy=box.y+active.y*box.h;
+  const angle=-active.rotation*Math.PI/180,c=Math.cos(angle),sn=Math.sin(angle);
+  const u=Math.abs((x-cx)*c-(y-cy)*sn),v=Math.abs((x-cx)*sn+(y-cy)*c);
+  const half=.152*Math.min(box.w,box.h)*active.scale,hit=Math.min(.6*half,17*PW/cv.getBoundingClientRect().width);
+  if(Math.max(Math.abs(u-half),Math.abs(v-half))<=hit){
+   e.stopImmediatePropagation();e.preventDefault();pushUndo();
+   overlayDrag=dragStart(active,'parts',box,x,y,e.pointerId);
+   overlayDrag.resize={cx,cy,start:Math.hypot(u,v)};cv.setPointerCapture(e.pointerId);return
+  }
+ }
+ if(active?.overflow){const box=rectFor(panelIndex,b);if(Math.abs((x-box.x)/box.w-active.x)<active.w/2&&Math.abs((y-box.y)/box.h-active.y)<active.h/2)i=panelIndex}
  if(i<0)return;const pn=b.panels[i].v2,r=rectFor(i,b);if(!pn)return;let ox=(x-r.x)/r.w,oy=(y-r.y)/r.h;let found=[...pn.bubbles,...pn.parts,...pn.effects].reverse().find(o=>o.id===selectedOverlay&&Math.abs(o.x-ox)<(o.w?o.w*.5:.08)&&Math.abs(o.y-oy)<(o.h?o.h*.5:.10));if(!found||selectedOverlay!==found.id)return;e.stopImmediatePropagation();e.preventDefault();panelIndex=i;if(found.locked)return;pushUndo();overlayDrag=dragStart(found,pn.parts.includes(found)?'parts':pn.effects.includes(found)?'effects':'bubbles',r,x,y,e.pointerId);cv.setPointerCapture(e.pointerId)},true);
-cv.addEventListener('pointermove',e=>{if(!overlayDrag||e.pointerId!==overlayDrag.pointer)return;e.stopImmediatePropagation();let[x,y]=point(e),d=overlayDrag;dragAcross(d,x,y);drawPaper(cv,true)},true);
-for(const type of ['pointerup','pointercancel'])cv.addEventListener(type,e=>{if(!overlayDrag||overlayDrag.pointer!==e.pointerId)return;e.stopImmediatePropagation();if(type==='pointercancel')cancelTransfer(overlayDrag);overlayDrag=null;done()},true)}
+cv.addEventListener('pointermove',e=>{if(!overlayDrag||e.pointerId!==overlayDrag.pointer)return;e.stopImmediatePropagation();let[x,y]=point(e),d=overlayDrag;
+ if(d.resize){
+  const {cx,cy,start}=d.resize;
+  d.item.scale=clamp(d.start.scale*Math.hypot(x-cx,y-cy)/start,Math.min(.1,d.start.scale),Math.max(3,d.start.scale))
+ }else dragAcross(d,x,y);drawPaper(cv,true)},true);
+for(const type of ['pointerup','pointercancel'])cv.addEventListener(type,e=>{if(!overlayDrag||overlayDrag.pointer!==e.pointerId)return;e.stopImmediatePropagation();if(type==='pointercancel')cancelTransfer(overlayDrag);else if(overlayDrag.resize)stepPart('scale',overlayDrag.item,overlayDrag.start.scale);overlayDrag=null;done()},true)}
 function makeBubble(text,speaker,shape='round'){return{id:id(),text,speaker,shape,voice:'normal',x:.65,y:.24,w:.36,h:.28,size:16,vertical:true,flip:false,tail:shape==='round'}}
 function makePart(kind,characterId){return{id:id(),kind,characterId,x:.5,y:.5,scale:.8,rotation:0,flip:false}}
 function templateName(pg=page()){return '# '+pg.title+'\n場所・時間：\n\n'+groupedPanels(pg).map((pn,i)=>'## '+(pn.scene===undefined?'所属なし':'コマ '+(i+1))+'\n状況：'+(pn.scene||'')+'\n表情・しぐさ・目線：\n'+(pn.bubble?'セリフ：'+pn.bubble+'\n':'')+(pn.v2?.bubbles||[]).map(b=>'セリフ（'+(project().characters.find(c=>c.id===b.speaker)?.name||'ナレーション')+'）「'+b.text+'」').join('\n')+'\n小道具・音・演出：'+(pn.v2?.effects||[]).map(o=>o.text).join('、')).join('\n\n')}

@@ -262,7 +262,16 @@ await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practic
 await click('[data-v2=leaveParts]');assert.deepEqual(await p.evaluate(()=>[state.active,JSON.stringify(project())]),source30);
 await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=resumeParts]');await click('[data-v2=resumeParts]');
 const adjust30=async n=>p.$eval('[data-boardfield="object.scale"]',(el,n)=>{el.value=n;for(const evt of ['input','change'])el.dispatchEvent(new Event(evt,{bubbles:true}))},n);
-await adjust30(.5);await progress30(2);await adjust30(1);await progress30(3);
+await adjust30(.5);await progress30(2);await p.$eval('#paper',e=>e.scrollIntoView({block:'center'}));await new Promise(r=>setTimeout(r,420));
+const [hx31,hy31,dx31,dy31]=await p.evaluate(()=>{const r=rectFor(panelIndex),q=findOverlay().x,b=X('paper').getBoundingClientRect(),s=Math.min(r.w,r.h)*q.scale*.152;return [b.x+(r.x+q.x*r.w+s)*b.width/PW,b.y+(r.y+q.y*r.h+s)*b.height/PH,s*b.width/PW,s*b.height/PH]});
+const drag31=async()=>{
+ await p.mouse.move(hx31,hy31);await p.mouse.down();await p.mouse.move(hx31+dx31,hy31+dy31,{steps:9});await p.mouse.up()
+};
+await drag31();await progress30(3);
+const [s31,x31,y31]=await p.evaluate(()=>{const q=findOverlay().x;return [q.scale,q.x,q.y]});
+assert.ok(Math.abs(s31-1)<.09&&x31===.5&&y31===.5,JSON.stringify([s31,x31,y31]));
+console.log('PASS part corner drag and fixed center');
+
 await click('[data-v2=flipOverlay]');await progress30(4);
 await p.select('[data-boardfield="object.characterId"]',await p.evaluate(()=>project().characters[1].id));await progress30(5);
 assert.match(await p.$eval('#practiceHint',el=>el.innerText),/すべて完了/);

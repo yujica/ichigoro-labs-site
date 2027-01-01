@@ -159,3 +159,7 @@ Inspected the public part picker (14 kinds, named characters and unassigned) and
 ## Interactive exercise: parts
 
 Observed the native one-frame practice session advance when placing a fist instead of the suggested open hand, then switching to an open hand instead of the suggested pointing hand. The Studio dashboard now creates a separate practice project, tracks placement, kind, enlargement, flip and attribution on a target part, counts skipped steps separately, and supports pausing, returning and resuming. Mac desktop and 390px emulated touch tests check five user actions, ignoring changes during pause, shrinking instead of enlarging, persistence after reload, completing with all steps skipped, and comparing the source project before/after. Other courses and the five-stage introduction are still separate open items.
+
+## Direct resizing and native completion
+
+Finished all five native part steps without skipping (fist, open hand, lower right corner drag, flip, character A). The last two choices of part and character differed from the suggested examples and still passed. Studio now shows four corner controls on unlocked selected parts, computes radial scaling relative to the center even when rotated, and credits enlargement on pointer release. Mac regression uses mouse drag; emulated 390px Chromium uses touch drag. Both check size, center and completion. These checks cover the part course only.
