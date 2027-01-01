@@ -367,7 +367,63 @@ async function editRule(a={},shared){
  return dialog(shared?'全作品共通のルール':'この作品のルール','<label class="field">適用する依頼<select name="purpose">'+Object.entries(rulePurposes).map(([k,t])=>'<option value="'+k+'" '+(a.purpose===k?'selected':'')+'>'+t+'</option>').join('')+'</select></label><label class="field">項目名<input required name="title" maxlength="300" value="'+esc(a.title||'')+'"></label><label class="field">内容<textarea name="text" rows="5" required maxlength="30000">'+esc(a.text||'')+'</textarea></label>')
 }
 function requestText(kind,task){const p=project(),v=p.v2,pg=page();let official=Object.entries(pg.v2.adopted).map(([k,x])=>{let a=pg.v2.versions.find(a=>a.id===x);return a?VTYPE[k]+'：'+a.text:''}).filter(Boolean);return '# 制作依頼：'+kind+'\n\n'+task+'\n\n'+formatDossier()+'\n\n## 作品設計\n'+[v.synopsis,v.theme,v.direction,v.structure,v.art].filter(Boolean).join('\n')+'\n\n## 制作ルール\n'+state.v2.commonRules+'\n'+applicableRules(v,kind).map(x=>x.title+'：'+x.text).join('\n')+'\n\n## 伏線・時系列・決定事項・制作記憶\n'+[...v.foreshadow,...v.timeline,...v.decisions,...v.memory].map(x=>x.title+'：'+x.text).join('\n')+'\n\n## 正式版\n'+official.join('\n')+'\n\n## ページ指示\n'+buildPrompt()}
-function renderRequests(){let a=v2p().requests;xPage('story','requests','AI制作依頼','正式版・人物設定・制作ルール・伏線・決定事項をまとめた依頼資料を準備します。',section('依頼の履歴','<div class="stack">'+(a.map(x=>cardRecord(x,vb('全文をコピー','copyRecord',xkind('requests')+' '+xid(x.id),'primary')+vb('Markdownで保存','requestMD',xid(x.id))+vb('ごみ箱','trashRecord',xkind('requests')+' '+xid(x.id),'danger'))).join('')||'<div class="empty">まだ依頼はありません。</div>')+'</div>',vb('＋ 新しい依頼','requestNew','','primary')))}
+
+const briefTypes={...rulePurposes, namedraft:'コマ割り案',free:'そのほか・相談',check:'整合性の確認',namecheck:'整合性チェック（テキストネーム）',imagecheck:'整合性チェック（画像ネーム）',artcheck:'整合性チェック（完成原稿）',art:'作画依頼',fix:'修正指示'};
+delete briefTypes.all;
+function briefParts(p,ch,pg,kind){
+ const v=p.v2,story=ch?.v2.plot.find(x=>x.id===ch.v2.adopted);
+ const current=pg?.v2.versions.filter(x=>['text','image'].includes(x.type)&&pg.v2.adopted[x.type]===x.id&&!(kind==='textname'&&x.type==='image'))||[];
+ const lines=rows=>rows.map(x=>[x.title,x.status,x.text].filter(Boolean).join(' ・ ')).join('\n');
+ return Object.entries({'作品設計':[p.setting,v.synopsis,v.theme,v.direction,v.structure,v.art].filter(Boolean).join('\n'),'ストーリー':story?.text,'対象ページ':current.map(x=>VTYPE[x.type]+'\n'+x.text).join('\n'),'登場人物':p.characters.map(c=>c.name+'\n'+castFull(c)).join('\n'),'制作ルール':[state.v2.commonRules,lines(applicableRules(v,briefTypes[kind]))].filter(Boolean).join('\n'),'伏線':lines(v.foreshadow),'時系列':lines(v.timeline),'制作記憶':lines(v.memory),'決定事項':lines(v.decisions)}).filter(x=>x[1])
+}
+function briefHeader(p,ch,pg,kind,model,key){
+ const base=kind==='story'?ch?.v2.adopted:pg?.v2.adopted[({textname:'text',imagename:'image'})[kind]];
+
+ return ['---','schemaVersion: 1','requestId: req_'+key,'workId: work_'+p.id,'作品: '+p.name.replace(/[\r\n]/g,' '),...(ch?['episodeId: ep_'+ch.id,'話: '+episodeNumber(ch,p.chapters.indexOf(ch))]:[]),...(pg?['page: '+(ch.pages.indexOf(pg)+1)]:[]),'kind: '+kind,...(base?['baseVersionId: ms_'+base]:[]),'sourceAI: '+(model||'回答者名'),'---'].join('\n')
+}
+async function composeBrief(old){
+ const opts=(rows,active)=>rows.map(([k,t])=>'<option value="'+esc(k)+'" '+(active===k?'selected':'')+'>'+esc(t)+'</option>').join('');
+ const modelOpts=opts(['','ChatGPT','Claude','Gemini','Codex','Claude Code'].map(k=>[k,k||'未定']),old?.source);
+ let p=project(),ch,pg,kind,source;
+ if(old){
+  ch=p.chapters.find(c=>c.id===old.chapterId);pg=ch?.pages.find(x=>x.id===old.pageId);kind=old.type;source=old.source
+ }else{
+ const pick=await dialog('制作依頼の対象','<label class="field">作品<select id="briefWork" name="work">'+opts(state.projects.map(x=>[x.id,x.name]),p.id)+'</select></label><label class="field">内容<select name="kind" id="briefType">'+opts(Object.entries(briefTypes),'story')+'</select></label><label class="field">話<select id="briefCh" name="ch"></select></label><label class="field">ページ<select id="briefPg" name="pg"></select></label><label class="field">依頼先<select name="source">'+modelOpts+'</select></label>',d=>{
+  prepareMerge(d);
+  const a=X('briefWork'),b=X('briefCh'),c=X('briefPg'),t=X('briefType'),ok=d.querySelector('button[value=ok]');
+
+  const check=()=>{const review=['namecheck','imagecheck','artcheck'].includes(t.value);c.disabled=!b.value||review;ok.disabled=review?!b.value:['textname','imagename','namedraft'].includes(t.value)&&!c.value;ok.textContent=ok.disabled?'対象を選んでください':'依頼文を作る'};
+  b.onchange=()=>{ch=p.chapters.find(x=>x.id===b.value);c.innerHTML=opts([['','指定なし'],...(ch?.pages||[]).map((x,i)=>[x.id,(i+1)+'ページ'])],ch===chapter()?page().id:'');check()};
+  a.onchange=()=>{p=state.projects.find(z=>z.id===a.value);b.innerHTML=opts([['','指定なし'],...p.chapters.map((x,i)=>[x.id,'第'+episodeNumber(x,i)+'話 '+x.title])],p===project()?chapter().id:'');b.onchange()};
+  t.onchange=c.onchange=check;a.onchange()
+ });
+ if(!pick)return;
+ kind=pick.kind;source=pick.source;pg=ch?.pages.find(x=>x.id===pick.pg);
+ const review=Object.keys(reviewKinds).find(k=>reviewKinds[k]===kind);
+ if(review)return reviewDraft(review,null,{p,ch,source})
+ }
+ const key=old?.id||id(),parts=briefParts(p,ch,pg,kind),title=[briefTypes[kind],ch&&'第'+episodeNumber(ch,p.chapters.indexOf(ch))+'話',pg&&(ch.pages.indexOf(pg)+1)+'ページ'].filter(Boolean).join(' ・ ');
+ const reply=kind==='namedraft'?'ヘッダーの後に次の形式のJSONを返してください。段は上から、コマは右から並べます。'+JSON.stringify({format:'mmb-name-draft',version:1,characters:[],pages:[{page:pg?ch.pages.indexOf(pg)+1:1,rows:[{panels:[{note:'場面の説明'}]}]}]}):'回答の先頭に以下を付けてください。';
+
+ const r=await dialog(title,'<strong>'+esc(p.name)+'</strong><label class="field">依頼先<select id="briefModel" name="source">'+modelOpts+'</select></label><label class="field">頼みたいこと<textarea id="briefTask" name="memo" maxlength="30000">'+esc(old?.memo||title+'について具体案を提案してください。')+'</textarea></label><div class="actions">'+parts.map(([t],i)=>'<label><input style="width:auto" type="checkbox" data-brief="'+i+'" '+(old?old.tags?.includes(t)?'checked':'':t==='制作記憶'?'':'checked')+'> '+t+'</label>').join('')+'</div><label class="field">全文を編集<textarea rows="12" id="briefBody" name="text"></textarea></label><small id="briefCount"></small><div class="actions"><button type="button" id="briefBuild">全文を再作成</button><button type="button" id="briefCopy">全文をコピー</button><button type="button" id="briefMD">Markdown保存</button></div><input name="tags" type="hidden" id="briefTags">',d=>{
+  prepareMerge(d);
+  const model=X('briefModel'),task=X('briefTask'),body=X('briefBody'),ok=d.querySelector('button[value=ok]'),boxes=[...d.querySelectorAll('[data-brief]')];model.value=source||'';ok.textContent='依頼を保存';
+  let manual=!!old;
+  function size(){ok.disabled=!body.value.trim()||body.value.length>30000;X('briefCount').textContent=body.value.length+' / 30,000字'+(manual?' ・ 編集済み。条件を反映するには再作成してください。':'');X('briefTags').value=parts.filter((a,i)=>boxes[i].checked).map(x=>x[0]).join(',')}
+
+  function build(){manual=false;body.value=['# '+p.name+' / '+title,task.value,...parts.filter((a,i)=>boxes[i].checked).map(([t,x])=>'## '+t+'\n'+x),reply,briefHeader(p,ch,pg,kind,model.value,key)].join('\n\n');size()}
+  body.oninput=()=>{manual=true;size()};for(const a of [task,model,...boxes])a.oninput=()=>manual?size():build();
+  X('briefBuild').onclick=()=>{if(!manual||confirm('全文の編集を破棄して組み立て直しますか？'))build()};
+  X('briefCopy').onclick=()=>copy(body.value);X('briefMD').onclick=()=>download(fileName(title)+'.md',body.value,'text/markdown');
+  if(old){body.value=old.text;size()}else build()
+ });
+ if(!r)return;
+ r.tags=r.tags.split(',').filter(Boolean);
+ if(old)Object.assign(old,r);
+ else p.v2.requests.unshift(createRecord(title,r.text,{...r,id:key,type:kind,chapterId:ch?.id||'',pageId:pg?.id||'',status:'下書き'}));
+ if(await flush()){render();toast(p.name+'に依頼を保存しました')}else render()
+}
+function renderRequests(){let a=v2p().requests;xPage('story','requests','AI制作依頼','正式版・人物設定・制作ルール・伏線・決定事項をまとめた依頼資料を準備します。',section('依頼の履歴','<div class="stack">'+(a.map(x=>cardRecord(x,(Object.hasOwn(briefTypes,x.type)&&!Object.values(reviewKinds).includes(x.type)?vb('依頼を編集','briefEdit',xid(x.id)):'')+vb('全文をコピー','copyRecord',xkind('requests')+' '+xid(x.id),'primary')+vb('Markdownで保存','requestMD',xid(x.id))+vb('ごみ箱','trashRecord',xkind('requests')+' '+xid(x.id),'danger'))).join('')||'<div class="empty">まだ依頼はありません。</div>')+'</div>',vb('＋ 新しい依頼','requestNew','','primary')+vb('現在の編集内容で依頼','requestLegacy')))}
 function renderSettings(){const v=state.v2;xPage('cast','settings','設定・バックアップ','作品データは端末内に保存します。ZIPで画像・版・履歴をまとめて保管してください。','<div class="stack">'+section('データの保護','<p>最終バックアップ：'+dateLabel(v.backupAt)+'</p><div class="actions">'+vb('画像込みZIPを保存','zipBackup','','primary')+vb('ZIP／JSONから復元','zipRestore')+vb('保存領域を点検','storageCheck')+vb('永続保存を依頼','persistStorage')+'</div>')+section('設定データの交換','<div class="actions">'+vb('横型CSV（1人1行）','wideCsv')+vb('縦型CSV（状態付き）','csvCast')+vb('人物設定をテキスト出力','textCast')+vb('CSV/TXTを取り込む','importCast')+vb('人物ZIPを追加（CHARACTER BASE対応）','importCharZip')+vb('作品の人物資料をCHARACTER BASE用に書き出す','nativeProject')+vb('コマ割りJSONを開く（MANGA BLOCKING対応）','openEditable')+vb('作品ZIPを追加（MANGA MASTER BASE対応）','importMaster')+vb('原稿ZIPから人物設定の写しを追加','pickMasterSnapshot')+vb('原稿ZIPを書き出す（MANGA MASTER BASE対応）','nativeMaster')+vb('作品単位の保存','projectExport')+vb('作品を受け取る','projectImport')+'</div>')+section('表示・制作ルール','<div class="stack">'+xselect('配色','settings.theme',v.theme,['system','light','dark'])+xfield('全作品共通の制作ルール','settings.commonRules',v.commonRules)+'</div>')+ruleSection(v.sharedRules,'sharedRules')+section('カテゴリー・独自項目','<div class="actions">'+vb('素材カテゴリーを追加','addCategory')+vb('独自項目を追加','addField')+'</div><div class="row" style="margin-top:10px">'+v.customCategories.map(c=>'<span class="pill">'+esc(c)+'</span>').join('')+'</div>')+section('ごみ箱・一時保管','<div class="stack">'+(v.trash.map(x=>cardRecord({title:x.title,text:x.kind,created:x.created},vb('元に戻す','restoreTrash',xid(x.id),'primary')+vb('完全に削除','deleteTrash',xid(x.id),'danger'))).join('')||'<div class="empty">一時保管は空です。</div>')+'</div>')+section('使い方','<div class="x-guide"><ol><li>キャラクター：詳細設定と参照資料を登録。</li><li>ストーリー：AI案を取り込み、候補を比較して正式版を採用。</li><li>ネーム：コマ・人物・セリフ・擬音を配置し、作画用ZIPを出力。</li><li>外部の作画AIへ渡した後は、完成原稿を候補として読み込み検収・採用。</li></ol></div>'+vb('サンプル作品を追加','addSample'))+'</div>')}
 function getRecords(kind){if(kind==='sharedRules')return state.v2.sharedRules;if(['life','variants','worlds','history','appearances'].includes(kind))return character()?.v2[kind];return v2p()[kind]}
 function findMat(el){const own=el.dataset.owner,k=el.dataset.xid;return materialRecords().find(a=>a.owner===own&&a.id===k)}
@@ -809,7 +865,9 @@ case'inboxTemplate':await copy('以下の作品・話・ページの案を提示
 case'inboxAssign':{let x=v.inbox.find(x=>x.id===k);if(!x)return;let r=await dialog('候補へ振り分け','<label class="field">対象ページ<select name="pageId">'+p.chapters.flatMap(ch=>ch.pages.map(pg=>'<option value="'+esc(pg.id)+'" '+(pg.id===pageId?'selected':'')+'>'+esc(ch.title+' / '+pg.title)+'</option>')).join('')+'</select></label><label class="field">種類<select name="type">'+Object.entries(VTYPE).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')+'</select></label>');if(!r)return;let t=p.chapters.flatMap(ch=>ch.pages).find(pg=>pg.id===r.pageId);if(!t)return;t.v2.versions.unshift(createRecord(x.title,x.text,{source:x.source,type:r.type}));x.status='registered';x.pageId=t.id;break}
 case'inboxReference':{let x=v.inbox.find(x=>x.id===k);if(!x)return;v.library.unshift(createRecord(x.title,x.text,{source:x.source,status:'未整理'}));x.status='reference';break}
 case'inboxArchive':{let x=v.inbox.find(x=>x.id===k);if(x)x.status=x.status==='archived'?'pending':'archived';break}
-case'requestNew':{let r=await dialog('新規AI制作依頼','<label class="field">依頼内容<select name="kind"><option>ストーリー案</option><option>テキストネーム</option><option>画像ネームのプロンプト</option><option>コマ割り案</option><option>作画依頼</option><option>整合性レビュー</option><option>修正指示</option></select></label><label class="field">追加の指示<textarea name="task" rows="5"></textarea></label>');if(!r)return;const body=requestText(r.kind,r.task);const ok=await dialog('依頼の全文を確認','<textarea readonly rows="14">'+esc(body)+'</textarea>');if(!ok)return;v.requests.unshift(createRecord(r.kind,body,{type:r.kind,status:'作成済み'}));break}
+case'requestNew':return composeBrief();
+case'briefEdit':{const old=v.requests.find(x=>x.id===k);if(old&&Object.hasOwn(briefTypes,old.type))return composeBrief(old);return}
+case'requestLegacy':{let r=await dialog('新規AI制作依頼','<label class="field">依頼内容<select name="kind"><option>ストーリー案</option><option>テキストネーム</option><option>画像ネームのプロンプト</option><option>コマ割り案</option><option>作画依頼</option><option>整合性レビュー</option><option>修正指示</option></select></label><label class="field">追加の指示<textarea name="task" rows="5"></textarea></label>');if(!r)return;const body=requestText(r.kind,r.task);const ok=await dialog('依頼の全文を確認','<textarea readonly rows="14">'+esc(body)+'</textarea>');if(!ok)return;v.requests.unshift(createRecord(r.kind,body,{type:r.kind,status:'作成済み'}));break}
 case'requestMD':{let x=v.requests.find(x=>x.id===k);if(x)download(fileName(x.title)+'.md',x.text,'text/markdown');return}
 case'zipBackup':saveZip();return;
 case'zipRestore':{let [f]=await filePick('.zip,.json');if(!f)return;try{let next=await readBackup(f);if(!await confirmDelete(next.projects.length+'作品で端末データを置き換えますか？ 現在のZIPバックアップを推奨します。'))return;storageBlocked=false;state=next;cid='';chapterId='';pageId='';panelIndex=0;figureId='';undoBoard=[];await flush();render();toast('バックアップを復元しました')}catch(err){toast('復元に失敗しました。当工房のバックアップ形式を選んでください。')}return}
@@ -1272,14 +1330,14 @@ function reviewMaterial(p,chs,k){
  const sections={'作品設計':[p.setting,v.synopsis,v.theme,v.direction,v.structure,v.art].filter(Boolean).join('\n'),'正式版':official.join('\n'),'登場人物':p.characters.map(c=>c.name+'\n'+castFull(c)).join('\n'),'制作ルール':[state.v2.commonRules,lines(applicableRules(v,'整合性レビュー'))].filter(Boolean).join('\n'),'伏線':lines(v.foreshadow),'時系列':lines(v.timeline),'制作メモ':lines(v.memory),'決定事項':lines(v.decisions)};
  return {files,sections:Object.entries(sections).filter(x=>x[1])}
 }
-async function reviewDraft(k,key){
- const p=project(),v=p.v2,ch=chapter(),work=k==='work',type=reviewKinds[k];
+async function reviewDraft(k,key,target){
+ const p=target?.p||project(),v=p.v2,ch=target?.ch||chapter(),work=k==='work',type=reviewKinds[k];
  if(!type)return;
  const old=v.requests.find(x=>x.id===key&&x.type===type),requestId=old?.id||id();
  const {files,sections}=reviewMaterial(p,work?p.chapters:[ch],k);
  const title=(work?p.name:ch.title)+' ・ '+(VTYPE[k]||'全話')+'の整合性チェック';
  const pics=Object.entries(files),models=['ChatGPT','Claude','Gemini','Codex','Claude Code'];
- const result=await dialog(title,'<label class="field">依頼先<select id="reviewModel" name="source">'+models.map(m=>'<option '+(m===(old?.source||'Claude')?'selected':'')+'>'+m+'</option>').join('')+'</select></label><label class="field">依頼内容<textarea id="reviewTask" rows="3">人物の口調・衣装・持ち物、場面と時間のつながり、伏線と決定事項に矛盾がないか確認してください。</textarea></label><label class="field">意図した表現（指摘から除く）<textarea id="reviewKeep" name="memo" rows="2"></textarea></label><div class="actions">'+sections.map(([name],i)=>'<label><input type="checkbox" style="width:auto" data-material="'+i+'" '+(name==='制作メモ'?'':'checked')+'> '+name+'</label>').join('')+'</div><button type="button" id="reviewBuild">条件から全文を作り直す</button><label class="field">送付用の全文（編集可）<textarea id="reviewBody" name="text" rows="10"></textarea></label><small id="reviewLength"></small><div class="actions"><button type="button" id="reviewCopy">全文コピー</button><button type="button" id="reviewSave">.md 保存</button>'+(pics.length?'<button type="button" id="reviewZip">画像と依頼文のZIP（'+pics.length+'枚）</button><button type="button" id="reviewShare">画像を共有</button>':'')+'</div><small>外部へ自動送信しません。画像は現在採用中の版から作ります。</small>',d=>{
+ const result=await dialog(title,'<label class="field">依頼先<select id="reviewModel" name="source">'+models.map(m=>'<option '+(m===(old?.source||target?.source||'Claude')?'selected':'')+'>'+m+'</option>').join('')+'</select></label><label class="field">依頼内容<textarea id="reviewTask" rows="3">人物の口調・衣装・持ち物、場面と時間のつながり、伏線と決定事項に矛盾がないか確認してください。</textarea></label><label class="field">意図した表現（指摘から除く）<textarea id="reviewKeep" name="memo" rows="2"></textarea></label><div class="actions">'+sections.map(([name],i)=>'<label><input type="checkbox" style="width:auto" data-material="'+i+'" '+(name==='制作メモ'?'':'checked')+'> '+name+'</label>').join('')+'</div><button type="button" id="reviewBuild">条件から全文を作り直す</button><label class="field">送付用の全文（編集可）<textarea id="reviewBody" name="text" rows="10"></textarea></label><small id="reviewLength"></small><div class="actions"><button type="button" id="reviewCopy">全文コピー</button><button type="button" id="reviewSave">.md 保存</button>'+(pics.length?'<button type="button" id="reviewZip">画像と依頼文のZIP（'+pics.length+'枚）</button><button type="button" id="reviewShare">画像を共有</button>':'')+'</div><small>外部へ自動送信しません。画像は現在採用中の版から作ります。</small>',d=>{
   prepareMerge(d);
   const area=X('reviewBody'),ok=d.querySelector('button[value=ok]'),model=X('reviewModel'),keep=X('reviewKeep');
   keep.value=old?old.memo||'':reviewExceptions(ch,type);ok.textContent='依頼を保存';
@@ -1305,7 +1363,7 @@ async function reviewDraft(k,key){
  if(!result)return;
  if(old)Object.assign(old,result);
  else v.requests.unshift(createRecord(title,result.text,{...result,id:requestId,type,...(!work?{refs:ch.pages.map(pg=>({page:pg.id,version:pg.v2.adopted.text||'',image:pg.v2.adopted.image||''}))}:{}),chapterId:work?'':ch.id,status:'下書き'}));
- done('依頼を保存しました')
+ if(await flush()){render();toast('依頼を保存しました')}else render()
 }
 
 function readReview(raw){

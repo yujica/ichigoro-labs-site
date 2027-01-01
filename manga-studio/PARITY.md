@@ -316,3 +316,9 @@ Original project settings fixture export69 established longPlan, drawingGuide an
 
 ## Final drawing handoff and reference exchange
 Original final-art panel (draw70, out70, ref70b) combines selected image prompt, finish and style instructions, numbered script and layout reminder. The clipboard in the isolated probe was stubbed. Original backup exposed artColor, artColorPages and pageRefs. Implemented independent wording, opt-out controls, page reference notes, work guide fallback, combined text, file sharing and ZIP. Studio fixture round70 opened in original with per-page monochrome on color project and reference note. Original backup preserved all three 185000-byte images. Both original export and returned file reopened with expected overrides and reference data after reload (reverse70). Drawing ZIP checked separately for text and two images. Item exclusions are local to Studio. Real device share targets and original assistant behavior remain unverified.
+
+
+
+
+## Targeted production briefs
+Original new71, assemble71 and build71b showed work/episode/page validation, destination, selectable sources, versioned header and manual editing. Save71 identified the separate requests store. Studio now targets another project without changing active work, restricts primary source material to adopted versions and defaults memory off. Legacy current-board request remains separate. Reproduced reload before deferred write and changed confirmation to await flush. Stage71b checks exclusions, manual edits after model selection, immediate reload and launch of existing text consistency review. Multi71 checks target and history isolation across two works. Per-purpose original wording and panel presets, native request history transfer, assistant and response intake are not certified equivalent.
