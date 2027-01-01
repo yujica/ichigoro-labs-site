@@ -50,3 +50,5 @@ dialog.merge-dialog{width:min(820px,94vw)}
 #app .candidate{min-width:0;overflow-wrap:anywhere}
 
 @media(max-width:480px){#app .stack:has([data-v2=openEditable]){grid-template-columns:minmax(0,1fr)}#app .actions:has([data-v2=openEditable]) button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}}
+
+@media(max-width:480px){#app .surface-head:has([data-v2=requestLegacy]){display:grid;grid-template-columns:minmax(0,1fr);gap:8px}#app .surface-head [data-v2=requestLegacy],#app .surface-head [data-v2=requestNew]{max-width:100%;white-space:normal;overflow-wrap:anywhere}}
