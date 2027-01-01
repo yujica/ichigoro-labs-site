@@ -1698,6 +1698,28 @@ assert.equal(await p.evaluate(()=>page().dialogue),src87);
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS official text to editable draft, directions, sound, model brief and cancel')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+const root86=(process.env.CHAR_ZIP_ROOT||'audit3')+'/exchange/char46/storyEdit89/',f86=root86+fs.readdirSync(root86).find(x=>x.endsWith('.zip'));
+await p.evaluate(async encoded=>{
+ const plan=await readMaster(await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])));
+ const z=project(),src=plan.projects[0];z.name=src.name;z.chapters=src.chapters;chapterId=z.chapters[0].id;pageId=chapter().pages[0].id;verType='text';save();location.hash='story'
+},fs.readFileSync(f86).toString('base64'));
+const edit89='[data-v2=storyEdit]',restore89='[data-v2=storyRestore][data-xid="2"]',ok89='dialog button[value=ok]';
+await p.waitForSelector(edit89);
+assert.deepEqual(await p.evaluate(()=>chapter().v2.editions.map(x=>[x.no,x.reason,x.restoredFromNo||0])),[[1,'adopt',0],[2,'edit',0],[3,'restore',1]]);
+await p.$eval(restore89,e=>e.closest('details').open=true);
+await click('[data-v2=storyDiff][data-xid="2"]');assert.ok(await p.$eval('#dialogContent',e=>e.textContent.includes('夜明けを待つ')));await click(ok89);
+await click(restore89);await click(ok89);await p.waitForFunction(()=>chapter().v2.editions.length===4);
+await click(edit89);await p.$eval('textarea[name=officialText]',e=>{e.value+='\n朝が来た。';e.dispatchEvent(new Event('input'))});await click(ok89);
+await p.waitForFunction(()=>chapter().v2.editions.length===5);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(edit89);
+assert.deepEqual(await p.evaluate(async()=>{
+ const files=await zipRead(masterExchange(project()).blob),s=JSON.parse(utf8d.decode(files['data.json'])).stores,rows=s.manuscripts.filter(x=>x.kind==='story'),back=(await readMaster(files)).projects[0].chapters[0];
+ return [rows.map(x=>[x.no,x.reason,x.restoredFromNo||0]),rows[1].content===rows[3].content,new Set(rows.map(x=>x.sourceProposalId)).size,s.episodes[0].official['story|story']===rows[4].id,back.v2.plot.find(x=>x.id===back.v2.adopted).text.endsWith('朝が来た。'),back.v2.editions.length,s.adoptions.filter(x=>x.kind==='story').length,back.pages[0].dialogue]
+}),[[[1,'adopt',0],[2,'edit',0],[3,'restore',1],[4,'restore',2],[5,'edit',0]],true,1,true,true,5,1,'新稿']);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS numbered story manuscripts, compare, restore, edit, reload and native exchange')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

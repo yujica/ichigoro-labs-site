@@ -439,6 +439,10 @@ function directionPicker(d,t){
 function editionRows(v){
  const rows=v.editions||[];
  if(rows.length)return rows;
+ if(v.plot){
+  const a=v.plot.find(x=>x.id===v.adopted);
+  return a?[{no:1,to:a.id,from:a.id,reason:'adopt',text:a.text,created:a.created,source:a.source}]:[]
+ }
  const legacy=[];
  for(const h of [...(v.adoptions||[])].reverse()){
   if(h.type!=='text'||!h.to)continue;
@@ -456,18 +460,20 @@ function appendEdition(v,item,reason,from,restoredFromNo){
 }
 
 function editionPanel(v,current){
- const rows=editionRows(v),active=rows.findLast(x=>x.to===current?.id);
+ const story=!!v.plot,rows=editionRows(v),active=rows.findLast(x=>x.to===current?.id);
  if(!rows.length)return '';
- return section('正式版の履歴',(current?'<div class="actions">'+vb('手直し','editOfficial',xid(current.id),'primary')+vb('正式版からコマ割りを作る','localBlocking')+vb('このページのコマ割りを頼む','askBlocking')+'</div>':'')+[...rows].reverse().map(x=>{
+ return section(story?'ストーリーの版の履歴':'正式版の履歴',(current?'<div class="actions">'+vb('手直し',story?'storyEdit':'editOfficial',xid(current.id),'primary')+(story?'':vb('正式版からコマ割りを作る','localBlocking')+vb('このページのコマ割りを頼む','askBlocking'))+'</div>':'')+[...rows].reverse().map(x=>{
   const label=x.reason==='edit'?'手直し':x.reason==='restore'?'第'+x.restoredFromNo+'版から復元':'採用';
-  return '<details class="surface x-pad"><summary>第'+x.no+'版 ・ '+label+(active===x?'（現在）':'')+'　'+esc(dateLabel(x.created))+'</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x.text)+'</p>'+(active===x?'':'<div class="actions">'+(current?vb('いまとの違い','editionDiff',xid(x.no)):'')+vb('この版に戻す','restoreOfficial',xid(x.no))+'</div>')+'</details>'
+  return '<details class="surface x-pad"><summary>第'+x.no+'版 ・ '+label+(active===x?'（現在）':'')+'　'+esc(dateLabel(x.created))+'</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x.text)+'</p>'+(active===x?'':'<div class="actions">'+(current?vb('いまとの違い',story?'storyDiff':'editionDiff',xid(x.no)):'')+vb('この版に戻す',story?'storyRestore':'restoreOfficial',xid(x.no))+'</div>')+'</details>'
  }).join(''))
 }
 async function updateEdition(pg,action,key){
- const v=pg.v2,rows=editionRows(v),current=v.versions.find(x=>x.id===v.adopted.text),editing=action==='editOfficial';
+ const v=pg.v2,story=!!v.plot,rows=editionRows(v),items=story?v.plot:v.versions;
+ const current=items.find(x=>x.id===(story?v.adopted:v.adopted.text)),editing=action==='editOfficial'||action==='storyEdit';
+ const label=story?'ストーリー':'テキストネーム';
  const row=editing?rows.findLast(x=>x.to===key):rows.find(x=>x.no===Number(key));
  if(!row)return;
- if(action==='editionDiff'){
+ if(action==='editionDiff'||action==='storyDiff'){
   if(!current)return;
   const a=row.text.split('\n'),b=current.text.split('\n');
   let start=0,end=0;
@@ -476,25 +482,30 @@ async function updateEdition(pg,action,key){
   const part=lines=>'<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(lines.slice(start,lines.length-end).join('\n')||'（空）')+'</p>';
   await dialog('第'+row.no+'版と現在の違い',row.text===current.text?'本文は同じです。':'変更範囲 ・ '+(start+1)+'行目から<h3>第'+row.no+'版</h3>'+part(a)+'<h3>現在</h3>'+part(b),prepareMerge);return
  }
- if(v.versions.length>=1000||rows.length>=5000)return toast('版の保存件数が上限です');
+ if(items.length>=(story?300:1000)||rows.length>=5000)return toast('版の保存件数が上限です');
  let body=row.text;
  if(editing){
-  const r=await dialog('正式版を手直し','<label class="field">テキストネーム<textarea name="officialText" rows="12" maxlength="30000">'+esc(body)+'</textarea></label><button type="button" class="secondary" id="addDirection">＋ 演出を入れる</button><div hidden id="directions"></div>',d=>{
+  const r=await dialog('正式版を手直し','<label class="field">'+label+'<textarea name="officialText" rows="12" maxlength="30000">'+esc(body)+'</textarea></label>'+(story?'':'<button type="button" class="secondary" id="addDirection">＋ 演出を入れる</button><div hidden id="directions"></div>'),d=>{
    prepareMerge(d);const t=d.querySelector('textarea'),ok=d.querySelector('button[value=ok]');
-   directionPicker(d,t);ok.textContent='新しい版に保存';t.oninput=()=>ok.disabled=!t.value.trim()||t.value===body||t.value.length>30000;t.oninput()
+   if(!story)directionPicker(d,t);ok.textContent='新しい版に保存';t.oninput=()=>ok.disabled=!t.value.trim()||t.value===body||t.value.length>30000;t.oninput()
   });
   if(!r||!r.officialText.trim()||r.officialText===body)return;
   body=r.officialText
  }else if(!await dialog('第'+row.no+'版に戻す','以前の版を残し、新しい正式版として保存します。',prepareMerge))return;
- if(pg!==page()||v!==pg.v2)return;
- const item=createRecord('テキストネーム 第'+(rows.at(-1).no+1)+'版',body,{type:'text',source:row.source});
+ if(pg!==(story?chapter():page())||v!==pg.v2)return;
+ const item=createRecord(label+' 第'+(rows.at(-1).no+1)+'版',body,{type:story?'plot':'text',source:row.source});
  const before=v.editions,old=pg.dialogue;
  appendEdition(v,item,editing?'edit':'restore',row.from,editing?undefined:row.no);
- v.versions.unshift(item);v.adopted.text=item.id;pg.dialogue=textLimit(body,20000);
+ items.unshift(item);
+ if(story)v.adopted=item.id;
+ else{v.adopted.text=item.id;pg.dialogue=textLimit(body,20000)}
  if(!await flush()){
-  v.editions=before;v.versions=v.versions.filter(x=>x!==item);if(current)v.adopted.text=current.id;else delete v.adopted.text;pg.dialogue=old;return
+  v.editions=before;items.splice(items.indexOf(item),1);
+  if(story)v.adopted=current?.id||'';
+  else{if(current)v.adopted.text=current.id;else delete v.adopted.text;pg.dialogue=old}
+  return
  }
- renderVersions()
+ if(story)render();else renderVersions()
 }
 function recordAdoption(pg,ch,type,next,reason){
  const v=pg.v2,old=v.adopted[type]||'';

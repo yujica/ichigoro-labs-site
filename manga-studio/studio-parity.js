@@ -369,7 +369,7 @@ if(['variants','worlds'].includes(routeDetail)){
 }
 };
 const priorEnhanceStory=enhanceStory;
-enhanceStory=function(){priorEnhanceStory();const ch=chapter(),v=ch.v2,t=$('.two-col>div:last-child');if(!t)return;t.insertAdjacentHTML('afterbegin',section('話の構成・公開状態','<p><strong>'+esc(ch.title)+'</strong> · '+(v.published?'公開済み':'制作中')+'</p><p class="muted">'+ch.pages.filter(p=>p.v2.adopted.final).length+' / '+ch.pages.length+' ページ完成原稿採用済み</p><div class="actions">'+vb('話のあらすじ・メモ','chapterInfo')+vb('構成案・正式版','chapterPlot')+vb('通し読み','chapterRead')+vb(v.published?'公開状態を解除':'話を公開済みにする','chapterPublish')+'</div>'))};
+enhanceStory=function(){priorEnhanceStory();const ch=chapter(),v=ch.v2,t=$('.two-col>div:last-child');if(!t)return;t.insertAdjacentHTML('afterbegin',section('話の構成・公開状態','<p><strong>'+esc(ch.title)+'</strong> · '+(v.published?'公開済み':'制作中')+'</p><p class="muted">'+ch.pages.filter(p=>p.v2.adopted.final).length+' / '+ch.pages.length+' ページ完成原稿採用済み</p><div class="actions">'+vb('話のあらすじ・メモ','chapterInfo')+vb('構成案・正式版','chapterPlot')+vb('通し読み','chapterRead')+vb(v.published?'公開状態を解除':'話を公開済みにする','chapterPublish')+'</div>')+editionPanel(v,v.plot.find(x=>x.id===v.adopted)))};
 let allWorks=true;
 
 libraryIndex=function(){const rows=[];for(const p of state.projects){const v=p.v2;const push=(a,k)=>rows.push({...a,indexKind:k,work:p.name,workId:p.id});for(const k of ['library','decisions','memory','rules','foreshadow','timeline','inbox','prompts','requests'])for(const a of v[k])push(a,k);for(const c of p.characters)push({title:c.name,text:castFull(c)},'character');for(const ch of p.chapters){for(const a of ch.v2.plot)push({...a,title:ch.title+' / '+a.title},ch.v2.adopted===a.id?'official':'versions');for(const pg of ch.pages){push({title:ch.title+' / '+pg.title,text:pg.summary+'\n'+pg.dialogue},'page');for(const a of pg.v2.versions)push({...a,title:pg.title+' / '+a.title},pg.v2.adopted[a.type]===a.id?'official':'versions')}}}return rows};
@@ -484,9 +484,18 @@ async function editOverride(c,b,world){
 const priorXact=xact;
 xact=async function(e){const a=e.dataset.v2,k=e.dataset.xid,p=project(),ch=chapter(),v=ch.v2,c=character(),world=routeDetail==='worlds',branch=c&&(world||routeDetail==='variants')?branchRows(c,routeDetail).find(x=>x.id===k):null,shared=world&&state.v2.worldCatalog?.find(w=>w.id===k);switch(a){
 case'openWork':if(state.projects.some(x=>x.id===k)){state.active=k;cid='';chapterId='';pageId='';panelIndex=0;figureId='';undoBoard=[];redoStack=[];done()}return;
+case'storyEdit':case'storyDiff':case'storyRestore':await updateEdition(ch,a,k);return;
 case'chapterInfo':{const r=await dialog('話の情報','<label class="field">あらすじ<textarea name="synopsis">'+esc(v.synopsis)+'</textarea></label><label class="field">制作メモ<textarea name="notes">'+esc(v.notes)+'</textarea></label>');if(!r)return;Object.assign(v,r);break}
 case'chapterPlot':{const r=await dialog('話の構成案・正式版','<div class="stack">'+v.plot.map(x=>cardRecord({...x,status:v.adopted===x.id?'正式版':'候補'},vb('正式採用','chapterAdopt',xid(x.id))+vb('改稿','chapterRevise',xid(x.id)))).join('')+'</div><label class="field">新規構成案の題名<input name="title"></label><label class="field">構成案<textarea name="text" rows="6"></textarea></label>');if(!r?.title.trim()||!r.text.trim())return;v.plot.push(createRecord(r.title,r.text));break}
-case'chapterAdopt':if(!v.plot.some(x=>x.id===k))return;X('dialog')?.close('cancel');await new Promise(r=>setTimeout(r,30));if(v.adopted&&v.adopted!==k&&!await confirmDelete('正式版を更新しますか？'))return;v.adopted=k;break;
+case'chapterAdopt':if(!v.plot.some(x=>x.id===k))return;X('dialog')?.close('cancel');await new Promise(r=>setTimeout(r,30));if(v.adopted&&v.adopted!==k&&!await confirmDelete('正式版を更新しますか？'))return;
+ if(v.adopted!==k){
+  const item=v.plot.find(x=>x.id===k),log=ch.pages[0].v2.adoptions;
+  if(log.length>=5000||editionRows(v).length>=5000)return toast('保存上限です');
+  appendEdition(v,item,'adopt',k);
+  log.unshift(createRecord('ストーリー採用',item.title,{type:'plot',from:v.adopted||'',to:k,source:item.source||''}));
+  v.adopted=k
+ }
+ break;
 case'chapterRevise':{const x=v.plot.find(x=>x.id===k);if(!x)return;X('dialog').close('cancel');await new Promise(r=>setTimeout(r,30));const r=await dialog('構成案を改稿（旧版を保持）','<label class="field">題名<input name="title" value="'+esc(x.title)+' 改稿"></label><label class="field">構成案<textarea name="text">'+esc(x.text)+'</textarea></label>');if(!r?.title.trim()||!r.text.trim())return;v.plot.push(createRecord(r.title,r.text));break}
 case'chapterPublish':if(!v.published&&ch.pages.some(x=>!x.v2.adopted.final)){toast('全ページの完成原稿を採用してください');return}v.published=!v.published;break;
 case'chapterRead':await dialog(ch.title+' · 通し読み','<div class="stack">'+ch.pages.map(pg=>{const final=pg.v2.versions.find(x=>x.id===pg.v2.adopted.final);return '<article class="candidate"><h3>'+esc(pg.title)+'</h3>'+(final?.image?'<img class="asset-preview" src="'+safeImage(final.image)+'" alt="'+esc(pg.title)+'">':'<p class="muted">完成画像未採用</p>')+'<pre style="white-space:pre-wrap">'+esc(final?.text||pg.dialogue||pg.summary)+'</pre></article>'}).join('')+'</div>');return;
@@ -638,7 +647,7 @@ function masterExchange(p,withCast=false,withSnapshot=false,withBriefs=false,wit
    if(editions.length){
     for(const x of editions){
      const id=x===latest?'ms_'+chosen:'ms_'+episodeId+'_'+page+'_'+x.no,createdAt=x.created||exportedAt;
-     if(x===latest)official[kind+'|'+page]=id;
+     if(x===latest)official[kind+'|'+(page??'story')]=id;
      s.manuscripts.push({...base,id,no:x.no,content:x.text,reason:x.reason,sourceProposalId:refs.get(x.from)?.id||null,sourceAi:x.source||'',createdAt,updatedAt:createdAt,restoredFromNo:x.restoredFromNo})
     }
     return
@@ -653,7 +662,7 @@ function masterExchange(p,withCast=false,withSnapshot=false,withBriefs=false,wit
    official[kind+'|'+(page??'story')]=ms;
    s.manuscripts.push({...base,id:ms,no:1,content:current.content,reason:'adopt',sourceProposalId:current.id,sourceAi:current.ai,createdAt:current.adoptedAt,updatedAt:current.adoptedAt})
   }
-  group('story',null,cv.plot,cv.adopted,ch.pages.flatMap(pg=>pg.v2?.adoptions?.filter(x=>x.type==='plot')||[]));
+  group('story',null,cv.plot,cv.adopted,ch.pages.flatMap(pg=>pg.v2?.adoptions?.filter(x=>x.type==='plot')||[]),cv.editions||[]);
   for(const [j,pg] of ch.pages.entries()){
    const pv=pg.v2||extraPage(pg);
    if(pv.finish)(s.episodes.at(-1).artColorPages||={})[j+1]=pv.finish==='color';
@@ -848,8 +857,8 @@ async function readMaster(files){
    arr.push(item)
   }
   put(versions,row.id,{...t,item});
-  if(type==='text'&&manuscripts.has(row)){
-   const rows=pg.v2.editions??=[];
+  if((type==='text'||type==='plot')&&manuscripts.has(row)){
+   const rows=(type==='plot'?t.ch:pg).v2.editions??=[];
    check(rows.length<5000);
    const no=Number.isSafeInteger(row.no)&&row.no>0?row.no:rows.length+1;
    check(!rows.some(x=>x.no===no));
@@ -858,6 +867,7 @@ async function readMaster(files){
   if(row.status==='adopted')type==='plot'?t.ch.v2.adopted=item.id:pg.v2.adopted[type]=item.id
  }
  for(const {ep,ch} of episodes.values()){
+  ch.v2.editions?.sort((a,b)=>a.no-b.no);
   for(const [key,v] of Object.entries(record(ep.official))){
    if(!v)continue;
    const ref=versions.get(v);if(!ref){warnings++;continue}
