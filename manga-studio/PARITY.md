@@ -155,3 +155,7 @@ Inspected the six practice courses by stepping through the public guide (40 step
 ## Part editing and attribution
 
 Inspected the public part picker (14 kinds, named characters and unassigned) and placed a fist in the sample page, revealing kind, character and mirror controls. Changed the inspector to allow reassignment and kind changes after placement and include owner, position and mirroring in the text handoff. Separate front/side feet, grasp/fist, oblique face guides and the face icon. Chrome automation checks all 14 render to distinct pixels, lock state, assignment undo/redo, type, mirroring, reload, supplement and schema 2 exchange. 390px touch emulation repeated on local HTTP. Distinctness is not pixel parity. Course completion logic remains outstanding.
+
+## Interactive exercise: parts
+
+Observed the native one-frame practice session advance when placing a fist instead of the suggested open hand, then switching to an open hand instead of the suggested pointing hand. The Studio dashboard now creates a separate practice project, tracks placement, kind, enlargement, flip and attribution on a target part, counts skipped steps separately, and supports pausing, returning and resuming. Mac desktop and 390px emulated touch tests check five user actions, ignoring changes during pause, shrinking instead of enlarging, persistence after reload, completing with all steps skipped, and comparing the source project before/after. Other courses and the five-stage introduction are still separate open items.
