@@ -609,6 +609,38 @@ await click('[data-v2=composeLines]');await p.$eval('#mergeBody',e=>{e.value=' '
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS text comparison, reset, cancellation, paragraph insertion, edit, adoption and history after reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const p=project(),ch=chapter(),pg=page(),v=pg.v2;ch.title='第１話 夜';
+ p.v2.foreshadow.push(createRecord('橋','川辺',{chapterId:'gone',status:'回収済み'}));
+ const z=makeChapter('第1話 朝');p.chapters.push(z);hydrate();z.v2.synopsis='別話の目印';
+ pg.board.panels.forEach(x=>{x.figures=[];x.bubble='';x.scene=''});
+ for(const type of ['text','image','final']){
+  const a=createRecord(type,type+'見本',{type,image:type==='text'?'':practiceArt()});v.versions.push(a);recordAdoption(pg,ch,type,a.id,'検査')
+ }
+ save();location.hash='project'
+});
+const inspect43='[data-v2=consistency]',ok43='dialog button[value=ok]';
+await p.waitForSelector(inspect43);await click(inspect43);await click('#checkAgain');
+const scan43=()=>p.$eval('#workResults',e=>e.innerText);
+assert.match(await scan43(),/話数の重複/);assert.match(await scan43(),/橋/);assert.doesNotMatch(await scan43(),/第１話 夜 .*画像ネーム未設定/);
+const which43=await p.$$eval('[data-finding]',a=>a.find(x=>x.innerText.includes('橋')).dataset.finding);
+await click('[data-finding="'+which43+'"]');await p.waitForSelector('dialog select[name=chapterId]');
+await p.select('dialog select[name=chapterId]',await p.evaluate(()=>chapter().id));await click(ok43);
+await click(inspect43);assert.doesNotMatch(await scan43(),/橋/);await click('#checkAll');await p.waitForSelector('#reviewBody');assert.match(await p.$eval('#reviewBody',e=>e.value),/別話の目印/);await click('dialog button[value=cancel]');
+await p.evaluate(()=>location.hash='versions');await p.waitForSelector('[data-v2=reviewDraft]');
+for(const [k,kind] of [['text','namecheck'],['image','imagecheck'],['final','artcheck']]){
+ await click('[data-v2=reviewDraft][data-kind='+k+']');await p.waitForSelector('#reviewBody');
+ await p.select('#reviewModel','Gemini');await p.type('#reviewKeep','演出');
+ const value=await p.$eval('#reviewBody',e=>e.value);assert.ok(value.includes('kind: '+kind)&&value.includes('Gemini')&&value.includes('演出')&&value.includes('text見本')&&!value.includes('別話の目印'));
+ if(k!=='text')assert.deepEqual(await p.evaluate(async()=>{let result;const prev=download;try{download=(n,b)=>result=b;X('reviewZip').click();const files=await zipRead(result);return [Object.keys(files).length,utf8d.decode(files['request.md'])===X('reviewBody').value,Object.values(files).some(f=>f[0]===137&&f[1]===80)]}finally{download=prev}}),[2,true,true]);
+ await click(ok43)
+}
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('[data-v2=reviewDraft][data-xid]');await click('[data-v2=reviewDraft][data-xid][data-kind=text]');assert.equal(await p.$eval('#reviewKeep',e=>e.value),'演出');await click('dialog button[value=cancel]');
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS work scan, broken link repair, three review types, official images, ZIP contents, reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
