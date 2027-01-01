@@ -322,3 +322,10 @@ Original final-art panel (draw70, out70, ref70b) combines selected image prompt,
 
 ## Targeted production briefs
 Original new71, assemble71 and build71b showed work/episode/page validation, destination, selectable sources, versioned header and manual editing. Save71 identified the separate requests store. Studio now targets another project without changing active work, restricts primary source material to adopted versions and defaults memory off. Legacy current-board request remains separate. Reproduced reload before deferred write and changed confirmation to await flush. Stage71b checks exclusions, manual edits after model selection, immediate reload and launch of existing text consistency review. Multi71 checks target and history isolation across two works. Per-purpose original wording and panel presets, native request history transfer, assistant and response intake are not certified equivalent.
+
+
+
+
+
+## Production request text exchange
+Using save71 and save72 in the original settings showed a draft instruction, and separate editedText and sentText with status sent after clipboard write. Clipboard was simulated, no external AI contacted. Added optional export for supported ordinary briefs, off by default. Copy from history records the latest successful copy separately from edits. Original listed the Studio item under the expected episode, page, type and AI (round72). Returned file retained first copied text and distinct second revision, also verified after Studio import and reload (reverse72). Full original history with per-source toggles, refVersions and reply linkage not transferred. Instructions without full text remain marked as such. Review requests stay Studio-local.

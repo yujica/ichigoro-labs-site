@@ -1387,6 +1387,37 @@ await click('[data-v2=requestNew]');await p.select('#briefType','namecheck');awa
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS request builder, adopted-only, exclusions, edit, reload and review')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';const ch=makeChapter('第一夜'),pg=ch.pages[0],q=makePage('2ページ');ch.pages.push(q);z.chapters=[ch];ch.v2=extraChapter(ch);pg.v2=extraPage(pg);q.v2=extraPage(q);q.dialogue='まだ下書き';
+ const proposal=(type,t,image='')=>createRecord(t,t,{type,source:'検証',image});
+ const story=proposal('plot','灯台が光る');ch.v2.plot=[story];ch.v2.adopted=story.id;
+ const img=practiceArt();pg.v2.versions=[proposal('text','旧稿'),proposal('text','新稿'),proposal('image','絵',img),proposal('final','完成',img)];
+ for(const a of pg.v2.versions)recordAdoption(pg,ch,a.type,a.id,'正式採用');
+ pg.dialogue='編集中の台詞';z.v2.memory=[createRecord('未承認','非公開メモ')];save();location.hash='requests'
+});
+await p.waitForSelector('[data-v2=requestNew]');await click('[data-v2=requestNew]');await p.select('#briefType','textname');await p.select('dialog select[name=source]','ChatGPT');await click('dialog button[value=ok]');await p.waitForSelector('#briefBody');
+assert.deepEqual(await p.$eval('#briefBody',x=>['新稿','灯台が光る','kind: textname','page: 1','sourceAI: ChatGPT','baseVersionId: ms_','非公開メモ','編集中の台詞','まだ下書き','旧稿'].map(t=>x.value.includes(t))),[true,true,true,true,true,true,false,false,false,false]);
+await p.$eval('#briefBody',x=>{x.value='手動の第一稿';x.dispatchEvent(new Event('input'))});await click('dialog button[value=ok]');await p.waitForSelector('[data-v2=briefEdit]');
+await p.evaluate(()=>{window.savedClipboard72=Object.getOwnPropertyDescriptor(navigator,'clipboard');Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>window.fake72=s}})});
+await click('[data-v2=copyRecord][data-kind=requests]');await p.waitForSelector('[data-v2=briefSent]');
+await p.evaluate(()=>{if(window.savedClipboard72)Object.defineProperty(navigator,'clipboard',window.savedClipboard72);else delete navigator.clipboard});
+await click('[data-v2=briefEdit]');await p.$eval('#briefBody',x=>{x.value='手動の第二稿';x.dispatchEvent(new Event('input'))});await click('dialog button[value=ok]');
+assert.deepEqual(await p.evaluate(()=>[window.fake72,project().v2.requests[0].text,masterExchange(project()).counts.requests]),['手動の第一稿','手動の第二稿',0]);
+await p.evaluate(()=>location.hash='settings');await p.waitForSelector('[data-v2=nativeMaster]');
+const session72=await p.createCDPSession(),folder72=fs.mkdtempSync(process.env.QA_OUTPUT+'/master-out-');
+await session72.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder72});
+await click('[data-v2=nativeMaster]');await click('#includeBriefs');await click('dialog button[value=ok]');
+for(let i=0;i<80&&!fs.readdirSync(folder72).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f72=folder72+'/'+fs.readdirSync(folder72).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async encoded=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await readMaster(files),ch=plan.projects[0].chapters[0],pg=ch.pages[0],s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ const r=plan.projects[0].v2.requests[0];return [r.text,r.sentText,r.pageId===pg.id,r.chapterId===ch.id,r.source]
+},fs.readFileSync(f72).toString('base64')),['手動の第二稿','手動の第一稿',true,true,'ChatGPT']);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS brief exchange, opt-in, copied text and independent revision',f72)
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
