@@ -614,21 +614,34 @@ function masterExchange(p,withCast=false,withSnapshot=false,withBriefs=false,wit
   pages+=ch.pages.length;
   if(i>=200||ch.pages.length>300||pages>2000)throw Error('話数またはページ数が交換上限を超えます');
   s.episodes.push({id:episodeId,workId,title:ch.title==='第'+episodeNumber(ch,i)+'話'?'':ch.title,number:episodeNumber(ch,i),pageCount:ch.pages.length,...dates,official,chapterId:v.arcs.some(x=>x.id===cv.arcId)?"ch_"+cv.arcId:null,synopsis:cv.synopsis,climax:!!cv.climax,...(cv.outlineImage?{flowImage:storePicture(cv.outlineImage)}:{})});
-  function group(kind,page,items,chosen,history){
+  function group(kind,page,items,chosen,history,editions=[]){
+   const latest=editions.findLast(x=>x.to===chosen),source=latest?latest.from:chosen;
+   const derived=new Set(editions.filter(x=>x.from!==x.to).map(x=>x.to));
+   for(const x of editions)derived.delete(x.from);
+   for(const h of history)derived.delete(h.to);
    const base={workId,episodeId,kind,page},refs=new Map();
    for(const x of items){
-    const adopted=x.id===chosen,createdAt=x.created||exportedAt;
+    if(derived.has(x.id))continue;
+    const adopted=x.id===source,createdAt=x.created||exportedAt;
     const r={...base,id:'prop_'+x.id,ai:x.source||'',content:x.text||'',memo:x.memo||'',status:adopted?'adopted':'pending',createdAt,updatedAt:createdAt};
     if(r.content.length>30000||refs.has(x.id))throw Error('原稿が長すぎるか候補が重複しています');
     if(x.image)r.image=storePicture(x.image);
     refs.set(x.id,r);s.candidates.push(r)
    }
-   const current=refs.get(chosen);
+   const current=refs.get(source);
    for(const h of [...history].reverse()){
     const to=refs.get(h.to),from=refs.get(h.from);
     if(!to){skipped++;continue}
     if(to===current)to.adoptedAt=h.created;
     s.adoptions.push({...base,id:'adopt_'+h.id,proposalId:to.id,previousId:from?.id||null,at:h.created||exportedAt})
+   }
+   if(editions.length){
+    for(const x of editions){
+     const id=x===latest?'ms_'+chosen:'ms_'+episodeId+'_'+page+'_'+x.no,createdAt=x.created||exportedAt;
+     if(x===latest)official[kind+'|'+page]=id;
+     s.manuscripts.push({...base,id,no:x.no,content:x.text,reason:x.reason,sourceProposalId:refs.get(x.from)?.id||null,sourceAi:x.source||'',createdAt,updatedAt:createdAt,restoredFromNo:x.restoredFromNo})
+    }
+    return
    }
    if(!current)return;
    if(!current.adoptedAt){
@@ -648,7 +661,7 @@ function masterExchange(p,withCast=false,withSnapshot=false,withBriefs=false,wit
    for(const [type,kind] of [['text','textname'],['image','imagename'],['final','finalart']]){
     const items=pv.versions.filter(x=>x.type===type);
     if(type==='text'&&pg.dialogue?.trim()&&!items.some(x=>x.text===pg.dialogue))items.push({id:pg.id,text:pg.dialogue,source:'工房・編集中'});
-    group(kind,j+1,items,pv.adopted[type],pv.adoptions.filter(x=>x.type===type))
+    group(kind,j+1,items,pv.adopted[type],pv.adoptions.filter(x=>x.type===type),type==='text'?editionRows(pv):[])
    }
   }
  }
@@ -822,6 +835,7 @@ async function readMaster(files){
   if(!images.has(key))images.set(key,await resizeImage(new File([files[key]],'art',{type:ref.type})));
   return images.get(key)
  }
+ const manuscripts=new Set(s.manuscripts);
  for(const row of [...s.candidates,...s.manuscripts]){
   const t=target(row);if(!t){warnings++;continue}
   const {type,arr,pg}=t,src=versions.get(row.sourceProposalId);
@@ -834,6 +848,13 @@ async function readMaster(files){
    arr.push(item)
   }
   put(versions,row.id,{...t,item});
+  if(type==='text'&&manuscripts.has(row)){
+   const rows=pg.v2.editions??=[];
+   check(rows.length<5000);
+   const no=Number.isSafeInteger(row.no)&&row.no>0?row.no:rows.length+1;
+   check(!rows.some(x=>x.no===no));
+   rows.push({no,to:item.id,from:src?.item.id||'',text:row.content,source:textLimit(row.sourceAi||item.source,300),reason:textLimit(row.reason,50)||'adopt',created:textLimit(row.createdAt,100)||when(),restoredFromNo:Number.isSafeInteger(row.restoredFromNo)?row.restoredFromNo:undefined})
+  }
   if(row.status==='adopted')type==='plot'?t.ch.v2.adopted=item.id:pg.v2.adopted[type]=item.id
  }
  for(const {ep,ch} of episodes.values()){
@@ -845,6 +866,7 @@ async function readMaster(files){
    else{check(ch.pages[Number(n)-1]===ref.pg);ref.pg.v2.adopted[ref.type]=ref.item.id}
   }
   for(const pg of ch.pages){
+   pg.v2.editions?.sort((a,b)=>a.no-b.no);
    const a=pg.v2.adopted;
    pg.dialogue=textLimit(pg.v2.versions.find(x=>x.id===a.text)?.text,20000);
    pg.status=a.final?'作画完了':a.image?'ネーム完成':a.text?'脚本':'構想'

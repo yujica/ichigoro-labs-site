@@ -1050,7 +1050,7 @@ const f60=folder60+'/'+fs.readdirSync(folder60).find(x=>x.endsWith('.zip'));
 assert.deepEqual(await p.evaluate(async encoded=>{
  const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await readMaster(files),ch=plan.projects[0].chapters[0],pg=ch.pages[0],s=JSON.parse(utf8d.decode(files['data.json'])).stores;
  return [plan.warnings,plan.total,plan.images,plan.count,pg.dialogue,ch.v2.plot[0].id===ch.v2.adopted,pg.status,ch.pages[1].dialogue,s.manuscripts.length,s.adoptions.length,s.adoptions.some(a=>a.previousId===s.candidates.find(x=>x.content==='旧稿').id)]
-},fs.readFileSync(f60).toString('base64')),[0,2,2,6,'新稿',true,'作画完了','',3,5,true]);
+},fs.readFileSync(f60).toString('base64')),[0,2,2,6,'新稿',true,'作画完了','',4,5,true]);
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS master archive adoption switch, story, page draft and two images',f60)
 }
@@ -1633,6 +1633,30 @@ assert.deepEqual(await p.evaluate(async()=>{
 await click(asset85);await click('#matPrompt0');await click(ok85);await p.waitForFunction(()=>!project().v2.prompts[0].pictures.length);assert.equal(await p.evaluate(()=>materialRecords().length),2);
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS prompt material identity, rename, dual use, native roles and detach')
+}
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+const root86=(process.env.CHAR_ZIP_ROOT||'audit3')+'/exchange/char46/restored86/',f86=root86+fs.readdirSync(root86).find(x=>x.endsWith('.zip'));
+await p.evaluate(async encoded=>{
+ const plan=await readMaster(await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])));
+ const z=project(),src=plan.projects[0];z.name=src.name;z.chapters=src.chapters;chapterId=z.chapters[0].id;pageId=chapter().pages[0].id;verType='text';save();location.hash='versions'
+},fs.readFileSync(f86).toString('base64'));
+const edit86='[data-v2=editOfficial]',restore86='[data-v2=restoreOfficial][data-xid="2"]',ok86='dialog button[value=ok]';
+await p.waitForSelector(edit86);
+assert.deepEqual(await p.evaluate(()=>[page().dialogue,page().v2.editions.map(x=>x.reason),page().v2.editions[2].restoredFromNo]),['新稿',['adopt','edit','restore'],1]);
+await p.$eval(restore86,e=>e.closest('details').open=true);
+await click('[data-v2=editionDiff][data-xid="2"]');assert.ok(await p.$eval('#dialogContent',e=>e.textContent.includes('港に立つ。')));await click(ok86);
+await click(restore86);await p.keyboard.press('Escape');await p.waitForSelector('dialog[open]',{hidden:true});
+assert.equal(await p.evaluate(()=>page().v2.editions.length),3);
+await click(restore86);await click(ok86);await p.waitForFunction(()=>page().v2.editions.length===4);
+await click(edit86);await p.$eval('textarea[name=officialText]',e=>{e.value+='\n波の音。';e.dispatchEvent(new Event('input'))});await click(ok86);
+await p.waitForFunction(()=>page().v2.editions.length===5);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(edit86);
+assert.deepEqual(await p.evaluate(async()=>{
+ const files=await zipRead(masterExchange(project()).blob),s=JSON.parse(utf8d.decode(files['data.json'])).stores,rows=s.manuscripts.filter(x=>x.kind==='textname'),back=(await readMaster(files)).projects[0].chapters[0].pages[0];
+ return [rows.map(x=>[x.no,x.reason,x.restoredFromNo||0]),rows[1].content===rows[3].content,new Set(rows.map(x=>x.sourceProposalId)).size,s.episodes[0].official['textname|1']===rows[4].id,back.dialogue.endsWith('波の音。'),back.v2.editions.length,s.adoptions.filter(x=>x.kind==='textname').length,s.candidates.filter(x=>x.kind==='textname'&&x.page===1).length]
+}),[[[1,'adopt',0],[2,'edit',0],[3,'restore',1],[4,'restore',2],[5,'edit',0]],true,1,true,true,5,2,2]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS numbered text editions, compare, cancel, restore, edit and native exchange')
 }
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));

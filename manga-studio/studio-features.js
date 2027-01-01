@@ -369,9 +369,73 @@ function renderProject(){const p=project(),v=p.v2;const design='<div class="stac
 xPage('story','project','作品設計','伏線、時系列、制作方針、決定事項と話の構成を一元管理。','<div class="two-col"><div class="stack">'+section('登場人物',characterList||'<p class="muted">未登録</p>',vb('人物を追加','go','data-route="cast"'))+section('表紙',v.cover?'<img class="asset-preview" src="'+safeImage(v.cover)+'" alt="表紙">':'<div class="empty">表紙画像なし</div>',vb(v.cover?'表紙を変更':'表紙を登録','coverUpload')+(v.cover?vb('表紙を外す','coverClear'):''))+section('作品データ','<div class="actions">'+vb('この作品をファイル保存','projectExport')+vb('作品を受け取る','projectImport')+vb('整合性チェック','consistency','', 'primary')+'</div>')+'</div><div class="stack">'+section('作品基本設定',design)+outlineSection(p)+ruleSection(v.rules,'rules')+storySection('伏線',v.foreshadow,'foreshadow')+storySection('時系列',v.timeline,'timeline')+sectionRecords('決定事項',v.decisions,'decisions')+sectionRecords('制作メモ',v.memory,'memory')+'</div></div>')}
 function pagePicker(){return '<select id="xPageSelect" aria-label="対象ページ">'+project().chapters.map(ch=>'<optgroup label="'+esc(ch.title)+'">'+ch.pages.map(pg=>'<option value="'+esc(ch.id+'|'+pg.id)+'" '+(pg.id===pageId?'selected':'')+'>'+esc(pg.title)+'</option>').join('')+'</optgroup>').join('')+'</select>'}
 function bindPagePicker(){const p=X('xPageSelect');if(p)p.onchange=e=>{[chapterId,pageId]=e.target.value.split('|');panelIndex=0;figureId='';undoBoard=[];render()}}
+function editionRows(v){
+ const rows=v.editions||[];
+ if(rows.length)return rows;
+ const legacy=[];
+ for(const h of [...(v.adoptions||[])].reverse()){
+  if(h.type!=='text'||!h.to)continue;
+  const a=v.versions.find(x=>x.id===h.to&&x.type==='text');
+  if(a)legacy.push({no:legacy.length+1,to:a.id,from:a.id,reason:'adopt',text:a.text,created:h.created,source:a.source})
+ }
+ const a=v.versions.find(x=>x.id===v.adopted.text&&x.type==='text');
+ if(a&&legacy.at(-1)?.to!==a.id)legacy.push({no:legacy.length+1,to:a.id,from:a.id,reason:'adopt',text:a.text,created:a.created,source:a.source});
+ return legacy
+}
+function appendEdition(v,item,reason,from,restoredFromNo){
+ const list=editionRows(v);
+ if(list.length>=5000)throw Error('正式版が5000件に達しています');
+ v.editions=list.concat({no:(list.at(-1)?.no||0)+1,to:item.id,from,reason,restoredFromNo,text:item.text,created:when(),source:item.source||''})
+}
+
+function editionPanel(v,current){
+ const rows=editionRows(v),active=rows.findLast(x=>x.to===current?.id);
+ if(!rows.length)return '';
+ return section('正式版の履歴',[...rows].reverse().map(x=>{
+  const label=x.reason==='edit'?'手直し':x.reason==='restore'?'第'+x.restoredFromNo+'版から復元':'採用';
+  return '<details class="surface x-pad"><summary>第'+x.no+'版 ・ '+label+(active===x?'（現在）':'')+'　'+esc(dateLabel(x.created))+'</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x.text)+'</p>'+(active===x?'':'<div class="actions">'+(current?vb('いまとの違い','editionDiff',xid(x.no)):'')+vb('この版に戻す','restoreOfficial',xid(x.no))+'</div>')+'</details>'
+ }).join(''),current?vb('手直し','editOfficial',xid(current.id),'primary'):'')
+}
+async function updateEdition(pg,action,key){
+ const v=pg.v2,rows=editionRows(v),current=v.versions.find(x=>x.id===v.adopted.text),editing=action==='editOfficial';
+ const row=editing?rows.findLast(x=>x.to===key):rows.find(x=>x.no===Number(key));
+ if(!row)return;
+ if(action==='editionDiff'){
+  if(!current)return;
+  const a=row.text.split('\n'),b=current.text.split('\n');
+  let start=0,end=0;
+  while(start<a.length&&a[start]===b[start])start++;
+  while(end<Math.min(a.length,b.length)-start&&a.at(-1-end)===b.at(-1-end))end++;
+  const part=lines=>'<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(lines.slice(start,lines.length-end).join('\n')||'（空）')+'</p>';
+  await dialog('第'+row.no+'版と現在の違い',row.text===current.text?'本文は同じです。':'変更範囲 ・ '+(start+1)+'行目から<h3>第'+row.no+'版</h3>'+part(a)+'<h3>現在</h3>'+part(b),prepareMerge);return
+ }
+ if(v.versions.length>=1000||rows.length>=5000)return toast('版の保存件数が上限です');
+ let body=row.text;
+ if(editing){
+  const r=await dialog('正式版を手直し','<label class="field">テキストネーム<textarea name="officialText" rows="12" maxlength="30000">'+esc(body)+'</textarea></label>',d=>{
+   prepareMerge(d);const t=d.querySelector('textarea'),ok=d.querySelector('button[value=ok]');
+   ok.textContent='新しい版に保存';t.oninput=()=>ok.disabled=!t.value.trim()||t.value===body||t.value.length>30000;t.oninput()
+  });
+  if(!r||!r.officialText.trim()||r.officialText===body)return;
+  body=r.officialText
+ }else if(!await dialog('第'+row.no+'版に戻す','以前の版を残し、新しい正式版として保存します。',prepareMerge))return;
+ if(pg!==page()||v!==pg.v2)return;
+ const item=createRecord('テキストネーム 第'+(rows.at(-1).no+1)+'版',body,{type:'text',source:row.source});
+ const before=v.editions,old=pg.dialogue;
+ appendEdition(v,item,editing?'edit':'restore',row.from,editing?undefined:row.no);
+ v.versions.unshift(item);v.adopted.text=item.id;pg.dialogue=textLimit(body,20000);
+ if(!await flush()){
+  v.editions=before;v.versions=v.versions.filter(x=>x!==item);if(current)v.adopted.text=current.id;else delete v.adopted.text;pg.dialogue=old;return
+ }
+ renderVersions()
+}
 function recordAdoption(pg,ch,type,next,reason){
  const v=pg.v2,old=v.adopted[type]||'';
  if(old===next)return;
+ if(type==='text'&&next){
+  const item=v.versions.find(x=>x.id===next);
+  if(item)appendEdition(v,item,'adopt',item.id)
+ }
  const title=k=>v.versions.find(x=>x.id===k)?.title||'未採用';
  const entry=createRecord(reason,title(old)+' → '+title(next),{type,from:old,to:next,source:v.versions.find(x=>x.id===next)?.source||''});
  (v.adoptions??=[]).unshift(entry);
@@ -398,7 +462,7 @@ function drawingPanel(){
 function drawingFiles(d){
  return d.images.map(x=>new File([Uint8Array.from(atob(x.image.split(',')[1]),c=>c.charCodeAt(0))],x.title+'.'+imageExt(x.image),{type:x.image.slice(5,x.image.indexOf(';'))}))
 }
-function renderVersions(){const pg=page(),v=pg.v2;const list=v.versions.filter(x=>x.type===verType);const current=list.find(x=>x.id===v.adopted[verType]);xPage('story','versions','正式版・制作履歴','候補を追加し、比較して採用します。採用しても以前の版は残ります。','<div class="surface x-pad"><div class="row">'+pagePicker()+'</div><div class="actions">'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKINGの画像ネームを追加','receiveNames')+vb('全ページをMMB用JSONに保存','sendNames')+'</div><div class="x-pillnav">'+Object.entries(VTYPE).map(([k,n])=>vb(n+(v.adopted[k]?' ✓':''),'verType','data-kind="'+k+'"',k===verType?'primary':'secondary')).join('')+'</div></div><div class="stack" style="margin-top:15px">'+(verType==='final'?drawingPanel():'')+reviewButtons()+comparisonTools(list)+section('現在の正式版',current?cardRecord(current,vb('採用を解除','unadopt',xid(current.id))+vb('コピー','copyVersion',xid(current.id))+vb('書き出し','exportVersion',xid(current.id))):'<div class="empty">採用された版はありません。</div>')+section('候補・版の履歴',list.map(a=>cardRecord({...a,status:v.adopted[verType]===a.id?'採用中':a.status==='一部採用'?'一部採用':a.source||'候補'},vb('この版を採用','adoptVersion',xid(a.id),'primary')+vb('新しい修正版','revVersion',xid(a.id))+vb('コピー','copyVersion',xid(a.id))+vb('メモ','versionMemo',xid(a.id))+vb('削除','deleteVersion',xid(a.id),'danger'))).join('')||'<div class="empty">案や画像を追加してください。</div>',vb('＋ 候補を追加','addVersion','','primary'))+section('採用の履歴',(v.adoptions||[]).filter(x=>x.type===verType).map(x=>cardRecord({...x,status:x.source||'',date:dateLabel(x.created)})).join('')||'<p>記録はありません。旧版の採用日時は不明です。</p>')+section('ページ検収',xfield('検収メモ','page.notes',v.notes)+'<div class="actions">'+vb('脚本から候補にする','scriptVersion')+vb('現在のネームを画像候補に','boardVersion')+vb(v.publish?'公開済みを解除':'公開済みにする','publishPage')+'</div>')+'</div>');bindPagePicker()}
+function renderVersions(){const pg=page(),v=pg.v2;const list=v.versions.filter(x=>x.type===verType);const current=list.find(x=>x.id===v.adopted[verType]);xPage('story','versions','正式版・制作履歴','候補を追加し、比較して採用します。採用しても以前の版は残ります。','<div class="surface x-pad"><div class="row">'+pagePicker()+'</div><div class="actions">'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKINGの画像ネームを追加','receiveNames')+vb('全ページをMMB用JSONに保存','sendNames')+'</div><div class="x-pillnav">'+Object.entries(VTYPE).map(([k,n])=>vb(n+(v.adopted[k]?' ✓':''),'verType','data-kind="'+k+'"',k===verType?'primary':'secondary')).join('')+'</div></div><div class="stack" style="margin-top:15px">'+(verType==='final'?drawingPanel():'')+reviewButtons()+comparisonTools(list)+section('現在の正式版',current?cardRecord(current,vb('採用を解除','unadopt',xid(current.id))+vb('コピー','copyVersion',xid(current.id))+vb('書き出し','exportVersion',xid(current.id))):'<div class="empty">採用された版はありません。</div>')+section('候補・版の履歴',list.map(a=>cardRecord({...a,status:v.adopted[verType]===a.id?'採用中':a.status==='一部採用'?'一部採用':a.source||'候補'},vb('この版を採用','adoptVersion',xid(a.id),'primary')+vb('新しい修正版','revVersion',xid(a.id))+vb('コピー','copyVersion',xid(a.id))+vb('メモ','versionMemo',xid(a.id))+vb('削除','deleteVersion',xid(a.id),'danger'))).join('')||'<div class="empty">案や画像を追加してください。</div>',vb('＋ 候補を追加','addVersion','','primary'))+(verType==='text'?editionPanel(v,current):'')+section('採用の履歴',(v.adoptions||[]).filter(x=>x.type===verType).map(x=>cardRecord({...x,status:x.source||'',date:dateLabel(x.created)})).join('')||'<p>記録はありません。旧版の採用日時は不明です。</p>')+section('ページ検収',xfield('検収メモ','page.notes',v.notes)+'<div class="actions">'+vb('脚本から候補にする','scriptVersion')+vb('現在のネームを画像候補に','boardVersion')+vb(v.publish?'公開済みを解除':'公開済みにする','publishPage')+'</div>')+'</div>');bindPagePicker()}
 
 function routingHeader(raw){
  const h=raw.match(/^\s*---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/),data=Object.create(null);
@@ -1159,6 +1223,7 @@ case'drawShare':case'drawSave':case'drawZip':{
 }
 case'verType':verType=kind;render();return;
 case'compareLines':case'composeLines':await composeScript(a==='composeLines');return;
+case'editOfficial':case'restoreOfficial':case'editionDiff':await updateEdition(pg,a,k);return;
 case'addVersion':case'revVersion':{const old=pv.versions.find(x=>x.id===k);let z=await versionForm(verType,old||{});if(!z)return;pv.versions.unshift(z);break}
 case'adoptVersion':{const z=pv.versions.find(x=>x.id===k);if(!z)return;if(pv.adopted[z.type]&&pv.adopted[z.type]!==z.id&&!await confirmDelete('正式版をこの候補に更新しますか？ 以前の版は履歴に残ります。'))return;recordAdoption(pg,ch,z.type,z.id,'正式採用');if(z.type==='text')pg.dialogue=z.text;if(z.type==='plot')pg.summary=z.text;break}
 case'unadopt':recordAdoption(pg,ch,verType,'','採用解除');break;
