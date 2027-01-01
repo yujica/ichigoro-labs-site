@@ -1658,6 +1658,25 @@ assert.deepEqual(await p.evaluate(async()=>{
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS numbered text editions, compare, cancel, restore, edit and native exchange')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+const src87='1コマ目\n港に立つ。\nセリフ：出発だ。\n\n2コマ目\n鳥が飛ぶ。';
+await p.evaluate(body=>{
+ const pg=page(),v=pg.v2,a=createRecord('演出試験',body,{type:'text',source:'検証'});v.versions=[a];v.adopted={};v.editions=[];v.adoptions=[];recordAdoption(pg,chapter(),'text',a.id,'採用');pg.dialogue=body;verType='text';save();location.hash='versions'
+},src87);
+const edit87='[data-v2=editOfficial]',pick87='#addDirection',body87='textarea[name=officialText]';
+await p.waitForSelector(edit87);await click(edit87);await p.$eval(body87,e=>e.setSelectionRange(6,6));await click(pick87);
+for(const name of ['全身','顔アップ','俯瞰','集中線','大ゴマ','枠なし','雲吹き出し','点線吹き出し','小声','3頭身'])await click('[data-dir="'+name+'"]');
+await p.type('#dirSound','ドン／バン');await p.type('#dirFree','無音');await click('#dirApply');
+const expected87=src87.replace('\n\n','\n演出：顔アップ／俯瞰／集中線／大ゴマ／枠なし／点線吹き出し／小声／3頭身／無音\n擬音：ドン／バン\n\n');
+assert.equal(await p.$eval(body87,e=>e.value),expected87);
+await click(pick87);assert.deepEqual(await p.evaluate(()=>[$('#dirSound').value,$('#dirFree').value,$('#dirApply').textContent]),['ドン／バン','無音','この行に書きかえる']);
+await click('#dirCancel');await p.$eval(body87,e=>e.setSelectionRange(e.value.length,e.value.length));await click(pick87);await click('[data-dir="あおり"]');await click('#dirApply');await click('dialog button[value=ok]');
+await p.waitForFunction(()=>page().v2.editions.length===2);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(edit87);
+assert.deepEqual(await p.evaluate(()=>page().v2.editions.map(e=>e.text)),[src87,expected87+'\n演出：あおり']);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS panel directions, free text, sound, selection, reopen and two panel persistence')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

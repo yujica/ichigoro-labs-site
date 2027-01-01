@@ -369,6 +369,73 @@ function renderProject(){const p=project(),v=p.v2;const design='<div class="stac
 xPage('story','project','作品設計','伏線、時系列、制作方針、決定事項と話の構成を一元管理。','<div class="two-col"><div class="stack">'+section('登場人物',characterList||'<p class="muted">未登録</p>',vb('人物を追加','go','data-route="cast"'))+section('表紙',v.cover?'<img class="asset-preview" src="'+safeImage(v.cover)+'" alt="表紙">':'<div class="empty">表紙画像なし</div>',vb(v.cover?'表紙を変更':'表紙を登録','coverUpload')+(v.cover?vb('表紙を外す','coverClear'):''))+section('作品データ','<div class="actions">'+vb('この作品をファイル保存','projectExport')+vb('作品を受け取る','projectImport')+vb('整合性チェック','consistency','', 'primary')+'</div>')+'</div><div class="stack">'+section('作品基本設定',design)+outlineSection(p)+ruleSection(v.rules,'rules')+storySection('伏線',v.foreshadow,'foreshadow')+storySection('時系列',v.timeline,'timeline')+sectionRecords('決定事項',v.decisions,'decisions')+sectionRecords('制作メモ',v.memory,'memory')+'</div></div>')}
 function pagePicker(){return '<select id="xPageSelect" aria-label="対象ページ">'+project().chapters.map(ch=>'<optgroup label="'+esc(ch.title)+'">'+ch.pages.map(pg=>'<option value="'+esc(ch.id+'|'+pg.id)+'" '+(pg.id===pageId?'selected':'')+'>'+esc(pg.title)+'</option>').join('')+'</optgroup>').join('')+'</select>'}
 function bindPagePicker(){const p=X('xPageSelect');if(p)p.onchange=e=>{[chapterId,pageId]=e.target.value.split('|');panelIndex=0;figureId='';undoBoard=[];render()}}
+const directionGroups=[
+ ['ショット','ロング','全身','膝上','バストアップ','顔アップ','目だけ','部分'],
+ ['アングル','俯瞰','あおり','斜め視点','横から','背後から','肩越し','主観'],
+ ['背景','白場','グラデ','ベタ','集中線','柄トーン','シルエット'],
+ ['コマ','大ゴマ','ぶち抜き','枠なし'],
+ ['吹き出し','ギザギザ','雲','点線','波線','二重線','稲妻','縦長','画面外の声'],
+ ['声','小声','大声'],
+ ['ミニキャラ','3頭身','2頭身','顔アイコン']
+];
+function directionRegion(text,pos){
+ const heads=[...text.matchAll(/^[ \t　]*(?:#+[ \t　]*|[■◆●・])?[ \t　]*[【［\[]?[ \t　]*(?:コマ[ \t　]*([0-9０-９]+)|([0-9０-９]+)[ \t　]*コマ目?)/gmu)];
+ const i=heads.findLastIndex(h=>h.index<=pos);
+ const start=i<0?0:heads[i].index,end=heads[i+1]?.index??text.length;
+ const block=text.slice(start,end),match=/^[ \t　]*演出[：:].*$/mu.exec(block);
+ return {start,end,block,match,no:i<0?1:Number((heads[i][1]||heads[i][2]).normalize('NFKC'))}
+}
+function directionValue(group,name){return group==='吹き出し'&&name!=='画面外の声'?name+'吹き出し':name}
+function directionPicker(d,t){
+ const host=d.querySelector('#directions'),open=d.querySelector('#addDirection'),ok=d.querySelector('button[value=ok]');
+ open.onclick=()=>{
+  const src=t.value,r=directionRegion(src,t.selectionStart);
+  const words=(r.match?.[0]||'').replace(/^[^：:]*[：:]/u,'').split('／').map(x=>x.trim()).filter(Boolean);
+  const options=directionGroups.map(([group,...names],i)=>'<fieldset style="min-width:0;border:0;padding:4px"><legend>'+group+'</legend><div class="actions">'+names.map(name=>{
+   const value=directionValue(group,name),idx=words.indexOf(value);
+   if(idx>=0)words.splice(idx,1);
+   return '<button type="button" data-dir="'+value+'" data-group="'+i+'" aria-pressed="'+(idx>=0)+'" class="'+(idx>=0?'primary':'secondary')+'">'+name+'</button>'
+  }).join('')+'</div></fieldset>').join('');
+  host.innerHTML='<h3>'+r.no+'コマ目の演出</h3>'+options+'<label class="field">擬音<input id="dirSound" placeholder="ドン／バン"></label><label class="field">そのほか<input id="dirFree"></label><p id="dirPreview" style="overflow-wrap:anywhere"></p><div class="actions"><button type="button" id="dirApply" class="primary">この行を入れる</button><button type="button" id="dirCancel">やめる</button></div>';
+  const q=s=>host.querySelector(s),buttons=[...host.querySelectorAll('[data-dir]')],sound=q('#dirSound'),free=q('#dirFree'),apply=q('#dirApply');
+  const selected=b=>b.getAttribute('aria-pressed')==='true';
+  function toggle(b,on){b.setAttribute('aria-pressed',String(on));b.className=on?'primary':'secondary'}
+  const sfx=/^[ \t　]*擬音[：:](.*)$/mu.exec(r.block);
+  sound.value=sfx?.[1].trim()||'';free.value=words.join('／');
+  function lines(){
+   const dirs=buttons.filter(selected).map(b=>b.dataset.dir);
+   if(free.value.trim())dirs.push(free.value.trim());
+   return [dirs.length?'演出：'+dirs.join('／'):'',sound.value.trim()?'擬音：'+sound.value.trim():''].filter(Boolean).join('\n')
+  }
+  function preview(){
+   const value=lines();
+   q('#dirPreview').textContent=value||'選択なし';
+   apply.disabled=!value&&!r.match&&!sfx;
+   apply.textContent=!value?'この行を消す':r.match||sfx?'この行に書きかえる':'この行を入れる'
+  }
+  for(const b of buttons)b.onclick=()=>{
+   const on=!selected(b);
+   if(b.dataset.group!=='3')for(const a of buttons)if(a.dataset.group===b.dataset.group)toggle(a,false);
+   toggle(b,on);preview()
+  };
+  function close(){
+   host.hidden=true;open.hidden=false;t.readOnly=false;t.oninput();t.focus()
+  }
+  apply.onclick=()=>{
+   const value=lines(),rows=r.block.split('\n');
+   for(const pattern of [/^[ \t　]*演出[：:]/u,/^[ \t　]*擬音[：:]/u]){
+    const i=rows.findIndex(line=>pattern.test(line));if(i>=0)rows.splice(i,1)
+   }
+   let i=rows.length;while(i&& !rows[i-1].trim())i--;
+   if(value)rows.splice(i,0,value);
+   const block=rows.join('\n'),next=src.slice(0,r.start)+block+src.slice(r.end);
+   if(next.length>t.maxLength){toast('本文が長すぎます');return}
+   t.value=next;const pos=r.start+block.trimEnd().length;t.setSelectionRange(pos,pos);close()
+  };
+  sound.oninput=free.oninput=preview;q('#dirCancel').onclick=close;
+  host.hidden=false;open.hidden=true;ok.disabled=true;t.readOnly=true;preview();host.scrollIntoView({block:'start'})
+ }
+}
 function editionRows(v){
  const rows=v.editions||[];
  if(rows.length)return rows;
@@ -412,9 +479,9 @@ async function updateEdition(pg,action,key){
  if(v.versions.length>=1000||rows.length>=5000)return toast('版の保存件数が上限です');
  let body=row.text;
  if(editing){
-  const r=await dialog('正式版を手直し','<label class="field">テキストネーム<textarea name="officialText" rows="12" maxlength="30000">'+esc(body)+'</textarea></label>',d=>{
+  const r=await dialog('正式版を手直し','<label class="field">テキストネーム<textarea name="officialText" rows="12" maxlength="30000">'+esc(body)+'</textarea></label><button type="button" class="secondary" id="addDirection">＋ 演出を入れる</button><div hidden id="directions"></div>',d=>{
    prepareMerge(d);const t=d.querySelector('textarea'),ok=d.querySelector('button[value=ok]');
-   ok.textContent='新しい版に保存';t.oninput=()=>ok.disabled=!t.value.trim()||t.value===body||t.value.length>30000;t.oninput()
+   directionPicker(d,t);ok.textContent='新しい版に保存';t.oninput=()=>ok.disabled=!t.value.trim()||t.value===body||t.value.length>30000;t.oninput()
   });
   if(!r||!r.officialText.trim()||r.officialText===body)return;
   body=r.officialText
