@@ -885,6 +885,42 @@ await click('.recent-images button');await p.waitForSelector('#matZoom');await c
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS cast ordering, tag and favorite, multi-word search, card and list, recent edits and history navigation after reload')
 }
+if(native&&fs.existsSync(path.join(native,'exchange/char46/export54d'))){
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{const z=project();z.characters=[];z.v2.prompts=[];save();location.hash='settings'});
+await p.waitForSelector('[data-v2=importCharZip]');
+const dir54=path.resolve(native,'exchange/char46/export54d'),f54=path.join(dir54,fs.readdirSync(dir54).find(x=>x.endsWith('.zip')));
+const dir54e=dir54.slice(0,-1)+'e',file54e=dir54e+'/'+fs.readdirSync(dir54e).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async b64=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(b64),x=>x.charCodeAt(0))])),plan=await prepareCharacterArchive(files);
+ const z=project(),before=JSON.stringify(state),real=flush;let kinds=[];
+ try{flush=async()=>{kinds=z.v2.prompts[0].pictures.map(x=>x.kind);return false};await commitCastPlan(plan,{includePrompts:'yes'})}
+ catch(e){if(!e.message.includes('保存'))throw e}
+ finally{flush=real}
+ return [kinds,before===JSON.stringify(state)]
+},fs.readFileSync(file54e).toString('base64')),[[1],true]);
+async function load54(){
+ const [ch]=await Promise.all([p.waitForFileChooser(),click('[data-v2=importCharZip]')]);await ch.accept([f54]);
+ await p.waitForSelector('dialog[open] [name=includePrompts]',{timeout:6500});
+}
+assert.equal(await p.evaluate(async b64=>{
+ const blob=new Blob([Uint8Array.from(atob(b64),x=>x.charCodeAt(0))]),files=await zipRead(blob),plan=await prepareCharacterArchive(files);
+ const previous=JSON.stringify(state),real=flush;
+ try{
+  flush=async()=>false;
+  await commitCastPlan(plan,{includePrompts:'yes'});return false
+ }catch(e){return e.message.includes('保存')&&JSON.stringify(state)===previous}
+ finally{flush=real}
+},fs.readFileSync(f54).toString('base64')),true);
+await load54();await click('dialog button[value=cancel]');assert.equal(await p.evaluate(()=>project().characters.length),0);
+await load54();await p.select('dialog select[name=row1]','skip');await click('dialog button[value=ok]');
+await p.waitForFunction(()=>project().v2.prompts.length===1&&!X('dialog').open,{timeout:5500});await p.reload();await p.waitForSelector('[data-v2=importCharZip]');
+assert.deepEqual(await p.evaluate(()=>{const z=project(),a=z.v2.prompts[0];return [a.title,a.text,a.type,a.links.length,a.links[0]===z.characters[0].id,a.revisions.map(v=>v.text),a.revisions[0].note,a.pictures.map(x=>x.kind),a.pictures.every(x=>safeImage(x.image)&&x.image.length>500),a.memo,a.model,a.source]}),['夜の駅','雨が降る','イラスト',1,true,['雨が降る','追加雨が降る'],'保存版',[0,0],true,'雨','Model54','TestAIStudio54']);
+await load54();await p.select('[name=includePrompts]','no');await click('dialog button[value=ok]');
+await p.waitForFunction(()=>project().characters.length===3&&!X('dialog').open,{timeout:5500});assert.equal(await p.evaluate(()=>project().v2.prompts.length),1);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS native prompt ZIP, cancellation, filtered cast, history, pictures, reload and opt-out')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

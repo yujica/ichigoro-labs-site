@@ -300,7 +300,7 @@ function planCastExchange(src){
 async function commitCastPlan(plan,choices){
  if(storageBlocked)throw Error('保存できないため取り込みを中止しました。');
  const p=project(),original=p.characters.slice(),custom=state.v2.customFields.slice();
- const worldsBefore=state.v2.worldCatalog,projectsBefore=state.projects.slice(),relationsBefore=p.relations.slice(),graphsBefore=p.v2.graphs.slice();
+ const worldsBefore=state.v2.worldCatalog,projectsBefore=state.projects.slice(),relationsBefore=p.relations.slice(),graphsBefore=p.v2.graphs.slice(),promptsBefore=p.v2.prompts.slice();
  const oldValues=original.map(c=>({...c}));
  const busy=X('dialog');X('dialogContent').textContent='人物設定を保存しています…';
  const buttons=[...busy.querySelectorAll('button')];
@@ -311,7 +311,7 @@ async function commitCastPlan(plan,choices){
   if(!await flush())throw Error('保存できなかったため変更を取り消しました。');
   return true
  }catch(e){
-  original.forEach((c,i)=>Object.assign(c,oldValues[i]));p.characters=original;state.v2.customFields=custom;state.v2.worldCatalog=worldsBefore;state.projects=projectsBefore;p.relations=relationsBefore;p.v2.graphs=graphsBefore;
+  original.forEach((c,i)=>Object.assign(c,oldValues[i]));p.characters=original;state.v2.customFields=custom;state.v2.worldCatalog=worldsBefore;state.projects=projectsBefore;p.relations=relationsBefore;p.v2.graphs=graphsBefore;p.v2.prompts=promptsBefore;
   throw e
  }finally{
   busy.removeEventListener('cancel',prevent);buttons.forEach(b=>b.disabled=false);busy.close('cancel')
