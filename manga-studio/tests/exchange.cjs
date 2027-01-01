@@ -28,7 +28,7 @@ assert.ok(await p.evaluate(async()=>{
  catch(e){return JSON.stringify(state)===before&&e.message.includes('取り消し')}
  finally{dbPut=put}
 }));
-await click('[data-v2=importCast]');await fill('dialog [name=text]','ID,名前,職業\nabc1,対象者,大工\nabc2,対象外,時計師');await click('dialog button[value=ok]');await fill('dialog [name=row1]','skip');await confirm();
+await click('[data-v2=importCast]');await fill('dialog [name=text]','ID,名前,職業\nabc1,対象者,大工\nabc2,対象外,時計師');await click('dialog button[value=ok]');await p.waitForSelector('dialog[open] [name=row1]',{timeout:4000});await fill('dialog [name=row1]','skip');await confirm();
 assert.ok(await p.evaluate(()=>project().characters.some(c=>c.id==='abc1')&&!project().characters.some(c=>c.id==='abc2')));
 console.log('PASS simulated write failure rollback and per-person skip');
 await go('dossier');await fill('#dossierTarget','qa-one');assert.ok(await p.evaluate(()=>csvParse(wideCastCsv()).length===2&&csvParse(csvChars()).slice(1).every(row=>row[0]==='qa-one')));

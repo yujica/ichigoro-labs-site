@@ -28,6 +28,20 @@ if(native){
  assert.ok(await p.evaluate(()=>{const list=project().characters,z=list.at(-1);return z.name.includes('取込')&&z.refs.length===1&&list.some(x=>x.id!==z.id&&x.refs[0]===z.refs[0])}));
  assert.equal(await p.evaluate(()=>JSON.stringify(project().characters.slice(0,-4))),old);
  console.log('PASS real native full, single and 70-field ZIP, two decodable images, tags, palette, cancel, duplicate isolation and reload');
+ const dir=path.join(native,'exchange/links');
+ await chooseZip(path.join(dir,fs.readdirSync(dir).filter(x=>x.endsWith('.zip')).sort().at(-1)));
+ await p.select('dialog [name=includeWorks]','yes');await confirm();await p.reload();await p.waitForSelector('[data-v2=importCharZip]');
+ assert.deepEqual(await p.evaluate(()=>{
+  const w=state.projects.find(x=>x.name==='架空作品ABC'),r=w.relations[0],g=w.v2.graphs[0];
+  return [w.setting,w.v2.theme,w.v2.synopsis,w.v2.phase,w.characters.length,w.characters.every(c=>c.role==='主人公'&&c.v2.appearances.some(x=>x.title===w.name)&&g.members.includes(c.id)),[r.from,r.to].every(k=>g.members.includes(k)),r.detail,project().relations.some(z=>z.from===r.from&&z.to===r.to)]
+ }),['架空の世界','旅','架空のあらすじ','構想中',2,true,true,{like:1,trust:2,wary:3,respect:4,jealous:5,surface:'表の態度',honne:'秘密の本音',trigger:'発端',current:'現在',past:'過去'},true]);
+ await go('graphs');await p.select('#graphSelect',await p.evaluate(()=>project().v2.graphs.at(-1).id));
+ await click('[data-v2=graphReverse]');await fill('dialog [name=label]','恩人');await fill('dialog [name=trust]','5');await confirm();
+ await click('[data-v2=graphEditRel]');await fill('dialog [name=event]','再会');await fill('dialog [name=like]','4');await confirm();
+ await p.waitForFunction(()=>project().relations.at(-2).detail.like===4&&document.querySelector('#saveStatus').textContent==='端末内保存',{timeout:4000});
+ await p.reload();await p.waitForSelector('#graphSelect');
+ assert.ok(await p.evaluate(()=>{const [a,b]=project().relations.slice(-2);return a.from===b.to&&a.to===b.from&&a.detail.like===4&&a.history[0].title==='再会'&&b.label==='恩人'&&b.detail.trust===5&&state.projects.at(-1).relations[0].detail.like===1}));
+ console.log('PASS native work, two roles, graph, five feelings and notes, reverse, edit history, isolation and reload');
 }
 assert.ok(await p.evaluate(async()=>{
  const before=JSON.stringify(state);

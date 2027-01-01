@@ -70,3 +70,9 @@ Collected public full and per-character exports in isolated local browser profil
 Mac browser checks in tests/character-zip.cjs with private CHAR_ZIP_ROOT fixtures verified the actual full and single-person file chooser and preview, cancellation, same-name isolation, storage reload, 70 exact settings, tags, favorite, palette, and decoding two distinct primary images. Generated fixtures verify rejection of missing image data and the original Studio ZIP reader. No third-party content is included in the repository or deployed files.
 
 Scope is base characters, not complete native backup restore. There is no native ZIP writer. Native works, relations, custom field definitions, unlinked assets, variants, world-specific values, histories, prompts and original identifiers are not transferred. Non-base entries are reported in aggregate before acceptance. Full Studio backups remain separate.
+
+## Directed relationships and native work links
+
+In an isolated CHARACTER BASE 1.21.0 browser profile, created a fictional work, two protagonist links and a one-way relationship. Set five distinct levels (1 through 5) and five distinct notes. Confirmed automatic membership on opening the work graph. The exported file stores levels as strings in like, trust, wary, respect, jealous, and notes in surface, honne, trigger, current, past.
+
+The Mac character-zip test imports the native file through the UI and verifies work information, roles, membership, direction, all ten values, reverse relationship creation, edits, local history, isolation between copies and reload. Existing Studio projects receive only the selected people and their connections. Separate copies of works are opt-in. Native graph positions, world-specific relationships and native histories remain outside this transfer. Imported work copies do not synchronize. Native ZIP export and the other outstanding items remain open.
