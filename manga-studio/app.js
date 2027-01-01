@@ -177,7 +177,7 @@ function drawFigure(ctx,f,r,editing){const pp={};for(const k in f.joints)pp[k]=p
 }
 function drawPaper(canvas,editing=false){
  if(!canvas)return;const ctx=canvas.getContext('2d'),b=page().board;ctx.clearRect(0,0,PW,PH);ctx.fillStyle='#fff';ctx.fillRect(0,0,PW,PH);
- b.panels.forEach((pn,i)=>{const r=rectFor(i,b);ctx.save();ctx.beginPath();panelPath(ctx,pn,r);ctx.clip();paintBackdrop(ctx,r,pn.v2);
+ stackIndices(b).forEach(i=>{const pn=b.panels[i],r=rectFor(i,b);ctx.save();ctx.beginPath();panelPath(ctx,pn,r);ctx.clip();paintBackdrop(ctx,r,pn.v2);
  // Faint perspective horizon and camera composition guide, omitted from clean export.
  if(editing){ctx.strokeStyle='#e0e5ec';ctx.lineWidth=1;ctx.setLineDash([4,6]);for(let k=1;k<3;k++){ctx.beginPath();ctx.moveTo(r.x+r.w*k/3,r.y);ctx.lineTo(r.x+r.w*k/3,r.y+r.h);ctx.stroke();ctx.beginPath();ctx.moveTo(r.x,r.y+r.h*k/3);ctx.lineTo(r.x+r.w,r.y+r.h*k/3);ctx.stroke()}ctx.setLineDash([])}
  if(pn.v2.overflow){ctx.restore();ctx.save()}
@@ -195,7 +195,7 @@ function drawPaper(canvas,editing=false){
 }
 function pushUndo(){undoBoard.push(clone(page().board));if(undoBoard.length>35)undoBoard.shift();let e=$('[data-action="undoBoard"]');if(e)e.disabled=false}
 function attachCanvas(){const cv=$('#paper');const coords=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*PW/r.width,(e.clientY-r.top)*PH/r.height]};
- cv.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const [x,y]=coords(e),b=page().board;const i=b.panels.findIndex((_,idx)=>{const r=rectFor(idx,b);return inPanel(b.panels[idx],r,x,y)});if(i<0)return;panelIndex=i;const pn=b.panels[i],r=rectFor(i,b);let selected=pn.figures.find(f=>f.id===figureId),joint='';
+ cv.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const [x,y]=coords(e),b=page().board;const i=frontPanel(b,x,y);if(i<0)return;panelIndex=i;const pn=b.panels[i],r=rectFor(i,b);let selected=pn.figures.find(f=>f.id===figureId),joint='';
  if(selected){let best=17;for(const [k,j] of Object.entries(selected.joints)){let q=phys(selected,r,j),d=Math.hypot(x-q[0],y-q[1]);if(d<best){best=d;joint=k}}}
  if(!joint){selected=[...pn.figures].reverse().find(f=>{const ps=Object.values(f.joints).map(j=>phys(f,r,j));const xx=ps.map(p=>p[0]),yy=ps.map(p=>p[1]);return x>Math.min(...xx)-20&&x<Math.max(...xx)+20&&y>Math.min(...yy)-25&&y<Math.max(...yy)+25})}
  if(!selected){figureId=pn.figures[0]?.id||'';render();return}
