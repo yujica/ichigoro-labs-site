@@ -970,6 +970,25 @@ assert.deepEqual(await p.evaluate(()=>[materialRecords().length,briefPictures(pr
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS shared native material ID, two separate profiles, independent official flags, unlink, partial import and reload')
 }
+if(native&&fs.existsSync(path.join(native,'exchange/char46/export57'))){
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{const z=project();z.characters=[];z.v2.assets=[];save();location.hash='settings'});
+await p.waitForSelector('[data-v2=importCharZip]');
+const dir57=path.resolve(native,'exchange/char46/export57'),f57=path.join(dir57,fs.readdirSync(dir57).find(x=>x.endsWith('.zip')));
+async function load57(){
+ const [ch]=await Promise.all([p.waitForFileChooser(),click('[data-v2=importCharZip]')]);await ch.accept([f57]);
+ await p.waitForSelector('dialog[open] [name=includeLoose]',{timeout:6500});
+}
+await load57();for(const i of [0,1])await p.select('[name=row'+i+']','skip');await click('dialog button[value=ok]');await p.waitForFunction(()=>project().v2.assets.length===2&&!X('dialog').open,{timeout:6000});await p.reload();await p.waitForSelector('[data-v2=importCharZip]');
+assert.deepEqual(await p.evaluate(()=>{const z=project(),a=z.v2.assets.find(x=>x.files?.length);return [z.characters.length,z.v2.assets.length,a.files[0].name,utf8d.decode(Uint8Array.from(atob(a.files[0].bytes),x=>x.charCodeAt(0))),z.v2.assets.some(x=>x.image.startsWith('data:image/png'))]}),[0,2,'notes.txt','雨の広場',true]);
+await p.evaluate(()=>location.hash='assets');await p.waitForSelector('#matFree');await click('#matFree');await p.type('#matQuery','notes');await click('#matGrid [data-v2=editAsset]');await click('#matStar');await click('dialog button[value=ok]');await p.waitForFunction(()=>project().v2.assets.some(a=>a.files?.length&&a.favorite));
+const file57=fs.mkdtempSync(process.env.QA_OUTPUT+'/material-')+'/test57.txt';fs.writeFileSync(file57,'雨の広場');
+const [pick57]=await Promise.all([p.waitForFileChooser(),click('[data-v2=addAsset]')]);await pick57.accept([file57]);await p.waitForSelector('dialog[open] select[name=owner]');await click('dialog button[value=ok]');await p.waitForFunction(()=>project().v2.assets.length===3,{timeout:6000});
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#matGrid');
+assert.equal(await p.evaluate(()=>project().v2.assets[2].title),'test57');
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS native loose PNG and TXT, all people skipped, byte check, document favorite, direct upload and reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

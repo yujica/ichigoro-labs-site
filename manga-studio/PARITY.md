@@ -263,3 +263,7 @@ Captured char46/out55, cover55 and export55b: two images selected, second design
 ## Shared image identity on CHARACTER BASE import
 
 Observed share56 and export56 with two profile images, three links, one favorite and an official flag applying to one character. Grouped by native asset ID within each import and destination only. Studio retains profile pixels and a single shared library record for the shared image. Verified import and reload, two displayed items, two distinct profiles, favorite, official status, unlinking one without losing the other and importing the second character separately. The prompt archive fixture also checks reverse links on imported materials. Individual character ZIP exports do not carry the whole project library.
+
+## Unassigned materials and document files
+
+CHARACTER BASE loose57, loose57b and export57: added a PNG and a TXT together and filtered for unassigned assets. The file picker also lists PDF, ZIP, PSD and CLIP. Studio can import standalone material from the archive even when no cast members are chosen, and can add local files directly. Tests exercise real TXT contents after reload, PNG data, file favorite and direct TXT upload, on desktop and touch. Binary preservation was separately exercised with synthetic bytes for all five document extensions, not actual application parsing. Document previews are file labels only. Size limit 20 MiB per file.
