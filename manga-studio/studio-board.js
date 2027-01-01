@@ -66,6 +66,25 @@ function changeHeads(f,heads,r){
  f.x=clamp(f.x+(center(before)-center(after))/r.w,.01,.99);
  f.y=clamp(f.y+(bottom(before)-bottom(after))/r.h,.01,.99)
 }
+function figureHandles(f,r){
+ const pts=Object.values(f.joints).map(j=>phys(f,r,j)),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+ const s=Math.min(r.w,r.h)*.37*f.scale,hr=s*figureRatios(f).head;
+ const [hx,hy]=phys(f,r,f.joints.head),gap=Math.max(9,.1*s);
+ const left=Math.min(...xs,hx-hr*.8)-gap,right=Math.max(...xs,hx+hr*.8)+gap;
+ let top=Math.min(...ys,hy-hr)-gap,bottom=Math.max(...ys)+gap;
+ const g=cropGeometry(f,r);
+ if(g&&Math.abs(g.a)<.001){top=Math.max(top,g.y+g.min);bottom=Math.min(bottom,g.y+g.max)}
+ const cx=r.x+f.x*r.w,cy=r.y+f.y*r.h;
+ return {cx,cy,corners:[[left,top],[right,top],[right,bottom],[left,bottom]]}
+}
+function showFigureHandles(ctx,f,r){
+ if(f.v2?.locked||selectedOverlay||boardMode!=='normal'||boardPanelTab!=='objects')return;
+ const {corners}=figureHandles(f,r),d=clamp(10*PW/(ctx.canvas.getBoundingClientRect?.().width||PW),6,27);
+ ctx.save();ctx.strokeStyle='#2856d9';ctx.lineWidth=1.6;ctx.fillStyle='white';ctx.setLineDash([6,6]);
+ const [[x,y],,[u,v]]=corners;ctx.strokeRect(x,y,u-x,v-y);ctx.setLineDash([]);
+ for(const [a,b] of corners){ctx.fillRect(a-d/2,b-d/2,d,d);ctx.strokeRect(a-d/2,b-d/2,d,d)}
+ ctx.restore()
+}
 function cleanFigureCrop(c){
  if(!c||typeof c!=='object')return null;
  const cut=x=>Number.isFinite(x)?clamp(x,-10,10):null;
@@ -586,30 +605,40 @@ const bubbleTasks=[
  '「話者」で話す人物を指定します。',
  '「反転」でしっぽを反対側へ移します。'
 ];
-const tasksFor=l=>l.course==='parts'?partTasks:bubbleTasks;
+const figureTasks=[
+ '「＋ 人物」で登場人物を選んで配置します。',
+ '胴体の中央を引いて人物を移動します。',
+ '四隅の□を引いて人物の大きさを変えます。',
+ '「ポーズ」で別の姿勢を選びます。',
+ '手や足、ひじ、ひざの丸を引いて動かします。',
+ '人物を左右反転します。',
+ '構図の「バスト」か表示範囲の「バストアップ」を選びます。',
+ '「登場人物」で別の人物に変更します。'
+];
+const tasksFor=l=>l.course==='figures'?figureTasks:l.course==='parts'?partTasks:bubbleTasks;
 function practiceMenu(){
  const active=state.projects.filter(p=>p.v2?.lesson&&p.v2.lesson.step<tasksFor(p.v2.lesson).length);
- return section('画像ネームの練習','<p>練習専用の作品で、パーツと吹き出しの操作を試せます。</p><div class="actions">'+active.map(p=>vb(esc(p.name)+' を再開（'+(p.v2.lesson.step+1)+'/'+tasksFor(p.v2.lesson).length+'）','resumeParts',xid(p.id))).join('')+vb('パーツ練習を始める','startParts','','primary')+vb('吹き出し練習を始める','startBubbles')+'</div>')
+ return section('画像ネームの練習','<p>練習専用の作品で、人物・パーツ・吹き出しの操作を試せます。</p><div class="actions">'+active.map(p=>vb(esc(p.name)+' を再開（'+(p.v2.lesson.step+1)+'/'+tasksFor(p.v2.lesson).length+'）','resumeParts',xid(p.id))).join('')+vb('人物練習を始める','startFigures')+vb('パーツ練習を始める','startParts','','primary')+vb('吹き出し練習を始める','startBubbles')+'</div>')
 }
 function openPractice(z){
  state.active=z.id;cid=chapterId=pageId=figureId=selectedOverlay='';panelIndex=0;undoBoard=[];redoStack=[];boardMode='normal';boardPanelTab='objects';
  hydrate();syncSelection();
  const l=z.v2.lesson;
- if(l){l.paused=false;const i=page().board.panels.findIndex(p=>p.v2[l.course].some(o=>o.id===l.target));if(i>=0){panelIndex=i;selectedOverlay=l.target}}
+ if(l){l.paused=false;const i=page().board.panels.findIndex(p=>(l.course==='figures'?p.figures:p.v2[l.course]).some(o=>o.id===l.target));if(i>=0){panelIndex=i;if(l.course==='figures')figureId=l.target;else selectedOverlay=l.target}}
  location.hash='board';done();window.scrollTo(0,0)
 }
 function partHint(){
  const l=project().v2.lesson;if(!l)return '';
  const tasks=tasksFor(l),n=tasks.length,over=l.step===n;
  const msg=over?(l.skips?'最後まで進みました。スキップ '+l.skips+' 件':n+'つの操作をすべて完了しました。'):tasks[l.step];
- return '<div role="status" class="stack"><strong>'+(l.course==='parts'?'パーツ':'吹き出し')+'練習 '+Math.min(l.step+1,n)+' / '+n+'</strong><progress style="width:100%" max="'+n+'" value="'+l.step+'"></progress><span>'+msg+'</span><div class="actions">'+
- (over?vb('もう一度練習',l.course==='parts'?'startParts':'startBubbles'):l.paused?vb('再開','resumeParts',xid(project().id)):vb('スキップ','skipPartTask')+vb('中断','pauseParts'))+vb('元の作品へ','leaveParts')+'</div></div>'
+ return '<div role="status" class="stack"><strong>'+(l.course==='figures'?'人物':l.course==='parts'?'パーツ':'吹き出し')+'練習 '+Math.min(l.step+1,n)+' / '+n+'</strong><progress style="width:100%" max="'+n+'" value="'+l.step+'"></progress><span>'+msg+'</span><div class="actions">'+
+ (over?vb('もう一度練習',l.course==='figures'?'startFigures':l.course==='parts'?'startParts':'startBubbles'):l.paused?vb('再開','resumeParts',xid(project().id)):vb('スキップ','skipPartTask')+vb('中断','pauseParts'))+vb('元の作品へ','leaveParts')+'</div></div>'
 }
 function stepPart(action,o,old,course='parts'){
  const l=project().v2.lesson;if(!l||l.paused||l.step>=tasksFor(l).length||(action!=='skip'&&course!==l.course))return;
  if(action==='place')l.target=o.id;
  if(action==='skip'){l.skips++}
- else if(!o||o.id!==l.target||!(course==='bubbles'?[action==='place',action==='move',action==='tip',action==='shape'&&o.shape==='burst',action==='speaker'&&!!o.speaker,action==='flip']:[
+ else if(!o||o.id!==l.target||!(course==='figures'?['place','move','scale','pose','joint','flip','bust','characterId'].map(k=>action===k):course==='bubbles'?[action==='place',action==='move',action==='tip',action==='shape'&&o.shape==='burst',action==='speaker'&&!!o.speaker,action==='flip']:[
  action==='place',action==='kind'&&old!==o.kind,action==='scale'&&o.scale>old,
  action==='flip',action==='characterId'&&!!o.characterId&&old!==o.characterId
  ])[l.step])return;
@@ -738,9 +767,9 @@ async function boardAction(e){const a=e.dataset.v2,kind=e.dataset.kind,k=e.datas
 if(found?.x.locked&&['toggleOutside','toggleOverflow','toggleVertical','toggleTail','flipOverlay','deleteOverlay'].includes(a))return false;
 if(['splitHorizontal','splitVertical','deletePanel','mergePanel'].includes(a)&&pn.locked){toast('先にコマの固定を解除してください');return false}
 switch(a){
-case'startBubbles':case'startParts':{
+case'startFigures':case'startBubbles':case'startParts':{
  if(state.projects.length>=100){toast('作品数が上限に達しました');return false}
- const course=a==='startParts'?'parts':'bubbles';const z=makeProject('練習・'+(course==='parts'?'パーツ ':'吹き出し ')+(state.projects.filter(p=>p.v2.lesson).length+1));
+ const course=a==='startFigures'?'figures':a==='startParts'?'parts':'bubbles';const z=makeProject('練習・'+(course==='figures'?'人物 ':course==='parts'?'パーツ ':'吹き出し ')+(state.projects.filter(p=>p.v2.lesson).length+1));
  z.characters=[makeChar('ミナ'),makeChar('蓮','',colors[2])];z.chapters[0].pages[0].board=makeBoard('single');
  if(course==='bubbles')z.chapters[0].pages[0].board.panels[0].figures=z.characters.map((c,i)=>({...makeFigure(c.id,c.color),x:i?.75:.25,y:.67,scale:.64}));
  z.v2=extraProject(z);z.v2.lesson={course,step:0,target:'',paused:false,skips:0,origin:project().v2.lesson?.origin||project().id};
@@ -768,7 +797,7 @@ case'resetQuad':if(pn.locked)return false;pushUndo();pn.corners=null;break;
 case'fitFigure':case'figureRange':{
  const f=figure();if(!f||f.v2.locked)return false;
  pushUndo();
- if(a==='fitFigure')fitFigure(f,rectFor(panelIndex),kind);
+ if(kind==='bust')stepPart('bust',f,null,'figures');if(a==='fitFigure')fitFigure(f,rectFor(panelIndex),kind);
  else{
   f.v2.crop=kind==='custom'?(figureCut(f)||{top:null,bottom:null}):null;
   f.v2.framing=kind

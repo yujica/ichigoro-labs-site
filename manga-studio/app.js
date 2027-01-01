@@ -176,7 +176,7 @@ function drawFigure(ctx,f,r,editing){const pp={};for(const k in f.joints)pp[k]=p
  const name=project().characters.find(c=>c.id===f.characterId)?.name;if(name&&boardMode!=='guide'){ctx.font='bold '+Math.max(10,Math.min(17,size*.12))+'px system-ui';ctx.textAlign='center';const lx=pp.hip[0],ly=pp.hip[1]+size*.17;const tw=ctx.measureText(name).width+10;ctx.fillStyle='rgba(255,255,255,.92)';rounded(ctx,lx-tw/2,ly-12,tw,18,5);ctx.fill();ctx.fillStyle='#28384a';ctx.fillText(name,lx,ly+1)}
 }
 function paintBoardFigure(ctx,f,r,selected,pn){
- ctx.save();clipFigure(ctx,f,r);paintVisibleFigure(ctx,f,r,selected,pn);ctx.restore()
+ ctx.save();clipFigure(ctx,f,r);paintVisibleFigure(ctx,f,r,selected,pn);ctx.restore();if(selected)showFigureHandles(ctx,f,r)
 }
 function paintVisibleFigure(ctx,f,r,selected,pn){drawFigure(ctx,f,r,selected);
  if(pn.v2.backdrop==='shadow'){ctx.save();ctx.strokeStyle='#111';ctx.lineWidth=Math.min(r.w,r.h)*.065*f.scale;ctx.lineCap='round';for(const limb of [['lh','le','ls','neck','rs','re','rh'],['lf','lk','hip','rk','rf'],['neck','hip']]){ctx.beginPath();limb.forEach((k,j)=>ctx[j?'lineTo':'moveTo'](...phys(f,r,f.joints[k])));ctx.stroke()}ctx.fillStyle='#111';ctx.beginPath();ctx.ellipse(...phys(f,r,f.joints.head),ctx.lineWidth,ctx.lineWidth*1.25,f.rotation*Math.PI/180,0,2*Math.PI);ctx.fill();ctx.restore()}}
@@ -204,13 +204,31 @@ function drawPaper(canvas,editing=false,indices=stackIndices(page().board),b=pag
 function pushUndo(){undoBoard.push(clone(page().board));if(undoBoard.length>35)undoBoard.shift();let e=$('[data-action="undoBoard"]');if(e)e.disabled=false}
 function attachCanvas(){const cv=$('#paper');const coords=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*PW/r.width,(e.clientY-r.top)*PH/r.height]};
  cv.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const [x,y]=coords(e),b=page().board;const i=frontPanel(b,x,y);if(i<0)return;panelIndex=i;const pn=b.panels[i],r=rectFor(i,b);let selected=pn.figures.find(f=>f.id===figureId),joint='';
+ if(selected&&!selected.v2.locked&&!selectedOverlay&&boardMode==='normal'&&boardPanelTab==='objects'){
+  const {cx,cy,corners}=figureHandles(selected,r);
+  const hit=Math.min(34,16*PW/cv.getBoundingClientRect().width);
+  if(corners.some(([u,v])=>Math.hypot(x-u,y-v)<hit)){
+   pushUndo();drag={...dragStart(selected,'figures',r,x,y,e.pointerId),f:selected,resize:{cx,cy,d:Math.max(1,Math.hypot(x-cx,y-cy))}};
+   cv.setPointerCapture(e.pointerId);return
+  }
+ }
  if(selected&&inFigureCrop(selected,r,x,y)){let best=17;for(const [k,j] of Object.entries(selected.joints)){let q=phys(selected,r,j),d=Math.hypot(x-q[0],y-q[1]);if(d<best){best=d;joint=k}}}
  if(!joint){selected=objectLayers(b).filter(t=>t.i===i&&t.kind==="figure").map(t=>t.x).reverse().find(f=>{if(!inFigureCrop(f,r,x,y))return false;const ps=Object.values(f.joints).map(j=>phys(f,r,j));const xx=ps.map(p=>p[0]),yy=ps.map(p=>p[1]);return x>Math.min(...xx)-20&&x<Math.max(...xx)+20&&y>Math.min(...yy)-25&&y<Math.max(...yy)+25})}
  if(!selected){figureId=pn.figures[0]?.id||'';render();return}
  figureId=selected.id;selectedOverlay='';if(selected.v2?.locked){render();return}pushUndo();drag={...dragStart(selected,'figures',r,x,y,e.pointerId),f:selected,joint};cv.setPointerCapture(e.pointerId);drawPaper(cv,true)
  });
- cv.addEventListener('pointermove',e=>{if(!drag||drag.pointer!==e.pointerId)return;const [x,y]=coords(e),d=drag;if(d.joint)d.f.joints[d.joint]=invPhys(d.f,d.r,x,y,d.joint);else dragAcross(d,x,y);drawPaper(cv,true)});
- const stop=e=>{if(!drag||drag.pointer!==e.pointerId)return;if(e.type==="pointercancel")cancelTransfer(drag);drag=null;save();render()};
+ cv.addEventListener('pointermove',e=>{if(!drag||drag.pointer!==e.pointerId)return;const [x,y]=coords(e),d=drag;if(d.resize){
+  const {cx,cy,d:dist}=d.resize;
+  d.f.scale=clamp(d.start.scale*Math.hypot(x-cx,y-cy)/dist,.01,60)
+ }else if(d.joint)d.f.joints[d.joint]=invPhys(d.f,d.r,x,y,d.joint);else dragAcross(d,x,y);drawPaper(cv,true)});
+ const stop=e=>{if(!drag||drag.pointer!==e.pointerId)return;if(e.type==="pointercancel")cancelTransfer(drag);
+ else{
+  const {f,start,joint,resize}=drag;
+  if(resize&&Math.abs(f.scale-start.scale)>.003)stepPart('scale',f,null,'figures');
+  if(joint&&/^[lr][ehkf]$/.test(joint)&&Math.hypot(...f.joints[joint].map((n,i)=>n-start.joints[joint][i]))>.01)stepPart('joint',f,null,'figures');
+  if(!joint&&!resize&&Math.hypot(f.x-start.x,f.y-start.y)>.003)stepPart('move',f,null,'figures')
+ }
+ drag=null;save();render()};
  cv.addEventListener('pointerup',stop);cv.addEventListener('pointercancel',stop);
 }
 async function act(el){const a=el.dataset.action,k=el.dataset.id,idx=Number(el.dataset.index),p=project(),c=character(),ch=chapter(),pg=page(),pn=panel(),f=figure();
@@ -239,8 +257,8 @@ async function act(el){const a=el.dataset.action,k=el.dataset.id,idx=Number(el.d
  case 'selectPanel':panelIndex=idx;figureId='';render();return;
  case 'selectFigure':figureId=k;render();return;
  case 'layout':{if(!layouts[k]||k===pg.board.layout)return;const old=pg.board.panels,n=layouts[k].length;if(n<old.length&&old.slice(n).some(x=>x.figures.length||x.scene||x.caption||x.bubble)){if(!await confirmDelete('コマ数を減らすと後半の内容が消えます。元に戻すことはできます。変更しますか？'))return}pushUndo();pg.board={paper:pg.board.paper,layout:k,panels:layouts[k].map((_,i)=>old[i]||makePanel())};panelIndex=0;figureId='';break}
- case 'addFigure':{if(pn.figures.length>=20){toast('1コマの人物は20人までです。');return}const r=await dialog('人物を配置','<label class="field">登場人物<select name="char">'+charOptions('',true)+'</select></label><label class="field">ポーズ<select name="pose">'+Object.keys(poseLibrary).map(x=>'<option>'+x+'</option>').join('')+'</select></label>');if(!r)return;pushUndo();const ca=p.characters.find(c=>c.id===r.char),z=makeFigure(r.char,ca?.color||colors[pn.figures.length%colors.length]);z.pose=r.pose;z.joints=clone(poseLibrary[r.pose]);z.x=pn.figures.length?clamp(.5+(pn.figures.length%2?-1:1)*.2,.15,.85):.5;pn.figures.push(z);figureId=z.id;break}
- case 'flipFigure':if(!f||f.v2?.locked)return;pushUndo();f.flipped=!f.flipped;break;
+ case 'addFigure':{if(pn.figures.length>=20){toast('1コマの人物は20人までです。');return}const r=await dialog('人物を配置','<label class="field">登場人物<select name="char">'+charOptions('',true)+'</select></label><label class="field">ポーズ<select name="pose">'+Object.keys(poseLibrary).map(x=>'<option>'+x+'</option>').join('')+'</select></label>');if(!r)return;pushUndo();const ca=p.characters.find(c=>c.id===r.char),z=makeFigure(r.char,ca?.color||colors[pn.figures.length%colors.length]);z.pose=r.pose;z.joints=clone(poseLibrary[r.pose]);z.x=pn.figures.length?clamp(.5+(pn.figures.length%2?-1:1)*.2,.15,.85):.5;pn.figures.push(z);figureId=z.id;selectedOverlay='';stepPart('place',z,null,'figures');break}
+ case 'flipFigure':if(!f||f.v2?.locked)return;pushUndo();f.flipped=!f.flipped;stepPart('flip',f,null,'figures');break;
  case 'resetPose':if(!f||f.v2?.locked)return;pushUndo();f.joints=clone(poseLibrary[f.pose]);break;
  case 'deleteFigure':if(!f||f.v2?.locked)return;pushUndo();pn.figures=pn.figures.filter(x=>x.id!==f.id);figureId='';break;
  case 'undoBoard':if(!undoBoard.length)return;pg.board=undoBoard.pop();restoreDragSelection(pg.board);figureId=figure()?.id||'';break;
@@ -262,9 +280,9 @@ $('#app').addEventListener('click',e=>{const el=e.target.closest('[data-action]'
 $('#app').addEventListener('pointerdown',e=>{if(e.target.matches('input[type=range][data-fig],input[type=range][data-panel]')){pushUndo();rangeUndo=e.target}});
 $('#app').addEventListener('input',e=>{const el=e.target;if(el.matches('[data-field]'))updateField(el);
  else if(el.matches('[data-panel]')){const k=el.dataset.panel;if(el.type==='range'){panel()[k]=+el.value;drawPaper($('#paper'),true);save()}else{panel()[k]=el.value;drawPaper($('#paper'),true);save()}}
- else if(el.matches('input[type=range][data-fig]')&&figure()&&!figure().v2?.locked){let k=el.dataset.fig;if(rangeUndo!==el){pushUndo();rangeUndo=el}figure()[k]=+el.value;const out=$('[data-out="'+k+'"]');if(out)out.textContent=(+el.value).toFixed(k==='rotation'?0:2);drawPaper($('#paper'),true);save()}
+ else if(el.matches('input[type=range][data-fig]')&&figure()&&!figure().v2?.locked){let k=el.dataset.fig;if(rangeUndo!==el){pushUndo();rangeUndo=el}if(k==='scale'&&figure().scale!==+el.value)stepPart('scale',figure(),null,'figures');figure()[k]=+el.value;const out=$('[data-out="'+k+'"]');if(out)out.textContent=(+el.value).toFixed(k==='rotation'?0:2);drawPaper($('#paper'),true);save()}
 });
-$('#app').addEventListener('change',e=>{const el=e.target;if(el.matches('select[data-fig]')&&figure()&&!figure().v2?.locked){const k=el.dataset.fig;pushUndo();const f=figure();if(k==='characterId'){f.characterId=el.value;f.color=project().characters.find(c=>c.id===el.value)?.color||colors[0]}else if(k==='pose'){f.pose=el.value;f.joints=clone(poseLibrary[f.pose])}save();render()}else if(el.matches('input[type=range]'))rangeUndo=null;else if(el.matches('select[data-panel]')){panel()[el.dataset.panel]=el.value;save()}});
+$('#app').addEventListener('change',e=>{const el=e.target;if(el.matches('select[data-fig]')&&figure()&&!figure().v2?.locked){const k=el.dataset.fig;pushUndo();const f=figure();if(f[k]!==el.value&&el.value)stepPart(k,f,null,'figures');if(k==='characterId'){f.characterId=el.value;f.color=project().characters.find(c=>c.id===el.value)?.color||colors[0]}else if(k==='pose'){f.pose=el.value;f.joints=clone(poseLibrary[f.pose])}save();render()}else if(el.matches('input[type=range]'))rangeUndo=null;else if(el.matches('select[data-panel]')){panel()[el.dataset.panel]=el.value;save()}});
 $('#projectSelect').onchange=e=>{state.active=e.target.value;cid='';chapterId='';pageId='';panelIndex=0;figureId='';undoBoard=[];save();render()};
 $('#newProject').onclick=async()=>{const r=await dialog('作品を管理','<label class="field">操作<select name="op"><option value="new">新しい作品を作る</option><option value="rename">現在の作品名を変更</option><option value="delete">現在の作品を削除</option></select></label><label class="field">作品名<input name="name" value="" placeholder="新規・変更時に入力"></label>');if(!r)return;if(r.op==='delete'){if(!await confirmDelete(project().name+' を削除しますか？ バックアップを推奨します。'))return;state.projects=state.projects.filter(p=>p.id!==state.active);if(!state.projects.length)state.projects.push(makeProject());state.active=state.projects[0].id}else if(r.name.trim()){if(r.op==='rename')project().name=r.name.trim();else{const p=makeProject(r.name.trim());state.projects.push(p);state.active=p.id}}else{toast('作品名を入力してください');return}cid='';chapterId='';pageId='';panelIndex=0;figureId='';undoBoard=[];save();render()};
 $('#backup').onclick=()=>{download('ichigoro-manga-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(state,null,2));toast('バックアップを保存しました')};

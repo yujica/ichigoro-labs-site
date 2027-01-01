@@ -171,3 +171,7 @@ Completed native empty ellipse placement, dragging, tip movement, jagged outline
 ## Figure crop and composition
 
 Inspected the native range picker and its SVG clipping planes. Captured eight native sample backups (long/full/knee/bust/face compositions and upper/bust/lower ranges). Some figure anchors fall outside the panel. Preserve those coordinates, named ranges and independent custom top/bottom planes. Apply clipping to visible art and hit testing. Added fit and crop controls, manual adjustment, undo and reload. Tests compare native round-trip data for all eight, examine pixels beyond each clipping plane, and exercise adjustments on desktop and emulated mobile. Studio custom top 1.31 and bottom 0.52, coordinates and scale survived re-export by the original site. The automatic fit calculation uses Studio skeleton proportions. No claim of identical placement across arbitrary poses or rotated/SD characters.
+
+## Interactive figure practice
+
+Completed the public figure course without skipping. Placed A, dragged and resized, chose the pointing pose, manipulated joints, flipped, selected bust and changed character to B. Studio now adds corner resizing for selected unlocked figures and a separate eight-step practice project with progress tracking. Tested actual mouse and simulated touch drags on the body, lower right corner and hand, pose selection, flip, bust, reassignment and reload. This does not establish equivalent joint kinematics or identical scaling anchors.

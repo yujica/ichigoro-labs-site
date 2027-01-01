@@ -255,7 +255,7 @@ await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=sta
 await click('[data-v2=startParts]');await p.waitForSelector('#practiceHint');
 const progress30=async n=>assert.equal(await p.evaluate(()=>project().v2.lesson.step),n);
 await progress30(0);await click('[data-v2=addPart]');await p.waitForSelector('dialog [name=kind]');
-await p.select('dialog [name=kind]','手（握る）');await click('dialog button[value=ok]');await progress30(1);
+await p.select('dialog [name=kind]','手（握る）');await click('dialog button[value=ok]');await p.waitForFunction(()=>v2pn().parts.length===1,{timeout:3000});await progress30(1);
 await click('[data-v2=pauseParts]');await p.select('[data-boardfield="object.kind"]','手（開く）');await progress30(1);
 await click('[data-v2=resumeParts]');await p.select('[data-boardfield="object.kind"]','手（指さす）');await progress30(2);
 await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practiceHint');await progress30(2);
@@ -281,7 +281,7 @@ console.log('PASS part practice, 5 actual actions, pause, resume, reload, skip a
 await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startBubbles]');
 await click('[data-v2=startBubbles]');await click('[data-v2=addBubble]');await click('dialog button[value=ok]');
 const stage32=async n=>assert.equal(await p.evaluate(()=>project().v2.lesson.step),n);
-await stage32(1);
+await p.waitForFunction(()=>v2pn().bubbles.length===1,{timeout:3000});await stage32(1);
 const move32=async tip=>{
  await p.$eval('#paper',e=>e.scrollIntoView({block:'center'}));await new Promise(r=>setTimeout(r,410));
  const [x,y,u,v]=await p.evaluate(tip=>{const q=findOverlay().x,r=rectFor(panelIndex),c=X('paper').getBoundingClientRect(),[tx,ty]=tailXY(q),px=x=>c.x+(r.x+r.w*x)*c.width/PW,py=y=>c.y+(r.y+r.h*y)*c.height/PH;
@@ -329,6 +329,27 @@ assert.equal(prior33[3].top,1.31);
 await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
 assert.deepEqual(await p.evaluate(()=>[figure().x,figure().y,figure().scale,figure().v2.crop]),prior33);
 console.log('PASS figure fit, crop, undo, manual crop and reload');
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startFigures]');
+await click('[data-v2=startFigures]');await click('[data-action=addFigure]');
+await p.select('dialog [name=char]',await p.evaluate(()=>project().characters[0].id));await click('dialog button[value=ok]');
+const stage34=async n=>assert.equal(await p.evaluate(()=>project().v2.lesson.step),n);
+await p.waitForFunction(()=>panel().figures.length===1,{timeout:3000});await stage34(1);
+const move34=async kind=>{
+ await p.$eval('#paper',e=>e.scrollIntoView({block:'center'}));await new Promise(r=>setTimeout(r,425));
+ const [x,y,u,v]=await p.evaluate(k=>{
+  const r=rectFor(panelIndex),f=figure(),c=X('paper').getBoundingClientRect(),[a,b]=k==='scale'?figureHandles(f,r).corners[2]:phys(f,r,k==='move'?[0,-.43]:f.joints.lh);
+  const px=t=>c.x+t*c.width/PW,py=t=>c.y+t*c.height/PH;
+  return [px(a),py(b),px(a+(k==='move'?-48:k==='scale'?16:60)),py(b+(k==='move'?30:k==='scale'?32:-65))]
+ },kind);
+ await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(u,v,{steps:10});await p.mouse.up();
+};
+await move34('move');await stage34(2);await move34('scale');await stage34(3);
+await p.select('[data-fig=pose]','指さす');await stage34(4);await move34('joint');await stage34(5);
+await click('[data-action=flipFigure]');await stage34(6);
+await click('[data-v2=fitFigure][data-kind=bust]');await stage34(7);
+await p.select('[data-fig=characterId]',await p.evaluate(()=>project().characters[1].id));await stage34(8);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practiceHint');await stage34(8);
+await click('[data-v2=leaveParts]');console.log('PASS all eight figure actions and reload');
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
