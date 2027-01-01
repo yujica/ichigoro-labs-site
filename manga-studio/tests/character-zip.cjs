@@ -826,6 +826,18 @@ assert.deepEqual(await p.evaluate(()=>project().characters.map(c=>briefPictures(
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS shared asset, zoom, favorite, memo, tag, new category, prompt, official per cast, unlink after reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{const z=project();z.characters=['夕','朝'].map(n=>{const c=makeChar(n);c.v2=extraCharacter(c);return c});z.v2.prompts=[createRecord('A','雪',{characterId:z.characters[0].id,rating:5,type:'漫画'})];save();location.hash='prompts'});
+const ok50='dialog button[value=ok]',titles50=()=>p.$$eval('#promptList h3',xs=>xs.map(x=>x.innerText));
+await p.waitForSelector('#promptCast');await click('[data-v2=addPrompt]');await p.type('dialog input[name=title]','B');await p.type('dialog textarea[name=text]','夜の駅');await click('#promptWho0');await click('#promptWho1');await p.select('dialog select[name=rating]','4');await p.type('dialog input[name=source]','TestAI');await click(ok50);
+await p.waitForFunction(()=>project().v2.prompts.length===2);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#promptOrder');
+assert.deepEqual(await titles50(),['B','A']);await p.select('#promptOrder','rating');assert.deepEqual(await titles50(),['A','B']);await p.select('#promptOrder','title');assert.deepEqual(await titles50(),['A','B']);
+const [a50,b50]=await p.evaluate(()=>project().characters.map(c=>c.id));await p.select('#promptCast',a50);assert.deepEqual(await titles50(),['A','B']);await p.select('#promptCast',b50);assert.deepEqual(await titles50(),['B']);await p.select('#promptRate','5');assert.deepEqual(await titles50(),[]);await p.select('#promptRate','4');await p.type('#promptQuery','TestAI 夜');assert.deepEqual(await titles50(),['B']);
+await click('#promptList [data-v2=editPrompt]');await click('#promptWho1');await click(ok50);await p.waitForFunction(()=>!X('promptList').querySelector('h3'),{timeout:4000});await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#promptOrder');assert.deepEqual(await p.evaluate(()=>project().v2.prompts.map(a=>promptMembers(a))),[[a50],[a50]]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS prompt multiple cast and legacy record, three orders, rating, model search, unlink and reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

@@ -105,7 +105,26 @@ async function editMaterial(a){
  done('素材を保存しました')
 }
 
-function renderPrompts(){let v=v2p();let list=v.prompts.filter(a=>(!promptType||a.type===promptType)&&a.rating>=Number(promptRate)&&matches(promptQuery,a.title,a.text,a.memo,a.source)).sort((a,b)=>b.rating-a.rating||String(b.created).localeCompare(a.created));xPage('cast','prompts','プロンプト管理','再利用する指示、モデル名、評価、成功メモを作品単位で保存します。','<div class="surface x-pad"><div class="split"><label class="field">検索<input id="promptQuery" value="'+esc(promptQuery)+'"></label><label class="field">生成用途<select id="promptFilter"><option value="">すべて</option>'+PROMPT_TYPES.map(t=>'<option '+(t===promptType?'selected':'')+'>'+t+'</option>').join('')+'</select></label><label class="field">評価<select id="promptRate">'+[0,3,4,5].map(n=>'<option value="'+n+'" '+(String(n)===promptRate?'selected':'')+'>'+(n?'★'+n+' 以上':'すべて')+'</option>').join('')+'</select></label></div></div><div class="stack" style="margin-top:14px">'+(list.map(a=>cardRecord({...a,status:'★'.repeat(a.rating||0)+' '+(a.source||'')},vb('コピー','copyRecord',xkind('prompts')+' '+xid(a.id),'primary')+vb('編集','editPrompt',xid(a.id))+vb('ごみ箱','trashRecord',xkind('prompts')+' '+xid(a.id),'danger'))).join('')||'<div class="empty">プロンプトを登録して、成功した指示を再利用できます。</div>')+'</div>',vb('＋ 新規プロンプト','addPrompt','','primary'));X('promptQuery').onchange=e=>{promptQuery=e.target.value;render()};X('promptFilter').onchange=e=>{promptType=e.target.value;render()};X('promptRate').onchange=e=>{promptRate=e.target.value;render()}}
+let promptCast='',promptOrder='new';
+function promptMembers(a){return a.links||[a.characterId].filter(Boolean)}
+function renderPrompts(){
+ const p=project(),v=v2p();
+ if(!p.characters.some(c=>c.id===promptCast))promptCast='';
+ const controls='<div class="surface x-pad"><div class="split"><label class="field">検索<input type="search" id="promptQuery" placeholder="タイトル・本文・AI・メモ" value="'+esc(promptQuery)+'"></label><label class="field">生成用途<select id="promptFilter"><option value="">すべて</option>'+outputOptions(PROMPT_TYPES,promptType)+'</select></label><label class="field">関連人物<select id="promptCast"><option value="">全員</option>'+charOptions(promptCast)+'</select></label><label class="field">評価<select id="promptRate">'+[0,3,4,5].map(n=>'<option value="'+n+'" '+(String(n)===promptRate?'selected':'')+'>'+(n?'★'+n+' 以上':'すべて')+'</option>').join('')+'</select></label><label class="field">表示順<select id="promptOrder"><option value="new">更新順</option><option value="rating">評価の高い順</option><option value="title">タイトル順</option></select></label></div><small id="promptCount"></small></div><div id="promptList" class="stack" style="margin-top:14px"></div>';
+ xPage('cast','prompts','プロンプト管理','作品の中で指示と生成結果を整理します。',controls,vb('＋ 新規プロンプト','addPrompt','','primary'));
+ X('promptOrder').value=promptOrder;
+ const draw=()=>{
+  promptQuery=X('promptQuery').value;promptType=X('promptFilter').value;promptCast=X('promptCast').value;promptRate=X('promptRate').value;promptOrder=X('promptOrder').value;
+  const names=a=>p.characters.filter(c=>promptMembers(a).includes(c.id)).map(c=>c.name).join('、');
+  const list=v.prompts.filter(a=>(!promptType||a.type===promptType)&&(!promptCast||promptMembers(a).includes(promptCast))&&(a.rating||0)>=Number(promptRate)&&matches(promptQuery,a.title,a.text,a.memo,a.source,names(a)));
+  list.sort((a,b)=>promptOrder==='title'?a.title.localeCompare(b.title,'ja'):((promptOrder==='rating'?(b.rating||0)-(a.rating||0):0)||String(b.updated||b.created).localeCompare(a.updated||a.created)));
+  X('promptCount').textContent=list.length+'件';
+  X('promptList').innerHTML=list.map(a=>cardRecord({...a,created:a.updated||a.created,status:['★'.repeat(a.rating||0),a.type,a.source,names(a)].filter(Boolean).join(' ・ ')},vb('コピー','copyRecord',xkind('prompts')+' '+xid(a.id),'primary')+vb('編集','editPrompt',xid(a.id))+vb('ごみ箱','trashRecord',xkind('prompts')+' '+xid(a.id),'danger'))).join('')||'<div class="empty">該当するプロンプトはありません。</div>'
+ };
+ for(const key of ['promptQuery','promptFilter','promptRate','promptCast','promptOrder'])X(key).oninput=draw;
+ draw()
+}
+
 function renderDossier(){xPage('cast','dossier','制作資料の出力','キャラクター設定と参照画像をまとめて、作画AIへ渡します。',section('出力対象','<label class="field">対象<select id="dossierTarget"><option value="">全員</option>'+charOptions(cid)+'</select></label><h3>人物設定の受け渡し</h3><p class="muted">この作品の人物と標準設定、派生、世界線、作品情報をコピーします。画像と独自項目は含みません。MANGA MASTER BASE はキャラの写しが入れ替わるので、全員分を使ってください。</p><div class="actions">'+vb('全員をコピー（2アプリ共通）','transferAll')+vb('選択した人物をコピー（BLOCKING）','transferOne')+vb('設定を貼り付けて受け取る','receiveCast')+'</div><h3>制作資料</h3>'+dossierSettings()+'<textarea id="dossierPreview"  class="promptbox" style="min-height:360px" readonly>'+esc(formatDossier())+'</textarea><div class="actions">'+vb('コピー','copyDossier','','primary')+vb('表示中の形式で保存','mdDossier')+vb('選択した資料をZIP保存','zipDossier')+vb('縦型CSV','csvCast')+vb('横型CSV','wideCsv')+'</div>'));X('dossierTarget').value='';dossierSetup()}
 function chosenDossier(){const k=X('dossierTarget')?.value;if(k==='@subset')return project().characters.filter((c,i)=>X('subset'+i)?.checked);return k?project().characters.filter(c=>c.id===k):project().characters}
 function renderGraphs(){const p=project(),gs=p.v2.graphs;if(!gs.length)gs.push({id:id(),title:'作品全体の相関図',members:[],positions:{}});let g=gs.find(x=>x.id===activeGraph)||gs[0];activeGraph=g.id;const selected=g.members.length?g.members:p.characters.map(c=>c.id);xPage('cast','graphs','人物相関図','複数の相関図を作り、登場人物を選んで配置を調整します。',section('表示する図','<div class="row"><select id="graphSelect">'+gs.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===g.id?'selected':'')+'>'+esc(x.title)+'</option>').join('')+'</select>'+vb('図を追加','addGraph')+vb('図名・人物を編集','editGraph')+vb('PNG','graphPNG')+'</div><div class="graph-wrap" style="margin-top:14px"><canvas id="xGraph" width="900" height="560" aria-label="ドラッグで人物を配置"></canvas></div><p class="muted">人物ノードをドラッグで動かせます。矢印は視点人物から相手へ向かいます。線の色は最も強い感情を示します。</p>'+emotionLegend()+'<p></p><div class="stack">'+p.relations.filter(r=>selected.includes(r.from)&&selected.includes(r.to)).map(r=>relationCard(p,r)).join('')+'</div>',vb('＋ 関係','graphAddRel','','primary')));X('graphSelect').onchange=e=>{activeGraph=e.target.value;render()};drawXGraph(g,selected)}
@@ -277,7 +296,7 @@ async function importCharacters(){
  }catch(e){toast(e.message,5000)}
 }
 async function importProjectFile(){const [f]=await filePick('.json,application/json');if(!f)return;try{const raw=JSON.parse(await f.text());if(raw.format!=='ichigoro-manga-project')throw Error('format');let s=normalize({projects:[raw.project],active:raw.project.id});let p=s.projects[0];if(state.projects.some(x=>x.id===p.id)){if(!await confirmDelete('同じIDの作品があります。別作品として追加しますか？'))return;p.id=id();p.name+='（取り込み）'}state.projects.push(p);state.active=p.id;cid='';chapterId='';pageId='';done('作品を読み込みました')}catch{toast('作品ファイルの形式が正しくありません')}}
-async function promptForm(a={}){return dialog(a.id?'プロンプトを編集':'新規プロンプト','<label class="field">タイトル<input name="title" required value="'+esc(a.title||'')+'"></label><label class="field">用途<select name="type">'+PROMPT_TYPES.map(k=>'<option '+(a.type===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label><label class="field">関連人物<select name="characterId">'+charOptions(a.characterId,true)+'</select></label><label class="field">使用AI・モデル<input name="source" value="'+esc(a.source||'')+'"></label><label class="field">プロンプト<textarea name="text" rows="8">'+esc(a.text||'')+'</textarea></label><label class="field">評価<select name="rating">'+[0,1,2,3,4,5].map(k=>'<option '+(Number(a.rating||0)===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label><label class="field">成功条件・メモ<textarea name="memo">'+esc(a.memo||'')+'</textarea></label>')}
+async function promptForm(a={}){return dialog(a.id?'プロンプトを編集':'新規プロンプト','<label class="field">タイトル<input name="title" required value="'+esc(a.title||'')+'"></label><label class="field">用途<select name="type">'+PROMPT_TYPES.map(k=>'<option '+(a.type===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label><fieldset><legend>関連人物</legend>'+project().characters.map((c,i)=>'<label class="row output-choice"><input type="checkbox" id="promptWho'+i+'" '+(promptMembers(a).includes(c.id)?'checked':'')+'>'+esc(c.name)+'</label>').join('')+'</fieldset><label class="field">使用AI・モデル<input name="source" value="'+esc(a.source||'')+'"></label><label class="field">プロンプト<textarea name="text" rows="8">'+esc(a.text||'')+'</textarea></label><label class="field">評価<select name="rating">'+[0,1,2,3,4,5].map(k=>'<option '+(Number(a.rating||0)===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label><label class="field">成功条件・メモ<textarea name="memo">'+esc(a.memo||'')+'</textarea></label>',prepareMerge)}
 async function versionForm(type,a={}){const r=await dialog('制作候補を登録','<label class="field">タイトル<input name="title" value="'+esc(a.title||VTYPE[type]+' 案')+'" required></label><label class="field">生成元・担当<input name="source" value="'+esc(a.source||'')+'" placeholder="ChatGPT・Claude・手作業など"></label><label class="field">テキスト・作画指示<textarea name="text" rows="7">'+esc(a.text||'')+'</textarea></label><label class="field">画像を'+(a.image?'更新':'添付')+'しますか<select name="attach"><option value="no">しない</option><option value="yes">画像を選ぶ</option></select></label>');if(!r)return null;let image=a.image||'';if(r.attach==='yes'){const [f]=await filePick('image/jpeg,image/png,image/webp');if(f)image=await resizeImage(f)}return createRecord(r.title||VTYPE[type],r.text,{source:r.source,type,image,memo:a.memo||''})}
 async function xact(e){if(e.dataset.v2.startsWith('master'))return masterAction(e);const a=e.dataset.v2,k=e.dataset.xid,kind=e.dataset.kind,p=project(),v=p.v2,c=character(),ch=chapter(),pg=page(),pv=pg.v2,fv=c?.v2;
 switch(a){
@@ -329,7 +348,8 @@ case'viewAsset':case'editAsset':await editMaterial(findMat(e));return;
 case'downloadAsset':{let a=findMat(e);if(a){const raw=a.image.split(',')[1];if(raw)download(fileName(a.title)+'.'+imageExt(a.image),new Blob([Uint8Array.from(atob(raw),x=>x.charCodeAt(0))],{type:a.image.split(';')[0].slice(5)}))}return}
 
 case'deleteAsset':{let a=findMat(e);if(!a||!await confirmDelete('素材をごみ箱へ移しますか？'))return;const arr=e.dataset.owner==='project'?v.assets:p.characters.find(c=>c.id===e.dataset.owner)?.v2.materials;let target=arr?.find(x=>x.id===a.id);if(target){archive('record:'+(e.dataset.owner==='project'?'assets':'materials'),a.title,{record:target,characterId:e.dataset.owner});arr.splice(arr.indexOf(target),1)}break}
-case'addPrompt':case'editPrompt':{let old=v.prompts.find(x=>x.id===k),r=await promptForm(old||{});if(!r||!r.title.trim())return;r.rating=Number(r.rating);if(old)Object.assign(old,r);else v.prompts.push(createRecord(r.title,r.text,r));break}
+case'addPrompt':case'editPrompt':{let old=v.prompts.find(x=>x.id===k),r=await promptForm(old||{});if(!r||!r.title.trim())return;if(!old&&v.prompts.length>=1000){toast('プロンプトは1000件までです');return}
+r.links=p.characters.filter((c,i)=>X('promptWho'+i).checked).map(c=>c.id);r.characterId=r.links[0]||'';r.updated=when();r.rating=Number(r.rating);if(old)Object.assign(old,r);else v.prompts.push(createRecord(r.title,r.text,r));break}
 case'copyDossier':await copy(X('dossierPreview').value);return;
 case'mdDossier':{const i=X('briefFormat').selectedIndex;download(fileName(p.name)+'_制作資料.'+['md','txt','json'][i],X('dossierPreview').value,['text/markdown','text/plain','application/json'][i])};return;
 case'zipDossier':download(fileName(p.name)+'_制作資料.zip',briefBundle(),'application/zip');return;
@@ -1072,7 +1092,7 @@ function dossierSetup(){
    };
    field('variant',X('briefVariant'+i));
    briefPictures(c).forEach((a,j)=>field('img'+j,X('briefImg'+i+'_'+j)));
-   project().v2.prompts.filter(a=>a.characterId===c.id).forEach((a,j)=>field('prompt'+j,X('briefPrompt'+i+'_'+j)));
+   project().v2.prompts.filter(a=>promptMembers(a).includes(c.id)).forEach((a,j)=>field('prompt'+j,X('briefPrompt'+i+'_'+j)));
    picks.set(c.id,item)
   })
  };
@@ -1082,7 +1102,7 @@ function dossierSetup(){
   const chars=chosenDossier(),worlds=new Map(chars.flatMap(c=>branchRows(c,'worlds').map(w=>[w.id,w.title])));
   const opts=list=>'<option value="">基本設定</option>'+list.map(([k,t])=>'<option value="'+esc(k)+'">'+esc(t)+'</option>').join('');
   X('briefScopes').innerHTML='<label class="field">世界線<select id="briefWorld">'+opts([...worlds])+'</select></label>'+chars.map((c,i)=>c.v2.variants.length?'<label class="field">'+esc(c.name)+' の派生デザイン<select id="briefVariant'+i+'">'+opts(c.v2.variants.map(v=>[v.id,v.title]))+'</select></label>':'').join('')+'<div id="briefImages" class="actions">'+chars.map((c,i)=>briefPictures(c).map((a,j)=>'<label><input type="checkbox" style="width:auto" id="briefImg'+i+'_'+j+'" checked> '+esc(c.name+' / '+a.title)+'</label>').join('')).join('')+'</div>';
-  X('briefScopes').insertAdjacentHTML('beforeend','<div id="briefPrompts" class="actions">'+chars.map((c,i)=>project().v2.prompts.filter(x=>x.characterId===c.id).map((x,j)=>'<label><input style="width:auto" type="checkbox" id="briefPrompt'+i+'_'+j+'" checked> '+esc(c.name+' / '+x.title)+'</label>').join('')).join('')+'</div>');
+  X('briefScopes').insertAdjacentHTML('beforeend','<div id="briefPrompts" class="actions">'+chars.map((c,i)=>project().v2.prompts.filter(x=>promptMembers(x).includes(c.id)).map((x,j)=>'<label><input style="width:auto" type="checkbox" id="briefPrompt'+i+'_'+j+'" checked> '+esc(c.name+' / '+x.title)+'</label>').join('')).join('')+'</div>');
   if(worlds.has(worldId))X('briefWorld').value=worldId;
   X('briefWorld').onchange=e=>worldId=e.target.value;
   remember(chars,true);previous=chars;
@@ -1124,7 +1144,7 @@ function buildBrief(){
    person.images.push({name:a.title,category:a.category,file,official:a.isOfficial});
    media.push({i,file,src:a.image})
   });
-  add(12,p.v2.prompts.filter(x=>x.characterId===c.id).filter((x,j)=>X('briefPrompt'+i+'_'+j)?.checked).map(x=>entry(x.title,x.text)));
+  add(12,p.v2.prompts.filter(x=>promptMembers(x).includes(c.id)).filter((x,j)=>X('briefPrompt'+i+'_'+j)?.checked).map(x=>entry(x.title,x.text)));
   data.characters.push(person)
  }
  const format=X('briefFormat').value;

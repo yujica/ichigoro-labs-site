@@ -235,3 +235,7 @@ Observed CHARACTER BASE asset library outputs, creation, attachment picker and r
 ## Material details and multiple character links
 
 Observed CHARACTER BASE details and asset links in char46/asset49 and asset49b. Studio now supports tags, favorites, custom categories, related prompts, linked characters and per-person official flags on stored images. Dossier selection reads links and includes the official flag in JSON. Regression checks exercise zoom, favorite, custom category, tags, search after typing, prompt links, free assets, two cast links, separate official state and detachment after reload. The first mobile test exposed a blur redraw dropping taps, fixed by using input only. Native ZIP import reads favorite and official flags, but matching shared identity across imported owners is unverified. Reference images still belong to their original profile for avatar use. Zoom shows stored pixels, which can be resized on upload.
+
+## Prompt list and multiple cast members
+
+CHARACTER BASE char46/pr50 and pr50b show 11 purposes, cast and rating filters, three sorting modes and character selection. Studio stores multiple character IDs, reads legacy single-person records and uses linked members for dossier selection. Desktop and 390px touch regression covers overlapping cast, search across AI and body, minimum rating, update/rating/title ordering, unlink and persistence. Detailed prompt editing, native ZIP exchange and clipboard across devices remain separate checks.
