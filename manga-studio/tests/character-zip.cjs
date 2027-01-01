@@ -781,6 +781,33 @@ await click('#subset0');assert.doesNotMatch(await p.$eval('#dossierPreview',e=>e
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS 28 dossier combinations, three formats, draft switch, world, variant, image exclusion, homonyms and zip paths')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{const z=project();z.name='雨の駅';z.characters=['夕','朝'].map(n=>{const c=makeChar(n);c.v2=extraCharacter(c);return c});z.v2.assets.push(createRecord('駅の絵','',{category:'背景',image:practiceArt()}));save();location.hash='assets'});
+await p.waitForSelector('[data-route=outputs]');await click('[data-route=outputs]');await p.waitForSelector('#outList');
+const add48='[data-v2=outputEdit]',ok48='dialog button[value=ok]',tr48='#outList [data-v2=outputTrash]';
+await click(add48);await p.waitForSelector('#outFiles');
+await p.type('dialog input[name=title]','青い傘');await p.type('dialog textarea[name=text]','夕焼け');await p.type('dialog input[name=memo]','https://example.org/film');
+await p.select('dialog select[name=status]','制作中');await p.select('dialog select[name=type]','アニメーション');
+await click('[data-outcast="0"]');await click('#outLibrary summary');await click('[data-outasset="0"]');
+await p.evaluate(()=>{const dt=new DataTransfer();for(const s of ['夜','昼'])dt.items.add(new File([s],s+'.txt',{type:'text/plain'}));X('outFiles').files=dt.files});
+await click(ok48);await p.waitForSelector(tr48,{timeout:7000});
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(tr48);
+assert.deepEqual(await p.evaluate(()=>{const z=project().v2.outputs[0];return [z.title,z.status,z.type,z.tags[0]===project().characters[0].id,z.files.length,z.files[0].name,z.memo]}),['青い傘','制作中','アニメーション',true,3,'駅の絵.png','https://example.org/film']);
+await p.select('#outStatus','未公開');assert.equal(await p.$(tr48),null);await p.select('#outStatus','制作中');await p.select('#outType','アニメーション');
+await p.select('#outWho',await p.evaluate(()=>project().characters[1].id));assert.equal(await p.$(tr48),null);
+await p.select('#outWho',await p.evaluate(()=>project().characters[0].id));await p.type('#outQuery','雨の駅');await p.waitForSelector(tr48);
+assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+await click('[data-v2=outputCover][data-kind="1"]');assert.equal(await p.evaluate(()=>project().v2.outputs[0].files[0].name),'夜.txt');
+await click('#outList [data-v2=outputEdit]');await click('[data-keepfile="1"]');assert.deepEqual(await p.$$eval('[data-keepfile]',els=>els.map(e=>e.checked)),[true,false,true]);await p.select('dialog select[name=status]','公開済み');await click(ok48);
+await p.waitForFunction(()=>project().v2.outputs[0]?.files.length===2);await click(tr48);await click(ok48);
+await p.waitForFunction(()=>!project().v2.outputs.length);const trash48=await p.evaluate(()=>state.v2.trash[0].id);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#outList');await p.evaluate(()=>location.hash='settings');
+const rest48='[data-v2=restoreTrash][data-xid="'+trash48+'"]';await p.waitForSelector(rest48);await click(rest48);
+assert.deepEqual(await p.evaluate(()=>{const v=project().v2,o=v.outputs[0];return [v.assets.length,o.status,o.files.map(f=>utf8d.decode(Uint8Array.from(atob(f.bytes),x=>x.charCodeAt(0))))]}),[1,'公開済み',['夜','昼']]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS output library, two files and library image, three filters, linked work, cover, unlink, trash and restore after reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

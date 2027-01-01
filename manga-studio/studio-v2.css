@@ -28,3 +28,9 @@ dialog.merge-dialog{width:min(820px,94vw)}
 .merge-line.added{background:#23b49718;cursor:pointer}
 .merge-line.added:has(:checked){background:#23b49738}
 .merge-line input[type=checkbox]{flex:none;width:18px;height:18px;margin-top:3px}
+
+.merge-dialog label.output-choice{min-height:48px;padding:9px 10px;gap:12px;flex-wrap:nowrap;border-bottom:1px solid var(--line);overflow-wrap:anywhere;cursor:pointer;touch-action:manipulation}
+.merge-dialog label.output-choice:has(:checked){background:#23b49713}
+.merge-dialog label.output-choice input[type=checkbox]{width:23px;height:23px;margin:0;flex:none}
+.merge-dialog #outLibrary summary{min-height:44px;cursor:pointer}
+#outList .actions button{max-width:100%;white-space:normal;overflow-wrap:anywhere}

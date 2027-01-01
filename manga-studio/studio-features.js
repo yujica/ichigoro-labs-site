@@ -6,6 +6,7 @@ function enhanceStory(){const t=$('.two-col>div:last-child');if(t)t.insertAdjace
 function renderExtra(rt){const p=project(),v=p.v2,c=character();switch(rt){
 case'home':{const stats=[['登録人物',p.characters.length,'cast'],['ページ',p.chapters.reduce((n,c)=>n+c.pages.length,0),'story'],['素材',v.assets.length+p.characters.reduce((n,c)=>n+c.refs.length+c.v2.materials.length,0),'assets'],['未整理AI案',v.inbox.filter(x=>x.status==='pending').length,'inbox']];xPage('cast',rt,'制作ダッシュボード','作品全体の進捗・素材・次の作業を把握します。',masterPanel()+'<div class="x-stats">'+stats.map(([name,val,route])=>'<a class="surface x-stat" href="#'+route+'"><span>'+name+'</span><strong>'+val+'</strong></a>').join('')+'</div><div class="split" style="margin-top:16px">'+section('次の作業',xfield('やること','project.next',v.next)+vb('作品設計へ','go','data-route="project"'))+section('制作の流れ','<div class="x-flow">'+[['人物設定','details'],['脚本・案','story'],['画像ネーム','board'],['作画指示','requests'],['完成原稿・採用','versions']].map(([n,r])=>'<a href="#'+r+'">'+n+'</a>').join('')+'</div>')+'</div>'+masterMenu()+practiceMenu()+section('バックアップ','<p class="muted">最終保存：'+dateLabel(state.v2.backupAt)+'</p>'+vb('ZIPを保存','zipBackup','','primary')));return}
 case'details':renderDetails();return;
+case'outputs':showOutputs();return;
 case'assets':renderAssets();return;
 case'prompts':renderPrompts();return;
 case'dossier':renderDossier();return;
@@ -30,7 +31,7 @@ function renderDetails(){const c=character();if(!c){xPage('cast','details','人�
  else{content=sectionRecords(FNAME[routeDetail],v[routeDetail],routeDetail)}
  xPage('cast','details','人物の詳細設定','標準70項目・独自項目・確定／固定・派生デザイン・人物の人生を管理します。','<div class="surface x-pad"><div class="row">'+avatar(c)+'<div class="fill">'+xSelectChar()+'</div>'+vb(v.favorite?'★ お気に入り':'☆ お気に入り','favorite')+vb('タグを編集','tags')+vb('この人物をZIP保存','charZip')+'</div><div class="row" style="margin-top:10px">'+v.tags.map(t=>'<span class="pill">#'+esc(t)+'</span>').join('')+'</div></div><div class="surface x-pad" style="margin-top:16px">'+nav+content+'</div>');X('xCharSelect').onchange=e=>{cid=e.target.value;render()};if(X('filledToggle'))X('filledToggle').onchange=e=>{onlyFilled=e.target.checked;render()}}
 function materialRecords(){const p=project();return [...p.v2.assets.map(a=>({...a,owner:'project'})),...p.characters.flatMap(c=>[...c.v2.materials.map(a=>({...a,owner:c.id})),...c.refs.map((image,i)=>({id:'ref-'+i,owner:c.id,category:'参照画像',title:c.name+' 参照 '+(i+1),image,reference:true}))])]}
-function renderAssets(){const p=project(),all=materialRecords(),categories=[...new Set([...CATEGORY,...state.v2.customCategories,'参照画像'])];const items=all.filter(a=>(!materialCategory||a.category===materialCategory)&&matches(materialQuery,a.title,a.category,a.memo,a.tags,p.characters.find(c=>c.id===a.owner)?.name));xPage('cast','assets','素材ライブラリ','画像を用途別に整理し、作品・人物・メモと紐づけます。','<div class="surface x-pad"><div class="split"><label class="field">検索<input id="matQuery" value="'+esc(materialQuery)+'" placeholder="素材名・人物・タグ"></label><label class="field">カテゴリー<select id="matCategory"><option value="">すべて</option>'+categories.map(c=>'<option '+(materialCategory===c?'selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label></div></div><div class="asset-grid">'+(items.map(a=>'<article class="surface asset-card"><button class="asset-image" data-v2="viewAsset" data-owner="'+esc(a.owner)+'" '+xid(a.id)+'><img src="'+safeImage(a.image)+'" alt="'+esc(a.title)+'"></button><div class="x-pad"><span class="pill">'+esc(a.category||'未分類')+'</span><h3>'+esc(a.title)+'</h3><p class="muted">'+esc(a.memo||'')+'</p><div class="actions">'+vb('保存','downloadAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id))+(!a.reference?vb('編集','editAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id))+vb('ごみ箱','deleteAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id),'danger'):'')+'</div></div></article>').join('')||'<div class="empty">該当する素材はありません。</div>')+'</div>',vb('＋ 画像追加','addAsset','','primary'));X('matQuery').onchange=e=>{materialQuery=e.target.value;render()};X('matCategory').onchange=e=>{materialCategory=e.target.value;render()}}
+function renderAssets(){const p=project(),all=materialRecords(),categories=[...new Set([...CATEGORY,...state.v2.customCategories,'参照画像'])];const items=all.filter(a=>(!materialCategory||a.category===materialCategory)&&matches(materialQuery,a.title,a.category,a.memo,a.tags,p.characters.find(c=>c.id===a.owner)?.name));xPage('cast','assets','素材ライブラリ','画像を用途別に整理し、作品・人物・メモと紐づけます。','<div class="surface x-pad"><div class="split"><label class="field">検索<input id="matQuery" value="'+esc(materialQuery)+'" placeholder="素材名・人物・タグ"></label><label class="field">カテゴリー<select id="matCategory"><option value="">すべて</option>'+categories.map(c=>'<option '+(materialCategory===c?'selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label></div></div><div class="asset-grid">'+(items.map(a=>'<article class="surface asset-card"><button class="asset-image" data-v2="viewAsset" data-owner="'+esc(a.owner)+'" '+xid(a.id)+'><img src="'+safeImage(a.image)+'" alt="'+esc(a.title)+'"></button><div class="x-pad"><span class="pill">'+esc(a.category||'未分類')+'</span><h3>'+esc(a.title)+'</h3><p class="muted">'+esc(a.memo||'')+'</p><div class="actions">'+vb('保存','downloadAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id))+(!a.reference?vb('編集','editAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id))+vb('ごみ箱','deleteAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id),'danger'):'')+'</div></div></article>').join('')||'<div class="empty">該当する素材はありません。</div>')+'</div>',vb('成果物','go','data-route="outputs"')+vb('＋ 画像追加','addAsset','','primary'));X('matQuery').onchange=e=>{materialQuery=e.target.value;render()};X('matCategory').onchange=e=>{materialCategory=e.target.value;render()}}
 function renderPrompts(){let v=v2p();let list=v.prompts.filter(a=>(!promptType||a.type===promptType)&&a.rating>=Number(promptRate)&&matches(promptQuery,a.title,a.text,a.memo,a.source)).sort((a,b)=>b.rating-a.rating||String(b.created).localeCompare(a.created));xPage('cast','prompts','プロンプト管理','再利用する指示、モデル名、評価、成功メモを作品単位で保存します。','<div class="surface x-pad"><div class="split"><label class="field">検索<input id="promptQuery" value="'+esc(promptQuery)+'"></label><label class="field">生成用途<select id="promptFilter"><option value="">すべて</option>'+PROMPT_TYPES.map(t=>'<option '+(t===promptType?'selected':'')+'>'+t+'</option>').join('')+'</select></label><label class="field">評価<select id="promptRate">'+[0,3,4,5].map(n=>'<option value="'+n+'" '+(String(n)===promptRate?'selected':'')+'>'+(n?'★'+n+' 以上':'すべて')+'</option>').join('')+'</select></label></div></div><div class="stack" style="margin-top:14px">'+(list.map(a=>cardRecord({...a,status:'★'.repeat(a.rating||0)+' '+(a.source||'')},vb('コピー','copyRecord',xkind('prompts')+' '+xid(a.id),'primary')+vb('編集','editPrompt',xid(a.id))+vb('ごみ箱','trashRecord',xkind('prompts')+' '+xid(a.id),'danger'))).join('')||'<div class="empty">プロンプトを登録して、成功した指示を再利用できます。</div>')+'</div>',vb('＋ 新規プロンプト','addPrompt','','primary'));X('promptQuery').onchange=e=>{promptQuery=e.target.value;render()};X('promptFilter').onchange=e=>{promptType=e.target.value;render()};X('promptRate').onchange=e=>{promptRate=e.target.value;render()}}
 function renderDossier(){xPage('cast','dossier','制作資料の出力','キャラクター設定と参照画像をまとめて、作画AIへ渡します。',section('出力対象','<label class="field">対象<select id="dossierTarget"><option value="">全員</option>'+charOptions(cid)+'</select></label><h3>人物設定の受け渡し</h3><p class="muted">この作品の人物と標準設定、派生、世界線、作品情報をコピーします。画像と独自項目は含みません。MANGA MASTER BASE はキャラの写しが入れ替わるので、全員分を使ってください。</p><div class="actions">'+vb('全員をコピー（2アプリ共通）','transferAll')+vb('選択した人物をコピー（BLOCKING）','transferOne')+vb('設定を貼り付けて受け取る','receiveCast')+'</div><h3>制作資料</h3>'+dossierSettings()+'<textarea id="dossierPreview"  class="promptbox" style="min-height:360px" readonly>'+esc(formatDossier())+'</textarea><div class="actions">'+vb('コピー','copyDossier','','primary')+vb('表示中の形式で保存','mdDossier')+vb('選択した資料をZIP保存','zipDossier')+vb('縦型CSV','csvCast')+vb('横型CSV','wideCsv')+'</div>'));X('dossierTarget').value='';dossierSetup()}
 function chosenDossier(){const k=X('dossierTarget')?.value;if(k==='@subset')return project().characters.filter((c,i)=>X('subset'+i)?.checked);return k?project().characters.filter(c=>c.id===k):project().characters}
@@ -238,6 +239,18 @@ case'addRecord':case'editRecord':{let arr=getRecords(kind);if(!arr)return;let ol
  let r=await recordDialog(old?'記録を編集':'記録を追加',old||{},true,['foreshadow','timeline'].includes(kind));if(!r||!r.title.trim())return;if(old)Object.assign(old,r);else arr.push(createRecord(r.title,r.text,r));break}
 case'trashRecord':{const arr=getRecords(kind),x=arr?.find(r=>r.id===k);if(!x||!await confirmDelete(x.title+' をごみ箱へ移しますか？'))return;archive('record:'+kind,x.title,{record:x,characterId:c?.id||''});arr.splice(arr.indexOf(x),1);break}
 case'copyRecord':{const x=getRecords(kind)?.find(r=>r.id===k);if(x)await copy(x.text);return}
+case'outputBack':setTab('assets');return;
+case'outputEdit':try{await editOutput(v.outputs.find(x=>x.id===k))}catch(err){toast('添付の読み込みに失敗しました')}return;
+case'outputFile':case'outputCover':case'outputTrash':{
+ const item=v.outputs.find(x=>x.id===k);if(!item)return;
+ if(a==='outputTrash'){
+  if(!await confirmDelete('成果物をごみ箱に移しますか？ 素材庫の画像は残ります。'))return;
+  archive('record:outputs',item.title,{record:item});v.outputs.splice(v.outputs.indexOf(item),1);break
+ }
+ const f=item.files[+kind];if(!f)return;
+ if(a==='outputCover'){item.files.splice(+kind,1);item.files.unshift(f);break}
+ download(f.name.replace(/[\\/:*?"<>|]/g,'_'),new Blob([Uint8Array.from(atob(f.bytes),c=>c.charCodeAt(0))],{type:'application/octet-stream'}));return
+}
 case'addAsset':{const r=await dialog('参照素材を追加','<label class="field">タイトル<input name="title" required></label><label class="field">分類<select name="category">'+[...CATEGORY,...state.v2.customCategories].map(k=>'<option>'+esc(k)+'</option>').join('')+'</select></label><label class="field">人物に関連づける<select name="owner"><option value="project">作品全体</option>'+charOptions('')+'</select></label><label class="field">メモ<textarea name="memo"></textarea></label>');if(!r||!r.title.trim())return;const files=await filePick('image/png,image/jpeg,image/webp',true);if(!files.length)return;const arr=r.owner==='project'?v.assets:p.characters.find(c=>c.id===r.owner)?.v2.materials;if(!arr)return;for(const [i,f] of files.slice(0,30).entries()){try{arr.push(createRecord(r.title+(files.length>1?' '+(i+1):''),'',{category:r.category,memo:r.memo,image:await resizeImage(f),characterId:r.owner==='project'?'':r.owner}))}catch{toast('一部画像の読み込みに失敗しました')}}break}
 case'viewAsset':{let a=findMat(e);if(a)await dialog(a.title,'<img class="asset-preview" src="'+safeImage(a.image)+'" alt="'+esc(a.title)+'">');return}
 case'downloadAsset':{let a=findMat(e);if(a){const raw=a.image.split(',')[1];if(raw)download(fileName(a.title)+'.'+imageExt(a.image),new Blob([Uint8Array.from(atob(raw),x=>x.charCodeAt(0))],{type:a.image.split(';')[0].slice(5)}))}return}
@@ -1070,4 +1083,60 @@ function briefBundle(){
   for(const a of media.filter(x=>x.i===i))files[a.file]=Uint8Array.from(atob(a.src.split(',')[1]),ch=>ch.charCodeAt(0))
  });
  return zipStore(files)
+}
+
+const outputTypes=['漫画','アニメーション','動画','イラスト','LINEスタンプ','アクリルスタンド','ポスター','BOOTHグッズ','SNS投稿','ゲーム素材','その他'];
+const outputStates=['未公開','制作中','公開済み'];
+function outputOptions(keys,current){return keys.map(x=>'<option '+(current===x?'selected':'')+'>'+esc(x)+'</option>').join('')}
+function outputFiles(a){
+ return listLimit(a,100).filter(f=>typeof f.bytes==='string'&&f.bytes.length<28000000&&/^[A-Za-z0-9+/]*={0,2}$/.test(f.bytes)&&f.bytes.length%4===0).map(f=>({name:textLimit(f.name,250),mime:textLimit(f.mime,120),bytes:f.bytes}))
+}
+function outputPreview(f){
+ const src=['image/png','image/jpeg','image/webp'].includes(f.mime)?'data:'+f.mime+';base64,'+f.bytes:'';
+ return (src?'<img class="asset-preview" alt="" loading="lazy" style="max-height:150px" src="'+src+'">':'')+esc(f.name)
+}
+function showOutputs(){
+ const p=project(),rows=p.v2.outputs;
+ xPage('cast','outputs','成果物','この作品で制作したものを記録します。公開状況を変えても外部には送信されません。',section('絞り込み','<div class="split"><label class="field">タイトル・メモ・作品名<input id="outQuery" type="search"></label><label class="field">公開状況<select id="outStatus"><option value="">すべて</option>'+outputOptions(outputStates)+'</select></label><label class="field">種類<select id="outType"><option value="">すべて</option>'+outputOptions(outputTypes)+'</select></label><label class="field">使用キャラ<select id="outWho"><option value="">全員</option>'+charOptions('')+'</select></label></div>',vb('素材に戻る','outputBack')+vb('成果物を登録','outputEdit','','primary'))+'<div class="stack" id="outList" style="margin-top:14px;overflow-wrap:anywhere"></div>');
+ function draw(){
+  const list=rows.filter(x=>(!X('outStatus').value||x.status===X('outStatus').value)&&(!X('outType').value||x.type===X('outType').value)&&(!X('outWho').value||x.tags.includes(X('outWho').value))&&matches(X('outQuery').value,x.title,x.text,state.projects.find(z=>z.id===x.from)?.name));
+  X('outList').innerHTML='<p>'+list.length+'件</p>'+list.map(x=>{
+   const work=state.projects.find(z=>z.id===x.from);
+   const link=/^https?:\/\/[^\s]+$/i.test(x.memo)?'<a href="'+esc(x.memo)+'" rel="noopener noreferrer" target="_blank">公開先を開く</a>':'';
+   return '<article class="candidate"><h3>'+esc(x.title)+'</h3><small>'+esc([x.status,x.type,x.date,work?.name].filter(Boolean).join(' ・ '))+'</small><p>'+esc(p.characters.filter(c=>x.tags.includes(c.id)).map(c=>c.name).join('、'))+'</p><p>'+esc(x.text)+'</p>'+link+'<div class="actions">'+x.files.map((f,i)=>vb((!i?'表紙 ・ ':'')+outputPreview(f),'outputFile',xid(x.id)+' '+xkind(i))+(i?vb('表紙にする','outputCover',xid(x.id)+' '+xkind(i)):'')).join('')+'</div><div class="actions">'+vb('編集','outputEdit',xid(x.id))+vb('ごみ箱へ','outputTrash',xid(x.id),'danger')+'</div></article>'
+  }).join('')
+ }
+ for(const key of ['outQuery','outStatus','outType','outWho'])X(key).oninput=draw;
+ draw()
+}
+
+async function editOutput(old){
+ const p=project(),assets=materialRecords().filter(a=>a.image);
+ const today=new Date();today.setMinutes(today.getMinutes()-today.getTimezoneOffset());
+ const a=old||{title:'',date:today.toISOString().slice(0,10),type:'漫画',status:'未公開',tags:[],text:'',memo:'',from:p.id,files:[]};
+ const form='<label class="field">タイトル<input name="title" required maxlength="300" value="'+esc(a.title)+'"></label><div class="split"><label class="field">種類<select name="type">'+outputOptions(outputTypes,a.type)+'</select></label><label class="field">公開状況<select name="status">'+outputOptions(outputStates,a.status)+'</select></label></div><label class="field">制作日<input name="date" type="date" value="'+esc(a.date)+'"></label><label class="field">関連作品<select name="from"><option value="">なし</option>'+state.projects.map(z=>'<option value="'+esc(z.id)+'" '+(z.id===a.from?'selected':'')+'>'+esc(z.name)+'</option>').join('')+'</select></label><fieldset><legend>使用キャラ</legend>'+p.characters.map((c,i)=>'<label class="row output-choice"><input type="checkbox" data-outcast="'+i+'" '+(a.tags.includes(c.id)?'checked':'')+'>'+esc(c.name)+'</label>').join('')+'</fieldset><label class="field">公開URL<input type="url" name="memo" pattern="https?://.+" maxlength="3000" value="'+esc(a.memo)+'" placeholder="https://"></label><label class="field">メモ<textarea name="text" maxlength="30000">'+esc(a.text)+'</textarea></label><label class="field">ファイルを追加（複数可）<input type="file" id="outFiles" multiple></label>'+
+ a.files.map((f,i)=>'<label class="row output-choice"><input type="checkbox" checked data-keepfile="'+i+'">残す '+esc(f.name)+'</label>').join('')+
+ '<details id="outLibrary"><summary>ライブラリから追加</summary><input id="outFilter" placeholder="素材名・カテゴリー">'+assets.map((m,i)=>'<label class="row output-choice"><input type="checkbox" data-outasset="'+i+'">'+esc(m.title+' ・ '+m.category)+'</label>').join('')+'</details>';
+ const result=await dialog(old?'成果物を編集':'成果物を登録',form,d=>{
+  prepareMerge(d);
+  X('outFilter').oninput=e=>{for(const el of d.querySelectorAll('[data-outasset]'))el.parentElement.style.display=matches(e.target.value,el.parentElement.textContent)?'':'none'}
+ });
+ if(!result||!result.title.trim())return;
+ const tags=[...document.querySelectorAll('dialog [data-outcast]:checked')].map(e=>p.characters[+e.dataset.outcast].id);
+ const files=a.files.filter((_,i)=>document.querySelector('[data-keepfile="'+i+'"]').checked);
+ for(const el of document.querySelectorAll('dialog [data-outasset]:checked')){
+  const m=assets[+el.dataset.outasset];files.push({name:fileName(m.title)+'.'+imageExt(m.image),bytes:m.image.split(',')[1],mime:m.image.slice(5,m.image.indexOf(';'))})
+ }
+ const selected=[...X('outFiles').files];
+ if(files.length+selected.length>100||selected.some(f=>f.size>20*1024*1024)||files.reduce((n,f)=>n+f.bytes.length,0)+selected.reduce((n,f)=>n+4*Math.ceil(f.size/3),0)>64000000){toast('添付は100件まで、1件20MiB以内、合計約48MB以内です');return}
+ for(const f of selected){
+  const data=await new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=()=>reject(fr.error);fr.readAsDataURL(f)});
+  files.push({name:f.name.slice(0,250),mime:f.type,bytes:data.slice(data.indexOf(',')+1)})
+ }
+ const before=p.v2.outputs;
+ if(!old&&before.length>=300){toast('登録上限です');return}
+ const item={...createRecord(),...a,...result,tags,files};
+ p.v2.outputs=old?before.map(x=>x===old?item:x):[item,...before];
+ if(!await flush()){p.v2.outputs=before;toast('保存領域が不足しています。登録を取り消しました');return}
+ showOutputs()
 }
