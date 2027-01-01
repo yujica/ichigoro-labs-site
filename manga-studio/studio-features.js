@@ -39,7 +39,7 @@ function recentCastPanel(){
 }
 function enhanceStory(){const t=$('.two-col>div:last-child');if(t)t.insertAdjacentHTML('afterbegin',section('現在のページの制作状況','<div class="row">'+Object.entries(VTYPE).map(([k,v])=>'<span class="pill '+(v2pg().adopted[k]?'on':'')+'">'+v+'：'+(v2pg().adopted[k]?'採用済':'未採用')+'</span>').join('')+'</div><div class="actions" style="margin-top:10px">'+vb('正式版・候補・履歴を管理','go','data-route="versions"','primary')+vb('AI案を取り込む','go','data-route="inbox"')+'</div>'))}
 function renderExtra(rt){const p=project(),v=p.v2,c=character();switch(rt){
-case'home':{const stats=[['登録人物',p.characters.length,'cast'],['ページ',p.chapters.reduce((n,c)=>n+c.pages.length,0),'story'],['素材',v.assets.length+p.characters.reduce((n,c)=>n+c.refs.length+c.v2.materials.length,0),'assets'],['未整理AI案',v.inbox.filter(x=>x.status==='pending').length,'inbox']];xPage('cast',rt,'制作ダッシュボード','作品全体の進捗・素材・次の作業を把握します。',masterPanel()+'<div class="x-stats">'+stats.map(([name,val,route])=>'<a class="surface x-stat" href="#'+route+'"><span>'+name+'</span><strong>'+val+'</strong></a>').join('')+'</div><div class="split" style="margin-top:16px">'+section('次の作業',xfield('やること','project.next',v.next)+vb('作品設計へ','go','data-route="project"'))+section('制作の流れ','<div class="x-flow">'+[['人物設定','details'],['脚本・案','story'],['画像ネーム','board'],['作画指示','requests'],['完成原稿・採用','versions']].map(([n,r])=>'<a href="#'+r+'">'+n+'</a>').join('')+'</div>')+'</div>'+recentCastPanel()+masterMenu()+practiceMenu()+section('バックアップ','<p class="muted">最終保存：'+dateLabel(state.v2.backupAt)+'</p>'+vb('ZIPを保存','zipBackup','','primary')));return}
+case'home':{const stats=[['登録人物',p.characters.length,'cast'],['ページ',p.chapters.reduce((n,c)=>n+c.pages.length,0),'story'],['素材',materialRecords().length,'assets'],['未整理AI案',v.inbox.filter(x=>x.status==='pending').length,'inbox']];xPage('cast',rt,'制作ダッシュボード','作品全体の進捗・素材・次の作業を把握します。',masterPanel()+'<div class="x-stats">'+stats.map(([name,val,route])=>'<a class="surface x-stat" href="#'+route+'"><span>'+name+'</span><strong>'+val+'</strong></a>').join('')+'</div><div class="split" style="margin-top:16px">'+section('次の作業',xfield('やること','project.next',v.next)+vb('作品設計へ','go','data-route="project"'))+section('制作の流れ','<div class="x-flow">'+[['人物設定','details'],['脚本・案','story'],['画像ネーム','board'],['作画指示','requests'],['完成原稿・採用','versions']].map(([n,r])=>'<a href="#'+r+'">'+n+'</a>').join('')+'</div>')+'</div>'+recentCastPanel()+masterMenu()+practiceMenu()+section('バックアップ','<p class="muted">最終保存：'+dateLabel(state.v2.backupAt)+'</p>'+vb('ZIPを保存','zipBackup','','primary')));return}
 case'details':renderDetails();return;
 case'outputs':showOutputs();return;
 case'assets':renderAssets();return;
@@ -69,9 +69,13 @@ function renderDetails(){const c=character();if(!c){xPage('cast','details','人�
 const mediaFilter={tag:'',order:'new',favorite:false,free:false};
 function materialRecords(){
  const p=project(),records=p.v2.assets.map(a=>({...a,owner:'project'}));
+ const library=new Map(records.map(a=>[a.id,a]));
  for(const c of p.characters){
   for(const a of c.v2.materials)records.push({...a,owner:c.id});
-  c.refs.forEach((image,i)=>records.push({category:'参照画像',title:c.name+' 参照 '+(i+1),...c.v2.refInfo?.[i],image,id:'ref-'+i,owner:c.id,reference:true}))
+  c.refs.forEach((image,i)=>{
+   const shared=library.get(c.v2.refInfo?.[i]?.sharedAsset);
+   if(shared&&shared.image===image){shared.profileImage=true;return}
+   records.push({category:'参照画像',title:c.name+' 参照 '+(i+1),...c.v2.refInfo?.[i],image,id:'ref-'+i,owner:c.id,reference:true})})
  }
  const available=new Set(p.characters.map(c=>c.id));
  return records.map(a=>({...a,links:(a.links||[a.owner]).filter(x=>available.has(x))}))
@@ -91,7 +95,7 @@ function renderAssets(){
   X('matCount').textContent=list.length+'件';
   X('matGrid').innerHTML=list.map(a=>{
    const data='data-owner="'+esc(a.owner)+'" '+xid(a.id);
-   return '<article class="surface asset-card"><button type="button" class="asset-image" data-v2="viewAsset" '+data+'><img loading="lazy" src="'+safeImage(a.image)+'" alt="'+esc(a.title)+'"></button><div class="x-pad"><span class="pill">'+esc(a.category||'未分類')+'</span><h3>'+(a.favorite?'★ ':'')+esc(a.title)+'</h3><small>'+esc(names(a).join('、'))+'</small><p>'+esc((a.tags||[]).map(t=>'#'+t).join(' '))+'</p><p class="muted">'+esc(a.memo||'')+'</p><div class="actions">'+vb('保存','downloadAsset',data)+vb('編集','editAsset',data)+(!a.reference?vb('ごみ箱','deleteAsset',data,'danger'):'')+'</div></div></article>'
+   return '<article class="surface asset-card"><button type="button" class="asset-image" data-v2="viewAsset" '+data+'><img loading="lazy" src="'+safeImage(a.image)+'" alt="'+esc(a.title)+'"></button><div class="x-pad"><span class="pill">'+esc(a.category||'未分類')+'</span><h3>'+(a.favorite?'★ ':'')+esc(a.title)+'</h3><small>'+esc(names(a).join('、'))+'</small><p>'+esc((a.tags||[]).map(t=>'#'+t).join(' '))+'</p><p class="muted">'+esc(a.memo||'')+'</p><div class="actions">'+vb('保存','downloadAsset',data)+vb('編集','editAsset',data)+(!a.reference&&!a.profileImage?vb('ごみ箱','deleteAsset',data,'danger'):'')+'</div></div></article>'
   }).join('')||'<div class="empty">該当する素材はありません。</div>'
  };
  for(const key of ['matQuery','matCategory','matTag','matOrder','matFav','matFree'])X(key).oninput=draw;
@@ -133,6 +137,9 @@ async function editMaterial(a){
   const arr=owner?owner.v2.materials:p.v2.assets,target=arr.find(x=>x.id===a.id);
   if(!target)return;
   Object.assign(target,data);
+  if(a.profileImage)for(const c of p.characters)for(const m of c.v2.refInfo||[]){
+   if(m?.sharedAsset===a.id)Object.assign(m,data,{links:data.links.filter(k=>k===c.id),official:data.official.filter(k=>k===c.id)})
+  }
   if(owner&&!data.links.includes(owner.id)&&p.v2.assets.length<400){
    arr.splice(arr.indexOf(target),1);target.characterId='';p.v2.assets.push(target)
   }
@@ -300,7 +307,7 @@ function planCastExchange(src){
 async function commitCastPlan(plan,choices){
  if(storageBlocked)throw Error('保存できないため取り込みを中止しました。');
  const p=project(),original=p.characters.slice(),custom=state.v2.customFields.slice();
- const worldsBefore=state.v2.worldCatalog,projectsBefore=state.projects.slice(),relationsBefore=p.relations.slice(),graphsBefore=p.v2.graphs.slice(),promptsBefore=p.v2.prompts.slice(),outputsBefore=p.v2.outputs.slice();
+ const worldsBefore=state.v2.worldCatalog,projectsBefore=state.projects.slice(),relationsBefore=p.relations.slice(),graphsBefore=p.v2.graphs.slice(),promptsBefore=p.v2.prompts.slice(),outputsBefore=p.v2.outputs.slice(),assetsBefore=p.v2.assets.slice();
  const oldValues=original.map(c=>({...c}));
  const busy=X('dialog');X('dialogContent').textContent='人物設定を保存しています…';
  const buttons=[...busy.querySelectorAll('button')];
@@ -311,7 +318,7 @@ async function commitCastPlan(plan,choices){
   if(!await flush())throw Error('保存できなかったため変更を取り消しました。');
   return true
  }catch(e){
-  original.forEach((c,i)=>Object.assign(c,oldValues[i]));p.characters=original;state.v2.customFields=custom;state.v2.worldCatalog=worldsBefore;state.projects=projectsBefore;p.relations=relationsBefore;p.v2.graphs=graphsBefore;p.v2.prompts=promptsBefore;p.v2.outputs=outputsBefore;
+  original.forEach((c,i)=>Object.assign(c,oldValues[i]));p.characters=original;state.v2.customFields=custom;state.v2.worldCatalog=worldsBefore;state.projects=projectsBefore;p.relations=relationsBefore;p.v2.graphs=graphsBefore;p.v2.prompts=promptsBefore;p.v2.outputs=outputsBefore;p.v2.assets=assetsBefore;
   throw e
  }finally{
   busy.removeEventListener('cancel',prevent);buttons.forEach(b=>b.disabled=false);busy.close('cancel')

@@ -259,3 +259,7 @@ Two real format 2 backups, char46/export54d and export54e, were created in isola
 ## CHARACTER BASE finished works import
 
 Captured char46/out55, cover55 and export55b: two images selected, second designated cover, one cast member, date, memo and URL. Studio imports contents into the current project and puts the saved cover first. Real ZIP regression checks compare the complete cover bytes to the original and exercise opt-out, rollback, linked cast, type, date, status, URL and reload. Limits: 100 files per entry, 20 MiB each and about 48 MB combined per entry. Non-image file types, deleted material and cross-work mapping are not certified.
+
+## Shared image identity on CHARACTER BASE import
+
+Observed share56 and export56 with two profile images, three links, one favorite and an official flag applying to one character. Grouped by native asset ID within each import and destination only. Studio retains profile pixels and a single shared library record for the shared image. Verified import and reload, two displayed items, two distinct profiles, favorite, official status, unlinking one without losing the other and importing the second character separately. The prompt archive fixture also checks reverse links on imported materials. Individual character ZIP exports do not carry the whole project library.

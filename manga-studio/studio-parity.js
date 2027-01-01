@@ -47,7 +47,7 @@ async function editDirection(old,reverse=false,source){
 
 const archiveKeys=new Map('reading nickname intro catchcopy age birthday gender species height weight job affiliation residence family hobby skill ability likes dislikes free hairStyle hairColor bangs eyeShape eyeColor face skin bodyType headRatio outfit outfitVariations accessory extra imageColors silhouette mustKeep mustNot voice motion personality strengths weaknessTrait weakPoint complex values belief desire fear dream lifeGoal principle emotion stress treatOthers past trauma contradiction growth firstPerson secondPerson speechStyle catchphrase ending oftenWords neverWords lineHappy lineAngry lineSad callOthers lineSamples'.split(' ').map((key,i)=>[key,Object.values(FIELDS).flat()[i]]));
 async function prepareCharacterArchive(files){
- const p=project(),items=[],prompts=[],outputs=[],unknown=new Set();
+ const p=project(),items=[],prompts=[],outputs=[],imagePrompts=new Map(),unknown=new Set();
  const catalog=new Map();let native=null,warnings=0,scaled=0;
  const check=(test,reason='人物ZIPの構成が正しくありません')=>{if(!test)throw Error(reason)};
  const readJson=name=>{check(Object.hasOwn(files,name));return JSON.parse(utf8d.decode(files[name]))};
@@ -120,7 +120,7 @@ async function prepareCharacterArchive(files){
    const ids=new Set([row.mainAssetId,...linked.map(a=>a.assetId)].filter(Boolean));
    for(const assetId of ids){
     const a=assets.get(assetId),image=await readAsset(assetId);
-    const meta=createRecord(textLimit(a.name,300)||'人物素材','',{category:textLimit(a.category,100),memo:textLimit(a.memo),tags:tagNames(a),favorite:!!a.favorite,_official:linked.some(x=>x.assetId===assetId&&x.official)});
+    const meta=createRecord(textLimit(a.name,300)||'人物素材','',{category:textLimit(a.category,100),memo:textLimit(a.memo),tags:tagNames(a),favorite:!!a.favorite,_nativeAsset:assetId,_official:linked.some(x=>x.assetId===assetId&&x.official)});
     if(assetId===row.mainAssetId){c.v2.refInfo.push(meta);c.refs.push(image)}
     else c.v2.materials.push({...meta,image,characterId:c.id})
    }
@@ -148,7 +148,9 @@ async function prepareCharacterArchive(files){
    }
    const type=PROMPT_TYPES[promptTypes.indexOf(row.kind)]||textLimit(row.kind,100);
    warnings+=(row.variantIds||[]).length;
-   prompts.push(createRecord(row.title,row.body,{type,links:[...new Set(members)],source:textLimit(f.service,300),model:textLimit(f.model,300),memo:textLimit(f.memo),created:stamp(row.createdAt)||when(),updated:stamp(row.updatedAt),rating:Math.round(clamp(Number(row.rating)||0,0,5)),pictures,revisions}))
+   const promptId=id();
+   for(const l of links){if(!imagePrompts.has(l.assetId))imagePrompts.set(l.assetId,[]);imagePrompts.get(l.assetId).push(promptId)}
+   prompts.push(createRecord(row.title,row.body,{id:promptId,type,links:[...new Set(members)],source:textLimit(f.service,300),model:textLimit(f.model,300),memo:textLimit(f.memo),created:stamp(row.createdAt)||when(),updated:stamp(row.updatedAt),rating:Math.round(clamp(Number(row.rating)||0,0,5)),pictures,revisions}))
   }
   const usedFiles=new Set(images.keys());
   const seenContent=new Set(),fileCache=new Map();
@@ -258,6 +260,36 @@ async function prepareCharacterArchive(files){
   }
   check(p.v2.prompts.length+selectedPrompts.length<=1000,'プロンプトが1000件を超えます。');
   if(native)for(const c of chosen)for(const ev of c.v2.life)ev.tags=ev.tags.filter(k=>chosen.some(z=>z.id===k));
+  const includedPrompts=new Set(selectedPrompts.map(a=>a.id));
+  function mergeSharedImages(dest,cast){
+   if(!native)return;
+   const groups=new Map();
+   for(const c of cast){
+    const collect=(meta,image,ref)=>{
+     if(!meta?._nativeAsset)return;
+     const key=meta._nativeAsset;delete meta._nativeAsset;
+     if(!groups.has(key))groups.set(key,[]);
+     groups.get(key).push({c,meta,image,ref})
+    };
+    c.refs.forEach((image,i)=>collect(c.v2.refInfo[i],image,true));
+    for(const a of c.v2.materials)collect(a,a.image,false)
+   }
+   const shared=[];
+   for(const [key,rows] of groups){
+    const promptIds=dest===p?(imagePrompts.get(key)||[]).filter(x=>includedPrompts.has(x)):[];
+    if(promptIds.length)for(const r of rows)r.meta.promptIds=promptIds;
+    if(rows.length<2)continue;
+    const links=rows.map(r=>r.c.id),official=rows.filter(r=>r.meta.official?.includes(r.c.id)).map(r=>r.c.id);
+    const first=rows[0],asset={...first.meta,id:id(),characterId:'',image:first.image,links,official};
+    shared.push(asset);
+    for(const {c,meta,ref} of rows){
+     if(ref)meta.sharedAsset=asset.id;
+     else c.v2.materials=c.v2.materials.filter(m=>m!==meta)
+    }
+   }
+   check(dest.v2.assets.length+shared.length<=400,'作品の共有素材が上限を超えます。');
+   dest.v2.assets.push(...shared)
+  }
   function connect(dest,cast,workId){
    const keys=new Set(cast.map(c=>c.id));
    const links=edges.filter(r=>keys.has(r.from)&&keys.has(r.to));
@@ -276,12 +308,12 @@ async function prepareCharacterArchive(files){
     const dest=makeProject(name);dest.setting=textLimit(f.world);
     dest.v2=extraProject(dest,{synopsis:f.synopsis,phase:f.status,theme:f.theme,memory:[createRecord('作品メモ',textLimit(f.memo)),createRecord('形式',textLimit(f.format))]});
     dest.characters=clone(cast);for(const c of dest.characters){c.role=w.cast.get(c.id)||c.role;for(const ev of c.v2.life)ev.tags=ev.tags.filter(k=>w.cast.has(k))}
-    connect(dest,cast,key);added.push(dest)
+    mergeSharedImages(dest,dest.characters);connect(dest,cast,key);added.push(dest)
    }
   }
   const shared=[...(state.v2.worldCatalog||[]),...catalog.values()];
   check(shared.length<=300,'共通の世界線の上限を超えます。');
-  connect(p,chosen);p.v2.outputs.push(...selectedOutputs);p.v2.prompts.push(...selectedPrompts);state.v2.worldCatalog=shared;state.projects.push(...added);
+  mergeSharedImages(p,chosen);connect(p,chosen);p.v2.outputs.push(...selectedOutputs);p.v2.prompts.push(...selectedPrompts);state.v2.worldCatalog=shared;state.projects.push(...added);
   state.v2.customFields.push(...extra.map(name=>({name,group:'profile'})));p.characters.push(...chosen);hydrate();return chosen.length
  }}
 }

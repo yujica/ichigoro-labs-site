@@ -916,6 +916,7 @@ await load54();await click('dialog button[value=cancel]');assert.equal(await p.e
 await load54();await p.select('dialog select[name=row1]','skip');await click('dialog button[value=ok]');
 await p.waitForFunction(()=>project().v2.prompts.length===1&&!X('dialog').open,{timeout:5500});await p.reload();await p.waitForSelector('[data-v2=importCharZip]');
 assert.deepEqual(await p.evaluate(()=>{const z=project(),a=z.v2.prompts[0];return [a.title,a.text,a.type,a.links.length,a.links[0]===z.characters[0].id,a.revisions.map(v=>v.text),a.revisions[0].note,a.pictures.map(x=>x.kind),a.pictures.every(x=>safeImage(x.image)&&x.image.length>500),a.memo,a.model,a.source]}),['夜の駅','雨が降る','イラスト',1,true,['雨が降る','追加雨が降る'],'保存版',[0,0],true,'雨','Model54','TestAIStudio54']);
+assert.ok(await p.evaluate(()=>materialRecords().some(a=>a.promptIds?.includes(project().v2.prompts[0].id))));
 await load54();await p.select('[name=includePrompts]','no');await click('dialog button[value=ok]');
 await p.waitForFunction(()=>project().characters.length===3&&!X('dialog').open,{timeout:5500});assert.equal(await p.evaluate(()=>project().v2.prompts.length),1);
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
@@ -946,6 +947,28 @@ assert.deepEqual(await p.evaluate(async b64=>{
 await load55();await p.select('[name=includeOutputs]','no');await click('dialog button[value=ok]');await p.waitForFunction(()=>project().characters.length===4&&!X('dialog').open,{timeout:5500});assert.equal(await p.evaluate(()=>project().v2.outputs.length),1);
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS native outputs ZIP, second image as cover byte for byte, status, cast, rollback and opt-out')
+}
+if(native&&fs.existsSync(path.join(native,'exchange/char46/export56'))){
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{const z=project();z.characters=[];z.v2.assets=[];save();location.hash='settings'});
+await p.waitForSelector('[data-v2=importCharZip]');
+const dir56=path.resolve(native,'exchange/char46/export56'),f56=path.join(dir56,fs.readdirSync(dir56).find(x=>x.endsWith('.zip')));
+async function load56(){
+ const [ch]=await Promise.all([p.waitForFileChooser(),click('[data-v2=importCharZip]')]);await ch.accept([f56]);
+ await p.waitForSelector('dialog[open] [name=row0]',{timeout:6500});
+}
+await load56();await click('dialog button[value=ok]');await p.waitForFunction(()=>project().characters.length===2&&!X('dialog').open,{timeout:6000});
+await p.reload();await p.waitForSelector('[data-v2=importCharZip]');
+const shared56=await p.evaluate(()=>{const a=materialRecords().find(x=>x.links.length===2);return [materialRecords().length,a?.favorite,a?.profileImage,project().characters.map(c=>c.refs.length),project().characters.map(c=>briefPictures(c).length),project().characters.map(c=>a?.official.includes(c.id)),a?.id]});
+assert.deepEqual(shared56.slice(0,6),[2,true,true,[1,1],[1,2],[true,false]]);
+await p.evaluate(()=>location.hash='assets');const target56='[data-v2=editAsset][data-xid="'+shared56[6]+'"]';await p.waitForSelector(target56);await click(target56);await click('#matOfficial1');await click('#matCast0');await click('dialog button[value=ok]');
+await p.waitForFunction(()=>project().v2.assets[0].links.length===1);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(target56);
+assert.deepEqual(await p.evaluate(()=>[materialRecords().length,project().characters.map(c=>briefPictures(c).length),briefPictures(project().characters[1]).filter(x=>x.isOfficial).length]),[2,[0,2],1]);
+await p.evaluate(()=>location.hash='settings');await p.waitForSelector('[data-v2=importCharZip]');await load56();await p.select('[name=row0]','skip');await click('dialog button[value=ok]');
+await p.waitForFunction(()=>project().characters.length===3&&!X('dialog').open,{timeout:6500});
+assert.deepEqual(await p.evaluate(()=>[materialRecords().length,briefPictures(project().characters[2]).length,project().v2.assets.length]),[4,2,1]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS shared native material ID, two separate profiles, independent official flags, unlink, partial import and reload')
 }
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
