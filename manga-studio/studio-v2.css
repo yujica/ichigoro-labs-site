@@ -16,3 +16,15 @@ button,input,textarea,select,a{scroll-margin-block-start:88px}
 .composition-grid button{display:flex;flex-direction:column;align-items:center;justify-content:start;gap:5px;padding:7px 4px;font-size:12px;line-height:1.35;border:1px solid #98a5b7;border-radius:9px;background:transparent;color:inherit}
 .composition-grid svg{display:block;height:82px;width:100%}
 .composition-grid [aria-pressed=true]{outline:2px solid #3765d2;outline-offset:-2px;background:#416ed41c}
+
+dialog.merge-dialog{width:min(820px,94vw)}
+.merge-dialog :is(.stack,.field,textarea,select,.merge-line span){min-width:0;max-width:100%}
+.merge-dialog .dialog-actions{flex-wrap:wrap}
+.merge-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px}
+#mergeLines,#mergeParagraphs{max-height:36vh;overflow:auto;border:1px solid var(--line);border-radius:9px}
+.merge-line{display:flex;align-items:flex-start;gap:10px;padding:9px 12px;white-space:pre-wrap;overflow-wrap:anywhere;border-bottom:1px solid var(--line);line-height:1.65}
+.merge-line button{flex:none}
+.merge-line.removed{background:#e6525210}
+.merge-line.added{background:#23b49718;cursor:pointer}
+.merge-line.added:has(:checked){background:#23b49738}
+.merge-line input[type=checkbox]{flex:none;width:18px;height:18px;margin-top:3px}

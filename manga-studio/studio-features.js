@@ -50,7 +50,7 @@ function recordAdoption(pg,ch,type,next,reason){
  else delete v.adopted[type];
  if(type==='final'){v.publish=false;ch.v2.published=false}
 }
-function renderVersions(){const pg=page(),v=pg.v2;const list=v.versions.filter(x=>x.type===verType);const current=list.find(x=>x.id===v.adopted[verType]);xPage('story','versions','正式版・制作履歴','候補を追加し、比較して採用します。採用しても以前の版は残ります。','<div class="surface x-pad"><div class="row">'+pagePicker()+'</div><div class="actions">'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKINGの画像ネームを追加','receiveNames')+vb('全ページをMMB用JSONに保存','sendNames')+'</div><div class="x-pillnav">'+Object.entries(VTYPE).map(([k,n])=>vb(n+(v.adopted[k]?' ✓':''),'verType','data-kind="'+k+'"',k===verType?'primary':'secondary')).join('')+'</div></div><div class="stack" style="margin-top:15px">'+section('現在の正式版',current?cardRecord(current,vb('採用を解除','unadopt',xid(current.id))+vb('コピー','copyVersion',xid(current.id))+vb('書き出し','exportVersion',xid(current.id))):'<div class="empty">採用された版はありません。</div>')+section('候補・版の履歴',list.map(a=>cardRecord({...a,status:v.adopted[verType]===a.id?'採用中':a.source||'候補'},vb('この版を採用','adoptVersion',xid(a.id),'primary')+vb('新しい修正版','revVersion',xid(a.id))+vb('コピー','copyVersion',xid(a.id))+vb('メモ','versionMemo',xid(a.id))+vb('削除','deleteVersion',xid(a.id),'danger'))).join('')||'<div class="empty">案や画像を追加してください。</div>',vb('＋ 候補を追加','addVersion','','primary'))+section('採用の履歴',(v.adoptions||[]).filter(x=>x.type===verType).map(x=>cardRecord({...x,status:x.source||'',date:dateLabel(x.created)})).join('')||'<p>記録はありません。旧版の採用日時は不明です。</p>')+section('ページ検収',xfield('検収メモ','page.notes',v.notes)+'<div class="actions">'+vb('脚本から候補にする','scriptVersion')+vb('現在のネームを画像候補に','boardVersion')+vb(v.publish?'公開済みを解除':'公開済みにする','publishPage')+'</div>')+'</div>');bindPagePicker()}
+function renderVersions(){const pg=page(),v=pg.v2;const list=v.versions.filter(x=>x.type===verType);const current=list.find(x=>x.id===v.adopted[verType]);xPage('story','versions','正式版・制作履歴','候補を追加し、比較して採用します。採用しても以前の版は残ります。','<div class="surface x-pad"><div class="row">'+pagePicker()+'</div><div class="actions">'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKINGの画像ネームを追加','receiveNames')+vb('全ページをMMB用JSONに保存','sendNames')+'</div><div class="x-pillnav">'+Object.entries(VTYPE).map(([k,n])=>vb(n+(v.adopted[k]?' ✓':''),'verType','data-kind="'+k+'"',k===verType?'primary':'secondary')).join('')+'</div></div><div class="stack" style="margin-top:15px">'+comparisonTools(list)+section('現在の正式版',current?cardRecord(current,vb('採用を解除','unadopt',xid(current.id))+vb('コピー','copyVersion',xid(current.id))+vb('書き出し','exportVersion',xid(current.id))):'<div class="empty">採用された版はありません。</div>')+section('候補・版の履歴',list.map(a=>cardRecord({...a,status:v.adopted[verType]===a.id?'採用中':a.status==='一部採用'?'一部採用':a.source||'候補'},vb('この版を採用','adoptVersion',xid(a.id),'primary')+vb('新しい修正版','revVersion',xid(a.id))+vb('コピー','copyVersion',xid(a.id))+vb('メモ','versionMemo',xid(a.id))+vb('削除','deleteVersion',xid(a.id),'danger'))).join('')||'<div class="empty">案や画像を追加してください。</div>',vb('＋ 候補を追加','addVersion','','primary'))+section('採用の履歴',(v.adoptions||[]).filter(x=>x.type===verType).map(x=>cardRecord({...x,status:x.source||'',date:dateLabel(x.created)})).join('')||'<p>記録はありません。旧版の採用日時は不明です。</p>')+section('ページ検収',xfield('検収メモ','page.notes',v.notes)+'<div class="actions">'+vb('脚本から候補にする','scriptVersion')+vb('現在のネームを画像候補に','boardVersion')+vb(v.publish?'公開済みを解除':'公開済みにする','publishPage')+'</div>')+'</div>');bindPagePicker()}
 function renderInbox(){const v=v2p(),arr=v.inbox.filter(x=>x.status===inboxFilter);xPage('story','inbox','AI案の受信箱','AI回答を原文のまま取り込み、作品や話・ページへ仕分けます。正式版は自動で変更しません。','<div class="surface x-pad"><div class="x-pillnav">'+[['pending','確認待ち'],['registered','登録済み'],['reference','資料'],['archived','片付け']].map(([k,n])=>vb(n+' '+v.inbox.filter(x=>x.status===k).length,'inboxFilter','data-kind="'+k+'"',inboxFilter===k?'primary':'secondary')).join('')+'</div><div class="actions">'+vb('貼り付けて取り込む','inboxPaste','','primary')+vb('ファイルを選ぶ','inboxFiles')+vb('コマ割りを貼り付ける','pasteDraft')+vb('編集用下書きを開く','openEditable')+vb('AI回答テンプレート','inboxTemplate')+'</div></div><div class="stack" style="margin-top:14px">'+(arr.map(a=>cardRecord(a,(a.text?.includes('mmb-name-draft')?vb('コマ割りに変換','inboxDraft',xid(a.id)):'')+vb('候補へ振り分け','inboxAssign',xid(a.id),'primary')+vb('資料へ','inboxReference',xid(a.id))+vb(a.status==='archived'?'確認待ちに戻す':'片付け','inboxArchive',xid(a.id))+vb('原文コピー','copyRecord',xkind('inbox')+' '+xid(a.id)))).join('')||'<div class="empty">現在この分類には項目がありません。</div>')+'</div>')}
 function libraryIndex(){let p=project(),v=p.v2,rows=[];for(const k of ['library','decisions','memory','rules','foreshadow','timeline','inbox','prompts'])for(const a of v[k])rows.push({...a,indexKind:k});for(const c of p.characters)rows.push({title:c.name,text:castFull(c),indexKind:'character'});for(const ch of p.chapters)for(const pg of ch.pages){rows.push({title:ch.title+' / '+pg.title,text:pg.summary+'\n'+pg.dialogue,indexKind:'page'});for(const a of pg.v2.versions)rows.push({...a,indexKind:pg.v2.adopted[a.type]===a.id?'official':'versions',title:pg.title+' / '+a.title})}return rows}
 function renderLibrary(){let rows=libraryIndex().filter(x=>(!libraryFilter||x.indexKind===libraryFilter)&&matches(libraryQuery,x.title,x.text,x.memo,x.tags));xPage('story','library','資料庫・横断検索','正式版・AI案・キャラクター・ルール・制作記録・伏線をまとめて検索します。','<div class="surface x-pad"><div class="split"><label class="field">キーワード<input id="libraryQuery" value="'+esc(libraryQuery)+'" placeholder="複数語で検索"></label><label class="field">種類<select id="libraryFilter"><option value="">全種類</option>'+[['official','正式版'],['versions','候補'],['library','資料'],['inbox','受信箱'],['decisions','決定事項'],['memory','制作メモ'],['rules','制作ルール'],['foreshadow','伏線'],['timeline','時系列'],['character','人物'],['page','話・ページ'],['prompts','プロンプト']].map(([k,n])=>'<option value="'+k+'" '+(libraryFilter===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></div><div class="stack" style="margin-top:14px">'+rows.slice(0,200).map(a=>cardRecord(a,(a.indexKind==='library'?vb('編集','editRecord',xkind('library')+' '+xid(a.id))+vb('ごみ箱','trashRecord',xkind('library')+' '+xid(a.id),'danger'):''))).join('')+'</div>',vb('＋ 資料を追加','addRecord',xkind('library'),'primary')+vb('ファイルを選ぶ','libraryFiles'));X('libraryQuery').onchange=e=>{libraryQuery=e.target.value;render()};X('libraryFilter').onchange=e=>{libraryFilter=e.target.value;render()}}
@@ -264,6 +264,7 @@ case'projectExport':download(fileName(p.name)+'.json',JSON.stringify(projectPack
 case'projectImport':await importProjectFile();return;
 case'consistency':{let issues=[];for(const ch of p.chapters)for(const pg of ch.pages){if(!pg.summary&&!pg.v2.adopted.plot)issues.push(ch.title+' / '+pg.title+'：ストーリーなし');if(!pg.dialogue&&!pg.v2.adopted.text)issues.push(pg.title+'：テキスト未設定');if(!pg.board.panels.some(x=>x.figures.length||x.scene||x.bubble))issues.push(pg.title+'：画像ネーム未設定');if(pg.v2.publish&&!pg.v2.adopted.final)issues.push(pg.title+'：完成原稿がないまま公開済み');for(const pn of pg.board.panels)for(const f of pn.figures)if(f.characterId&&!p.characters.some(c=>c.id===f.characterId))issues.push(pg.title+'：参照されている人物が存在しません')}for(const f of v.foreshadow)if(!['回収済み','完了'].includes(f.status))issues.push('未回収の伏線：'+f.title);await dialog('整合性チェック（構造チェック）','<p>'+issues.length+'件の確認候補</p><textarea readonly rows="10">'+esc(issues.join('\n')||'構造上の確認候補はありません')+'</textarea><p class="muted">物語内容の矛盾は、この構造検査だけでは完全には判断できません。</p>');return}
 case'verType':verType=kind;render();return;
+case'compareLines':case'composeLines':await composeScript(a==='composeLines');return;
 case'addVersion':case'revVersion':{const old=pv.versions.find(x=>x.id===k);let z=await versionForm(verType,old||{});if(!z)return;pv.versions.unshift(z);break}
 case'adoptVersion':{const z=pv.versions.find(x=>x.id===k);if(!z)return;if(pv.adopted[z.type]&&pv.adopted[z.type]!==z.id&&!await confirmDelete('正式版をこの候補に更新しますか？ 以前の版は履歴に残ります。'))return;recordAdoption(pg,ch,z.type,z.id,'正式採用');if(z.type==='text')pg.dialogue=z.text;if(z.type==='plot')pg.summary=z.text;break}
 case'unadopt':recordAdoption(pg,ch,verType,'','採用解除');break;
@@ -547,4 +548,112 @@ function masterPreview(t,type){
 }
 function lessonPicture(src,name){
  return '<figure style="margin:0;text-align:center"><img style="max-width:100%;height:auto;max-height:45vh" src="'+safeImage(src)+'" alt="'+esc(name)+'"><figcaption>'+esc(name)+'</figcaption></figure>'
+}
+
+
+// Match complete lines. Bound memory for large scripts and never drop unmatched lines.
+function scriptRows(base,other){
+ const a=base.replace(/\r\n?/g,'\n').split('\n'),b=other.replace(/\r\n?/g,'\n').split('\n');
+ const rows=[];let i=0,j=0;
+ const left=()=>rows.push({left:i++}),right=()=>rows.push({right:j++}),same=()=>rows.push({left:i++,right:j++});
+ if((a.length+1)*(b.length+1)<=2000000){
+  const width=b.length+1,match=new Uint16Array((a.length+1)*width);
+  for(let u=a.length-1;u>=0;u--)for(let v=b.length-1;v>=0;v--){
+   const k=u*width+v;
+   match[k]=a[u]===b[v]?1+match[k+width+1]:Math.max(match[k+width],match[k+1])
+  }
+  while(i<a.length&&j<b.length){
+   if(a[i]===b[j])same();
+   else if(match[(i+1)*width+j]>=match[i*width+j+1])left();else right()
+  }
+ }else{
+  const locations=new Map();
+  for(const [k,line] of b.entries()){
+   if(!locations.has(line))locations.set(line,{arr:[],pos:0});
+   locations.get(line).arr.push(k)
+  }
+  while(i<a.length&&j<b.length){
+   const loc=locations.get(a[i]);
+   if(!loc){left();continue}
+   while(loc.arr[loc.pos]<j)loc.pos++;
+   if(loc.pos===loc.arr.length){left();continue}
+   while(j<loc.arr[loc.pos])right();
+   same()
+  }
+ }
+ while(i<a.length)left();while(j<b.length)right();
+ return {rows,a,b}
+}
+
+function comparisonTools(list){
+ if(!['plot','text'].includes(verType)||!list.length)return '';
+ return '<div class="actions">'+(list.length>1?vb('比べる・部分採用','compareLines'):'')+vb('まとめ直す','composeLines')+'</div>'
+}
+async function composeScript(direct){
+ const pg=page(),ch=chapter(),v=pg.v2,type=verType;
+ const pool=v.versions.filter(z=>z.type===type);
+ if(!['plot','text'].includes(type)||!pool.length)return;
+ const current=v.adopted[type],initial=pool.find(z=>z.id===current)||pool[0];
+ const caption=z=>(z.id===current?'正式版 ・ ':'')+z.title+(z.source?' / '+z.source:'');
+ const options=(selected,except)=>pool.map((z,i)=>z===except?'':'<option value="'+i+'" '+(z===selected?'selected':'')+'>'+esc(caption(z))+'</option>').join('');
+ let base=initial,other=pool.find(z=>z!==base),diff,chosen=new Set(),offset=0;
+ if(!direct&&other){
+  const result=await dialog('比べる・部分採用','<div class="merge-pair"><label class="field">基準の文<select id="mergeBase">'+options(base)+'</select></label><label class="field">比べる相手<select id="mergeOther"></select></label></div><small>− は基準だけの行です。＋ の行を選ぶと、基準の文に追加できます。</small><div class="actions"><button type="button" class="secondary" id="mergeAll">相手の行を全部選ぶ</button><button type="button" class="secondary" id="mergeClear">選択を解除</button></div><div id="mergeLines"></div><div id="mergePaging" class="actions"></div>',d=>{
+   const box=X('mergeLines'),ok=d.querySelector('button[value=ok]'),pager=X('mergePaging'),limit=160;
+   const count=()=>{ok.textContent=chosen.size?'選んだ'+chosen.size+'行でまとめ直す':'基準のまままとめ直す'};
+   const renderRows=()=>{
+    box.innerHTML=diff.rows.slice(offset,offset+limit).map(({left,right})=>{
+     if(left!=null)return '<div class="merge-line '+(right==null?'removed':'')+'"><span>'+(right==null?'−':'＝')+'</span><span>'+esc(diff.a[left]||'　')+'</span></div>';
+     if(!diff.b[right].trim())return '<div class="merge-line">　</div>';
+     return '<label class="merge-line added"><input type="checkbox" data-merge-line="'+right+'" '+(chosen.has(right)?'checked':'')+'><span>＋ '+esc(diff.b[right])+'</span></label>'
+    }).join('');
+    pager.innerHTML=diff.rows.length<=limit?'':'<button type="button" data-shift="-1" '+(!offset?'disabled':'')+'>前へ</button>'+(offset+1)+'〜'+Math.min(offset+limit,diff.rows.length)+' / '+diff.rows.length+'<button type="button" data-shift="1" '+(offset+limit>=diff.rows.length?'disabled':'')+'>次へ</button>';
+    box.scrollTop=0;count()
+   };
+   const reset=()=>{diff=scriptRows(base.text,other.text);chosen.clear();offset=0;renderRows()};
+   X('mergeBase').onchange=e=>{
+    base=pool[+e.target.value];if(other===base)other=pool.find(z=>z!==base);
+    X('mergeOther').innerHTML=options(other,base);reset()
+   };
+   X('mergeOther').onchange=e=>{other=pool[+e.target.value];reset()};
+
+   pager.onclick=e=>{if(e.target.dataset.shift){offset+=limit*Number(e.target.dataset.shift);renderRows()}};
+   box.onchange=e=>{const i=+e.target.dataset.mergeLine;if(e.target.checked)chosen.add(i);else chosen.delete(i);count()};
+   X('mergeAll').onclick=()=>{for(const {left,right} of diff.rows)if(left==null&&diff.b[right].trim())chosen.add(right);renderRows()};
+   X('mergeClear').onclick=()=>{chosen.clear();renderRows()};
+   prepareMerge(d);X('mergeBase').onchange({target:X('mergeBase')})
+  });
+  if(!result)return
+ }
+ const draft=chosen.size?diff.rows.flatMap(({left,right})=>left!=null?[diff.a[left]]:chosen.has(right)?[diff.b[right]]:[]).join('\n'):base.text;
+ const used=new Set(chosen.size?[other]:[]);
+ const edit=await dialog('まとめ直す','<label class="field">新しい正式版<textarea id="mergeBody" name="body" rows="9"></textarea></label><small id="mergeSize"></small><label class="field">段落を取り込む版<select id="paragraphSource">'+options(other||base)+'</select></label><div id="mergeParagraphs"></div>',d=>{
+  prepareMerge(d);
+  const area=X('mergeBody'),source=X('paragraphSource'),box=X('mergeParagraphs'),ok=d.querySelector('button[value=ok]');
+  ok.textContent='保存して正式版にする';area.value=draft;
+  const check=()=>{X('mergeSize').textContent=area.value.length+' / 30,000字 ・ 元の版も残ります';ok.disabled=!area.value.trim()||area.value.length>30000};
+  area.oninput=check;check();
+  source.onchange=()=>{
+   const z=pool[+source.value],parts=z.text.split(/\r?\n[ \t]*\r?\n+/).filter(s=>s.trim());
+   box.innerHTML=parts.map((s,i)=>'<div class="merge-line"><button type="button" class="secondary" data-insert="'+i+'">＋ 入れる</button><span>'+esc(s)+'</span></div>').join('');
+   box.onclick=e=>{
+    if(e.target.dataset.insert==null)return;
+    const start=area.selectionStart,end=area.selectionEnd,chunk=parts[+e.target.dataset.insert];
+    const prefix=start&&!area.value.slice(0,start).endsWith('\n')?'\n\n':'',suffix=end<area.value.length&&area.value[end]!=='\n'?'\n\n':'';
+    area.setRangeText(prefix+chunk+suffix,start,end,'end');area.focus();used.add(z);check()
+   }
+  };source.onchange()
+ });
+ if(!edit||!edit.body.trim()||edit.body.length>30000)return;
+ used.delete(base);
+ const reason=used.size?'部分採用':'まとめ直し';
+ const z=createRecord(reason+' ・ '+base.title.slice(0,260),edit.body,{type,source:reason,from:base.id,to:[...used][0]?.id||'',memo:'基準：'+base.title+[...used].map(x=>'\n参照：'+x.title).join('')});
+ for(const x of used)if(x.id!==current)x.status='一部採用';
+ v.versions.unshift(z);recordAdoption(pg,ch,type,z.id,reason);
+ pg[type==='plot'?'summary':'dialogue']=z.text;done('新しい正式版を保存しました')
+}
+function prepareMerge(d){
+ const ok=d.querySelector('button[value=ok]');
+ d.returnValue='cancel';d.classList.add('merge-dialog');
+ d.addEventListener('close',()=>{d.classList.remove('merge-dialog');ok.textContent='確定';ok.disabled=false},{once:true})
 }

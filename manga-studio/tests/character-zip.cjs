@@ -585,6 +585,30 @@ for(const course of ['first','exchange']){
  await click('[data-v2=masterLeave]');assert.equal(await p.evaluate(()=>JSON.stringify(project())),start41)
 }
 console.log('PASS both story courses, variant choice, original work unchanged, real draft and return, no silent adoption, reload and final sample');
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const v=page().v2,z=createRecord('初稿','朝\n駅\n夕',{type:'text'});
+ v.versions.unshift(z,createRecord('案','朝\n雨\n駅\n夕\n\n夜',{type:'text'}));
+ recordAdoption(page(),chapter(),'text',z.id,'試験');page().dialogue=z.text;save();location.hash='versions'
+});
+const type42='[data-v2=verType][data-kind=text]',ok42='dialog button[value=ok]';
+await p.waitForSelector(type42);await click(type42);await click('[data-v2=compareLines]');
+await click('#mergeAll');assert.equal(await p.$$eval('#mergeLines :checked',a=>a.length),2);
+await p.select('#mergeBase','1');assert.equal(await p.$eval('#mergeOther',e=>e.value),'0');await p.select('#mergeBase','0');
+await click('#mergeAll');await click('#mergeClear');await click('[data-merge-line="1"]');await click(ok42);await p.waitForSelector('#mergeBody');
+assert.equal(await p.$eval('#mergeBody',e=>e.value),'朝\n雨\n駅\n夕');
+await click('dialog button[value=cancel]');assert.equal(await p.evaluate(()=>page().dialogue),'朝\n駅\n夕');
+await click('[data-v2=compareLines]');await click('[data-merge-line="1"]');await click(ok42);
+await p.$eval('#mergeBody',e=>{e.focus();e.setSelectionRange(6,7)});
+await click('[data-insert="1"]');assert.equal(await p.$eval('#mergeBody',e=>e.value),'朝\n雨\n駅\n夜');
+await p.type('#mergeBody','空');assert.ok(await p.$eval('dialog',d=>d.scrollWidth<=d.clientWidth+1));
+await click(ok42);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(type42);await click(type42);
+assert.deepEqual(await p.evaluate(()=>{const v=page().v2,[n,a,b]=v.versions;return [page().dialogue,n.text,v.adopted.text===n.id,a.text,b.status,v.adoptions[0].from===a.id]}),['朝\n雨\n駅\n夜空','朝\n雨\n駅\n夜空',true,'朝\n駅\n夕','一部採用',true]);
+await click('[data-v2=composeLines]');await p.$eval('#mergeBody',e=>{e.value=' ';e.dispatchEvent(new Event('input'))});assert.ok(await p.$eval('dialog button[value=ok]',e=>e.disabled));await click('dialog button[value=cancel]');
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS text comparison, reset, cancellation, paragraph insertion, edit, adoption and history after reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
