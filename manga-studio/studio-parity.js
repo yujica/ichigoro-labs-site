@@ -400,11 +400,56 @@ renderLibrary=function(){
  X('libraryOrder').onclick=e=>{if(e.target.hasAttribute('data-order')){libOrder=e.target.dataset.order;libPage=0;draw()}};
  draw()
 };
+// Promote locally shared files before their original owner or reference disappears.
+function retainShared(p,c,onlyIndex){
+ const keep=[],refs=c.v2.refInfo,materials=c.v2.materials;
+ function stage(m,image,i){
+  if(!m||m.sharedAsset&&p.v2.assets.some(a=>a.id===m.sharedAsset&&a.image===image))return;
+  const links=(m.links||[]).filter(k=>k!==c.id&&p.characters.some(x=>x.id===k));
+  if(!links.length&&!m.promptIds?.some(k=>p.v2.prompts.some(x=>x.id===k)))return;
+  const asset={...m,id:id(),image,characterId:'',links,official:(m.official||[]).filter(k=>links.includes(k))};
+  delete asset.sharedAsset;
+  keep.push({m,asset,i})
+ }
+ c.refs.forEach((src,i)=>{if(onlyIndex==null||i===onlyIndex)stage(refs[i],src,i)});
+ if(onlyIndex==null)for(const a of materials)stage(a,a.image);
+ if(p.v2.assets.length+keep.length>400)return null;
+ const promoted=[];
+ for(const {m,asset,i} of keep){
+  p.v2.assets.push(asset);
+  if(i!=null)refs[i]={...m,sharedAsset:asset.id};
+  else c.v2.materials=c.v2.materials.filter(x=>x!==m);
+  if(m.links?.includes(c.id))promoted.push({id:asset.id,official:!!m.official?.includes(c.id)})
+ }
+ return promoted
+}
 const prevAct2=act;
 act=async function(el){const a=el.dataset.action,p=project();if(a==='deleteProject'){if(!await confirmDelete(p.name+' をごみ箱へ移しますか？'))return;archive('project',p.name,p,p.id);state.projects=state.projects.filter(x=>x.id!==p.id);if(!state.projects.length)state.projects=[makeProject()];state.active=state.projects[0].id;cid='';chapterId='';pageId='';panelIndex=0;undoBoard=[];done();return}
 if(a==='addChapter'&&p.chapters.some(t=>t.v2?.episodeNumber!=null))return xact({dataset:{v2:'episodeSize'}});
 if(a==='editChapter'){const ch=p.chapters.find(x=>x.id===el.dataset.id);if(!ch)return;const r=await dialog('話を編集','<label class="field">タイトル<input name="title" required value="'+esc(ch.title)+'"></label>'+(p.chapters.length>1?'<label class="field">操作<select name="op"><option value="rename">名前を変更</option><option value="delete">ごみ箱へ移す</option></select></label>':''));if(!r)return;if(r.op==='delete'){if(!await confirmDelete(ch.title+' と全ページをごみ箱へ移しますか？'))return;archive('chapter',ch.title,ch,p.id,ch.id);p.chapters=p.chapters.filter(x=>x.id!==ch.id);chapterId='';pageId='';panelIndex=0}else if(r.title.trim())ch.title=r.title.trim();done();return}
-if(a==='deleteChar'){const c=character();if(!c||!await confirmDelete(c.name+' をごみ箱へ移しますか？'))return;const relations=p.relations.filter(r=>r.from===c.id||r.to===c.id);archive('character',c.name,{character:c,relations},p.id);p.characters=p.characters.filter(x=>x.id!==c.id);p.relations=p.relations.filter(r=>!relations.includes(r));cid='';done();return}return prevAct2(el)};
+if(a==='deleteChar'||a==='removeRef'){
+ const c=character(),index=Number(el.dataset.index),remove=a==='removeRef';
+ if(!c||remove&&!c.refs[index])return;
+ if(!await confirmDelete(remove?'この参照画像を外しますか？ 他の人物が使う画像は素材庫に残ります。':c.name+' をごみ箱へ移しますか？ 共有している素材は残ります。'))return;
+ if(project()!==p||character()!==c)return;
+ const saved={assets:p.v2.assets.slice(),characters:p.characters,relations:p.relations,trash:state.v2.trash.slice(),refs:c.refs.slice(),info:c.v2.refInfo.slice(),materials:c.v2.materials};
+ const promoted=retainShared(p,c,remove?index:null);
+ if(!promoted)return toast('共有素材を残すための空きがありません。素材を整理してください');
+ if(remove){
+  c.refs.splice(index,1);c.v2.refInfo.splice(index,1)
+ }else{
+  const relations=p.relations.filter(r=>r.from===c.id||r.to===c.id);
+  archive('character',c.name,{character:c,relations,promoted},p.id);
+  p.characters=p.characters.filter(x=>x.id!==c.id);p.relations=p.relations.filter(r=>!relations.includes(r))
+ }
+ if(!await flush()){
+  p.v2.assets=saved.assets;p.characters=saved.characters;p.relations=saved.relations;state.v2.trash=saved.trash;
+  c.refs=saved.refs;c.v2.refInfo=saved.info;c.v2.materials=saved.materials;
+  return toast('保存できず変更を取り消しました')
+ }
+ if(!remove)cid='';
+ render();return
+}return prevAct2(el)};
 function branchRows(c,kind){
  const rows=c.v2[kind]||[];
  if(kind!=='worlds')return rows;
@@ -512,7 +557,14 @@ case'nativePerson':{
  return
 }
 case'importCharZip':await importCharacterArchive();return;
-case'restoreTrash':{const t=state.v2.trash.find(x=>x.id===k);if(!t)return;if(!['project','chapter','character'].includes(t.kind))return priorXact(e);const dest=state.projects.find(x=>x.id===t.projectId);if(t.kind==='project'){const z=normalize({projects:[t.payload],active:t.payload.id}).projects[0];if(state.projects.some(x=>x.id===z.id)){toast('同じIDの作品が存在します');return}state.projects.push(z);state.active=z.id;cid='';chapterId='';pageId=''}else if(!dest){toast('先に元の作品を復元してください');return}else if(t.kind==='chapter'){const z=normalize({projects:[{...dest,chapters:[t.payload]}],active:dest.id}).projects[0].chapters[0];if(dest.chapters.some(x=>x.id===z.id)){toast('同じIDの話が存在します');return}dest.chapters.push(z)}else{const raw=t.payload.character||t.payload,z=normalize({projects:[{...dest,characters:[raw]}],active:dest.id}).projects[0].characters[0];if(dest.characters.some(x=>x.id===z.id)){toast('同じIDの人物が存在します');return}dest.characters.push(z);const ids=new Set(dest.characters.map(x=>x.id));for(const r of t.payload.relations||[])if(ids.has(r.from)&&ids.has(r.to)&&!dest.relations.some(x=>x.id===r.id))dest.relations.push(r)}state.v2.trash=state.v2.trash.filter(x=>x.id!==k);break}
+case'restoreTrash':{const t=state.v2.trash.find(x=>x.id===k);if(!t)return;if(!['project','chapter','character'].includes(t.kind))return priorXact(e);const dest=state.projects.find(x=>x.id===t.projectId);if(t.kind==='project'){const z=normalize({projects:[t.payload],active:t.payload.id}).projects[0];if(state.projects.some(x=>x.id===z.id)){toast('同じIDの作品が存在します');return}state.projects.push(z);state.active=z.id;cid='';chapterId='';pageId=''}else if(!dest){toast('先に元の作品を復元してください');return}else if(t.kind==='chapter'){const z=normalize({projects:[{...dest,chapters:[t.payload]}],active:dest.id}).projects[0].chapters[0];if(dest.chapters.some(x=>x.id===z.id)){toast('同じIDの話が存在します');return}dest.chapters.push(z)}else{const raw=t.payload.character||t.payload,z=normalize({projects:[{...dest,characters:[raw]}],active:dest.id}).projects[0].characters[0];if(dest.characters.some(x=>x.id===z.id)){toast('同じIDの人物が存在します');return}dest.characters.push(z);
+ for(const item of Array.isArray(t.payload.promoted)?t.payload.promoted:[]){
+  const asset=dest.v2.assets.find(a=>a.id===item?.id);
+  if(!asset)continue;
+  asset.links=[...new Set([...(asset.links||[]),z.id])];
+  if(item.official)asset.official=[...new Set([...(asset.official||[]),z.id])]
+ }
+ const ids=new Set(dest.characters.map(x=>x.id));for(const r of t.payload.relations||[])if(ids.has(r.from)&&ids.has(r.to)&&!dest.relations.some(x=>x.id===r.id))dest.relations.push(r)}state.v2.trash=state.v2.trash.filter(x=>x.id!==k);break}
 default:return priorXact(e)
 }done()};
 X('dialog').addEventListener('click',e=>{const el=e.target.closest('[data-v2]');if(el&&!el.disabled)xact(el).catch(err=>{console.error(err);toast('操作に失敗しました')})});

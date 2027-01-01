@@ -1586,6 +1586,28 @@ await open82();await click(task82('Trash'));await click('dialog button[value=ok]
 await p.evaluate(k=>masterSelect(state.projects.find(z=>z.id===k)),first82);await p.waitForSelector('[data-v2=shelfOpen]');await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS shelf menu duplicate names, selected download, chapter export, trash and restore')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.characters=['星','月'].map(n=>{const c=makeChar(n);c.v2=extraCharacter(c);return c});
+ const [a,b]=z.characters;cid=a.id;z.v2.assets=[];
+ a.refs=[practiceArt()];a.v2.refInfo=[createRecord('青空共有83','',{links:[a.id,b.id],official:[a.id]})];save();location.hash='cast'
+});
+await p.waitForSelector('[data-action=deleteChar]');await click('[data-action=deleteChar]');await click('dialog button[value=cancel]');assert.equal(await p.evaluate(()=>project().v2.assets.length),0);
+await click('[data-action=deleteChar]');await click('dialog button[value=ok]');await p.waitForFunction(()=>project().characters.length===1);await p.reload();await p.waitForSelector('[data-action=deleteChar]');
+assert.deepEqual(await p.evaluate(()=>[character().name,briefPictures(character()).length,materialRecords().length]),['月',1,1]);
+await p.evaluate(()=>location.hash='settings');await p.waitForSelector('[data-v2=restoreTrash]');await click('[data-v2=restoreTrash]');await p.waitForFunction(()=>project().characters.length===2);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('[data-v2=nativeProject]');
+assert.deepEqual(await p.evaluate(async()=>{
+ const z=project(),files=await zipRead(await nativePersonZip(z.characters[0],true)),s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ return [materialRecords().length,s.assets.length,s.assets[0].name,s.asset_links.filter(x=>x.targetType==='character').length,z.characters.map(c=>[c.name,briefPictures(c)[0]?.isOfficial])]
+}),[1,1,'青空共有83',2,[['月',false],['星',true]]]);
+await p.evaluate(()=>{const z=project(),[b,a]=z.characters;cid=a.id;a.refs.push(practiceArt());a.v2.refInfo.push(createRecord('参照のみ外す','',{links:[a.id,b.id],official:[b.id]}));location.hash='cast'});
+const remove83='[data-action=removeRef][data-index="1"]';
+await p.waitForSelector(remove83);await click(remove83);await click('dialog button[value=ok]');await p.waitForFunction(()=>!document.querySelector('[data-action=removeRef][data-index="1"]'));await p.reload();await p.waitForSelector('[data-action=deleteChar]');
+assert.deepEqual(await p.evaluate(()=>{const r=materialRecords().find(a=>a.title==='参照のみ外す'),b=project().characters[0];return [materialRecords().length,r.links.length,r.links[0]===b.id,r.official.includes(b.id)]}),[2,1,true,true]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS shared reference survives owner removal, cancellation, restore and native export')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
