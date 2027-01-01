@@ -204,8 +204,48 @@ function renderDossier(){xPage('cast','dossier','制作資料の出力','キャ�
 function chosenDossier(){const k=X('dossierTarget')?.value;if(k==='@subset')return project().characters.filter((c,i)=>X('subset'+i)?.checked);return k?project().characters.filter(c=>c.id===k):project().characters}
 function renderGraphs(){const p=project(),gs=p.v2.graphs;if(!gs.length)gs.push({id:id(),title:'作品全体の相関図',members:[],positions:{}});let g=gs.find(x=>x.id===activeGraph)||gs[0];activeGraph=g.id;const selected=g.members.length?g.members:p.characters.map(c=>c.id);xPage('cast','graphs','人物相関図','複数の相関図を作り、登場人物を選んで配置を調整します。',section('表示する図','<div class="row"><select id="graphSelect">'+gs.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===g.id?'selected':'')+'>'+esc(x.title)+'</option>').join('')+'</select>'+vb('図を追加','addGraph')+vb('図名・人物を編集','editGraph')+vb('PNG','graphPNG')+'</div><div class="graph-wrap" style="margin-top:14px"><canvas id="xGraph" width="900" height="560" aria-label="ドラッグで人物を配置"></canvas></div><p class="muted">人物ノードをドラッグで動かせます。矢印は視点人物から相手へ向かいます。線の色は最も強い感情を示します。</p>'+emotionLegend()+'<p></p><div class="stack">'+p.relations.filter(r=>selected.includes(r.from)&&selected.includes(r.to)).map(r=>relationCard(p,r)).join('')+'</div>',vb('＋ 関係','graphAddRel','','primary')));X('graphSelect').onchange=e=>{activeGraph=e.target.value;render()};drawXGraph(g,selected)}
 function drawXGraph(g,selected){const cv=X('xGraph'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height,p=project(),chars=p.characters.filter(c=>selected.includes(c.id));const pos={};chars.forEach((c,i)=>{let a=2*Math.PI*i/Math.max(1,chars.length)-Math.PI/2;pos[c.id]=g.positions[c.id]||[.5+Math.cos(a)*.34,.5+Math.sin(a)*.32]});function draw(){ctx.fillStyle='#f8fafc';ctx.fillRect(0,0,W,H);ctx.lineWidth=2;ctx.textAlign='center';ctx.font='16px system-ui';p.relations.forEach(r=>{let a=pos[r.from],b=pos[r.to];if(!a||!b)return;graphArrow(ctx,[a[0]*W,a[1]*H],[b[0]*W,b[1]*H],r.label,p.relations.some(x=>x.from===r.to&&x.to===r.from),r.detail)});for(const c of chars){let [x,y]=pos[c.id];x*=W;y*=H;ctx.fillStyle=hex(c.color);ctx.beginPath();ctx.arc(x,y,28,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 22px system-ui';ctx.fillText(c.name.slice(0,1),x,y+8);ctx.fillStyle='#172133';ctx.font='bold 16px system-ui';ctx.fillText(c.name,x,y+49)}}draw();let active='';const point=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};cv.onpointerdown=e=>{const [x,y]=point(e);active=chars.find(c=>Math.hypot((pos[c.id][0]-x)*W,(pos[c.id][1]-y)*H)<36)?.id||'';if(active)cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!active)return;let [x,y]=point(e);pos[active]=g.positions[active]=[clamp(x,.06,.94),clamp(y,.08,.90)];draw()};cv.onpointerup=()=>{if(active){active='';save()}}}
+const threadStates={planned:'予定',planted:'張った',resolved:'回収済み',dropped:'やめた'};
+const threadCode=s=>s==='完了'?'resolved':Object.keys(threadStates).find(k=>threadStates[k]===s)||'planned';
+function storyLinks(a,key){
+ return [...new Set([a[key],...(a[key+'s']||[])].filter(Boolean))]
+}
+async function editStoryNote(kind,a={}){
+ const p=project(),f=kind==='foreshadow';
+ const field=(key,label)=>'<label class="field">'+label+'<input name="'+key+'" value="'+esc(a[key]||'')+'"></label>';
+ const slot=(key,page,title)=>'<label class="field">'+title+'話<select name="'+key+'"><option value="">未定</option>'+p.chapters.map((c,i)=>'<option value="'+esc(c.id)+'" '+(a[key]===c.id?'selected':'')+'>'+(i+1)+' · '+esc(c.title)+'</option>').join('')+'</select></label><label class="field">'+title+'ページ<input type="number" min="1" max="300" placeholder="未定" name="'+page+'" value="'+esc(String(a[page]||''))+'"></label>';
+ const checks=(key,arr,label)=>'<fieldset><legend>'+label+'</legend>'+arr.map((c,i)=>'<label class="row"><input type="checkbox" data-storylink="'+key+'" value="'+esc(c.id)+'" '+(storyLinks(a,key).includes(c.id)?'checked':'')+'>'+esc(key==='chapterId'?(i+1)+' · '+c.title:c.name)+'</label>').join('')+'</fieldset>';
+ const r=await dialog((f?'伏線':'出来事')+(a.id?'を編集':'を追加'),
+ '<label class="field">タイトル<input required maxlength="300" name="title" value="'+esc(a.title||'')+'"></label><label class="field">内容<textarea name="text" maxlength="30000">'+esc(a.text||'')+'</textarea></label>'+field('date','作中の時期')+
+ (f?'<label class="field">状態<select name="status">'+[...new Set([...Object.values(threadStates),a.status].filter(Boolean))].map(s=>'<option '+(s===a.status?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label>'+slot('chapterId','plantedPage','張る')+slot('resolveChapterId','resolvePage','回収する'):field('status','状態')+checks('chapterId',p.chapters,'描かれる話'))+
+ checks('characterId',p.characters,'関係する人物'));
+ if(!r)return;
+ for(const key of f?['characterId']:['chapterId','characterId']){
+  const ids=[...document.querySelectorAll('dialog [data-storylink="'+key+'"]:checked')].map(x=>x.value);
+  r[key]=ids[0]||'';r[key+'s']=ids
+ }
+ if(f)for(const key of ['plantedPage','resolvePage'])r[key]=Number(r[key])||null;
+ return r
+}
+function storySection(title,arr,kind){
+ const f=kind==='foreshadow',p=project();
+ const where=(k,n)=>{
+  const i=p.chapters.findIndex(c=>c.id===k);
+  return (i<0?(k?'参照切れ':'未定'):'第'+(i+1)+'話')+(n?' '+n+'p'+(i>=0&&p.chapters[i].pages.length<n?'（範囲外）':''):'')
+ };
+ const filter=f?'<label class="field">表示する伏線<select id="threadFilter"><option value="all">すべて</option><option value="open">未回収</option><option value="resolved">回収済み</option><option value="dropped">やめた</option></select></label>':'';
+ return section(title,filter+'<div class="stack">'+(arr.map((a,i)=>{
+  const args=xkind(kind)+' '+xid(a.id),code=threadCode(a.status);
+  const who=storyLinks(a,'characterId').map(k=>p.characters.find(x=>x.id===k)?.name||'参照切れ').join('・');
+  const line=f?'張る '+where(a.chapterId,a.plantedPage)+' → 回収 '+where(a.resolveChapterId,a.resolvePage)+(code==='resolved'&&!a.resolveChapterId?' ⚠ 回収した話が未設定':'')+(['resolved','planted'].includes(code)&&!a.chapterId?' ⚠ 張った話が未設定':''):storyLinks(a,'chapterId').map(k=>where(k)).join('、');
+  const moves=f?'':(i?vb('↑ 前へ','timeEarlier',args):'')+(i<arr.length-1?vb('↓ 後へ','timeLater',args):'');
+  return '<div data-thread="'+(f?(['resolved','dropped'].includes(code)?code:'open'):'event')+'">'+cardRecord({...a,date:[a.date,line,who].filter(Boolean).join(' ／ ')},moves+vb('編集','editRecord',args)+vb('ごみ箱','trashRecord',args,'danger'))+'</div>'
+ }).join('')||'<div class="empty">まだ登録されていません。</div>')+'</div>',vb('＋ 追加','addRecord',xkind(kind),'primary'))
+}
+document.addEventListener('change',e=>{
+ if(e.target.id==='threadFilter')for(const el of document.querySelectorAll('[data-thread]:not([data-thread="event"])'))el.hidden=e.target.value!=='all'&&e.target.value!==el.dataset.thread
+});
 function renderProject(){const p=project(),v=p.v2;const design='<div class="stack">'+xfield('作品名','project.name',p.name,false)+xselect('制作状態','project.phase',v.phase,['構想中','制作中','休止中','完結'])+xfield('次の作業','project.next',v.next)+xfield('あらすじ','project.synopsis',v.synopsis)+xfield('伝えたいテーマ','project.theme',v.theme)+xfield('作品の方向性','project.direction',v.direction)+xfield('全体構成','project.structure',v.structure)+xfield('共通作画指示','project.art',v.art)+'</div>';const characterList=p.characters.map(c=>'<div class="row">'+avatar(c)+'<span>'+esc(c.name)+'</span></div>').join('');
-xPage('story','project','作品設計','伏線、時系列、制作方針、決定事項と話の構成を一元管理。','<div class="two-col"><div class="stack">'+section('登場人物',characterList||'<p class="muted">未登録</p>',vb('人物を追加','go','data-route="cast"'))+section('表紙',v.cover?'<img class="asset-preview" src="'+safeImage(v.cover)+'" alt="表紙">':'<div class="empty">表紙画像なし</div>',vb('表紙を登録','coverUpload'))+section('作品データ','<div class="actions">'+vb('この作品をファイル保存','projectExport')+vb('作品を受け取る','projectImport')+vb('整合性チェック','consistency','', 'primary')+'</div>')+'</div><div class="stack">'+section('作品基本設定',design)+sectionRecords('制作ルール',v.rules,'rules')+sectionRecords('伏線',v.foreshadow,'foreshadow')+sectionRecords('時系列',v.timeline,'timeline')+sectionRecords('決定事項',v.decisions,'decisions')+sectionRecords('制作メモ',v.memory,'memory')+'</div></div>')}
+xPage('story','project','作品設計','伏線、時系列、制作方針、決定事項と話の構成を一元管理。','<div class="two-col"><div class="stack">'+section('登場人物',characterList||'<p class="muted">未登録</p>',vb('人物を追加','go','data-route="cast"'))+section('表紙',v.cover?'<img class="asset-preview" src="'+safeImage(v.cover)+'" alt="表紙">':'<div class="empty">表紙画像なし</div>',vb('表紙を登録','coverUpload'))+section('作品データ','<div class="actions">'+vb('この作品をファイル保存','projectExport')+vb('作品を受け取る','projectImport')+vb('整合性チェック','consistency','', 'primary')+'</div>')+'</div><div class="stack">'+section('作品基本設定',design)+sectionRecords('制作ルール',v.rules,'rules')+storySection('伏線',v.foreshadow,'foreshadow')+storySection('時系列',v.timeline,'timeline')+sectionRecords('決定事項',v.decisions,'decisions')+sectionRecords('制作メモ',v.memory,'memory')+'</div></div>')}
 function pagePicker(){return '<select id="xPageSelect" aria-label="対象ページ">'+project().chapters.map(ch=>'<optgroup label="'+esc(ch.title)+'">'+ch.pages.map(pg=>'<option value="'+esc(ch.id+'|'+pg.id)+'" '+(pg.id===pageId?'selected':'')+'>'+esc(pg.title)+'</option>').join('')+'</optgroup>').join('')+'</select>'}
 function bindPagePicker(){const p=X('xPageSelect');if(p)p.onchange=e=>{[chapterId,pageId]=e.target.value.split('|');panelIndex=0;figureId='';undoBoard=[];render()}}
 function recordAdoption(pg,ch,type,next,reason){
@@ -459,6 +499,11 @@ case'restoreField':{
  break}
 case'copyCharToProject':{let targets=state.projects.filter(x=>x.id!==p.id);if(!targets.length){toast('先に別作品を作成してください');return}let r=await dialog('別作品へ人物をコピー','<label class="field">コピー先<select name="target">'+targets.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('')+'</select></label>');if(!r)return;const target=state.projects.find(x=>x.id===r.target);const z=clone(c);z.id=id();target.characters.push(z);toast('別作品にコピーしました');break}
 case'charZip':download(fileName(c.name)+'.zip',zipStore({'character.json':JSON.stringify(c),'character.md':castFull(c)}),'application/zip');return;
+case'timeEarlier':case'timeLater':{
+ const rows=v.timeline,i=rows.findIndex(z=>z.id===k),j=i+(a==='timeEarlier'?-1:1);
+ if(i<0||!rows[j])return;
+ [rows[i],rows[j]]=[rows[j],rows[i]];break
+}
 case'addRecord':case'editRecord':{let arr=getRecords(kind);if(!arr)return;let old=arr.find(x=>x.id===k);
  if(kind==='life'){
   const others=p.characters.filter(x=>x.id!==c.id);
@@ -468,7 +513,8 @@ case'addRecord':case'editRecord':{let arr=getRecords(kind);if(!arr)return;let ol
   r.tags=[...document.querySelectorAll('dialog [data-life]:checked')].map(el=>others[+el.dataset.life].id);
   if(old)Object.assign(old,r);else if(arr.length<300)arr.push(createRecord(r.title,r.text,r));else toast('年表の登録上限です');break
  }
- let r=await recordDialog(old?'記録を編集':'記録を追加',old||{},true,['foreshadow','timeline'].includes(kind));if(!r||!r.title.trim())return;if(old)Object.assign(old,r);else arr.push(createRecord(r.title,r.text,r));break}
+ if(!old&&['foreshadow','timeline'].includes(kind)&&arr.length>=300){toast('登録上限です');return}
+ let r=['foreshadow','timeline'].includes(kind)?await editStoryNote(kind,old):await recordDialog(old?'記録を編集':'記録を追加',old||{},true,['foreshadow','timeline'].includes(kind));if(!r||!r.title.trim())return;if(old)Object.assign(old,r);else arr.push(createRecord(r.title,r.text,r));break}
 case'trashRecord':{const arr=getRecords(kind),x=arr?.find(r=>r.id===k);if(!x||!await confirmDelete(x.title+' をごみ箱へ移しますか？'))return;archive('record:'+kind,x.title,{record:x,characterId:c?.id||''});arr.splice(arr.indexOf(x),1);break}
 case'copyRecord':{const x=getRecords(kind)?.find(r=>r.id===k);if(x)await copy(x.text);return}
 case'outputBack':setTab('assets');return;
@@ -937,7 +983,7 @@ function workFindings(p){
  for(const [key,title] of [['foreshadow','伏線'],['timeline','時系列']])for(const z of p.v2[key]){
   if(z.chapterId&&!chapters.has(z.chapterId))add(title+'「'+z.title+'」の話がありません','project',null,null,key,z.id);
   if(z.characterId&&!people.has(z.characterId))add(title+'「'+z.title+'」の人物がいません','project',null,null,key,z.id);
-  if(key==='foreshadow'&&!['回収済み','完了'].includes(z.status))add('未回収の伏線：'+z.title,'project',null,null,key,z.id,true)
+  if(key==='foreshadow'&&!['回収済み','完了','やめた'].includes(z.status))add('未回収の伏線：'+z.title,'project',null,null,key,z.id,true)
  }
  for(const g of p.v2.graphs)if(g.members.some(k=>!people.has(k)))add('相関図「'+g.title+'」の人物の参照切れ','graphs',null,null,'',g.id);
  return out

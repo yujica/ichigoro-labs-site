@@ -459,7 +459,7 @@ case'sendNames':{
 case'nativeMaster':{
  try{
   const z=project(),a=masterExchange(z);
-  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件を保存します。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、人物、制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'))download(fileName(z.name)+'-master-base.zip',a.blob)
+  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件、伏線 '+a.counts.foreshadows+'件、時系列 '+a.counts.timeline+'件を保存します。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、人物とその関連付け、伏線の自由入力日付、独自の状態、その他の制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'))download(fileName(z.name)+'-master-base.zip',a.blob)
  }catch(err){toast('書き出しを中止しました。'+err.message)}
  return
 }
@@ -543,6 +543,10 @@ function masterExchange(p){
    }
   }
  }
+ const ep=k=>p.chapters.some(ch=>ch.id===k)?'ep_'+k:null;
+ const note=a=>({workId,title:a.title,detail:a.text,characterIds:[],createdAt:a.created,updatedAt:exportedAt});
+ s.foreshadows=v.foreshadow.map(a=>({...note(a),id:'fs_'+a.id,status:threadCode(a.status),plantedEpisodeId:ep(a.chapterId),plantedPage:a.plantedPage||null,resolveEpisodeId:ep(a.resolveChapterId),resolvePage:a.resolvePage||null}));
+ s.timeline=v.timeline.map((a,i)=>({...note(a),id:'tl_'+a.id,order:i+1,when:a.date,episodeIds:storyLinks(a,'chapterId').map(ep).filter(Boolean)}));
  const counts=Object.fromEntries(Object.entries(s).map(([k,a])=>[k,a.length]));
  if(Object.values(counts).some(n=>n>20000))throw Error('記録数が上限を超えます');
  files['manifest.json']=JSON.stringify({app:'MANGA MASTER BASE',formatVersion:16,appVersion:'0.75.0',exportedAt,counts,files:images});
@@ -559,7 +563,7 @@ async function readMaster(files){
  const core=['works','episodes','manuscripts','candidates','adoptions'];
  for(const key of core)check(Array.isArray(s[key])&&s[key].length<=20000);
  check(s.works.length&&s.works.length<=100);
- let warnings=Object.entries(s).reduce((n,[k,list])=>n+(!core.includes(k)&&k!=='meta'&&Array.isArray(list)?list.length:0),0);
+ let warnings=Object.entries(s).reduce((n,[k,list])=>n+(!core.includes(k)&&!['meta','foreshadows','timeline'].includes(k)&&Array.isArray(list)?list.length:0),0);
  const works=new Map(),episodes=new Map(),versions=new Map(),images=new Map(),names=new Set(state.projects.map(x=>x.name));
  const kind=new Map([['story','plot'],['textname','text'],['imagename','image'],['finalart','final']]);
  let total=0;
@@ -578,6 +582,25 @@ async function readMaster(files){
   p.chapters.push(ch);put(episodes,ep.id,{ep,ch})
  }
  for(const p of works.values())if(!p.chapters.length)p.chapters.push(makeChapter());
+ for(const key of ['foreshadows','timeline']){
+  const rows=s[key]??[],f=key==='foreshadows';
+  check(Array.isArray(rows)&&rows.length<=20000);
+  for(const a of (f?rows:[...rows].sort((a,b)=>a.order-b.order))){
+   const p=works.get(a.workId);check(p);
+   const arr=f?p.v2.foreshadow:p.v2.timeline;check(arr.length<300);
+   const ref=k=>{
+    if(!k)return '';
+    const t=episodes.get(k);
+    if(!t||t.ep.workId!==a.workId){warnings++;return ''}
+    return t.ch.id
+   };
+   const page=n=>{if(n==null)return null;check(Number.isInteger(n)&&n>0&&n<=300);return n};
+   if(a.characterIds?.length)warnings++;
+   const created=textLimit(a.createdAt,100)||when(),ids=f?[]:stringList(a.episodeIds).map(ref).filter(Boolean);
+   const data=f?{chapterId:ref(a.plantedEpisodeId),resolveChapterId:ref(a.resolveEpisodeId),plantedPage:page(a.plantedPage),resolvePage:page(a.resolvePage),status:Object.hasOwn(threadStates,a.status)?threadStates[a.status]:textLimit(a.status,50)}:{chapterId:ids[0]||'',chapterIds:ids,date:textLimit(a.when,100)};
+   arr.push(createRecord(textLimit(a.title,300),textLimit(a.detail),{created,...data}))
+  }
+ }
  function target(row){
   const e=episodes.get(row.episodeId),type=kind.get(row.kind);check(e&&e.ep.workId===row.workId);
   if(!type)return null;
@@ -630,7 +653,7 @@ async function importMaster(){
  const [file]=await filePick('.zip');if(!file)return;
  try{
   const plan=await readMaster(await zipRead(file));
-  const r=await dialog('作品バックアップの取り込み','<p>新規作品として追加します。既存の作品は変更しません。大きな画像は圧縮します。</p><p>'+plan.total+' ページ ／ 候補 '+plan.count+' 件 ／ 画像 '+plan.images+' 枚</p><p>作品、話、候補、正式版、採用履歴が対象です。その他の記録 '+plan.warnings+' 件と未対応の設定は引き継ぎません。</p>'+plan.projects.map((x,i)=>'<label class="field">'+esc(x.name)+'<select name="master'+i+'"><option value="add">追加</option><option value="skip">除外</option></select></label>').join(''));
+  const r=await dialog('作品バックアップの取り込み','<p>新規作品として追加します。既存の作品は変更しません。大きな画像は圧縮します。</p><p>'+plan.total+' ページ ／ 候補 '+plan.count+' 件 ／ 画像 '+plan.images+' 枚</p><p>作品、話、候補、正式版、採用履歴、伏線、時系列が対象です。人物の関連付けなど対象外の記録・参照 '+plan.warnings+' 件と未対応の設定は引き継ぎません。</p>'+plan.projects.map((x,i)=>'<label class="field">'+esc(x.name)+'<select name="master'+i+'"><option value="add">追加</option><option value="skip">除外</option></select></label>').join(''));
   if(!r)return;
   const added=plan.projects.filter((_,i)=>r['master'+i]==='add');if(!added.length)return;
   if(storageBlocked||state.projects.length+added.length>100)throw Error('保存状態と作品数を確認してください');
