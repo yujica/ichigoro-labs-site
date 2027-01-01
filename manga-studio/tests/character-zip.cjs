@@ -1,0 +1,42 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
+const puppeteer=require(process.env.PUPPETEER_MODULE||'puppeteer-core'),root=path.resolve(__dirname,'..'),out=process.env.QA_OUTPUT||'/tmp/ichigoro-manga-v2-qa';fs.mkdirSync(out,{recursive:true});
+const files=new Set(['index.html','style.css','app.js','studio-core.js','studio-features.js','studio-board.js','studio-parity.js','studio-v2.css']);const server=http.createServer((req,res)=>{const f=req.url==='/'?'index.html':req.url.slice(1);if(!files.has(f)){res.statusCode=404;return res.end()}res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(path.join(root,f)))});
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port,browser=await puppeteer.launch({executablePath:process.env.CHROME_HEADLESS_SHELL,headless:'shell',args:['--disable-background-networking','--disable-sync','--no-first-run','--mute-audio','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']});
+try{const p=await browser.newPage(),errors=[],external=[];await p.setViewport({width:1440,height:900});await p.setRequestInterception(true);p.on('request',r=>{const u=r.url();if(u.startsWith(origin+'/')||u.startsWith('data:')||u.startsWith('blob:'))r.continue();else{external.push(u);r.abort()}});p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')console.log('CONSOLE_ERROR',m.text().slice(0,250))});await p.goto(origin+'/');await p.waitForSelector('[data-action=addChar]');const click=async s=>{await p.click(s);await delay(120)},fill=async(s,v)=>{await p.$eval(s,(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))},v);await delay(100)},confirm=async()=>{await click('dialog button[value=ok]');await p.waitForFunction(()=>!document.querySelector('dialog').open);await delay(250)},go=async r=>{await p.evaluate(x=>location.hash=x,r);await delay(230);await p.waitForFunction(x=>location.hash==='#'+x,{},r)};
+await go('settings');
+const old=await p.evaluate(()=>JSON.stringify(project().characters));
+const native=process.env.CHAR_ZIP_ROOT;
+async function chooseZip(file){
+ const [chooser]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=importCharZip]')]);await chooser.accept([file]);
+ await p.waitForSelector('dialog[open] [name=row0]',{timeout:5000})
+}
+if(native){
+ const fileAt=dir=>{const folder=path.join(native,dir);return path.join(folder,fs.readdirSync(folder).find(x=>x.endsWith('.zip')))};
+ await chooseZip(fileAt('char'));await click('dialog button[value=cancel]');
+ assert.equal(await p.evaluate(()=>JSON.stringify(project().characters)),old);
+ await chooseZip(fileAt('exchange/zip70'));await confirm();await p.waitForFunction(()=>project().characters.some(c=>c.name==='架空人物'));
+ await p.reload();await p.waitForSelector('[data-v2=importCharZip]');
+ const verify=await p.evaluate(async()=>{
+ const list=project().characters.slice(-3),c=list.find(x=>x.name==='架空人物');
+ const photos=list.flatMap(x=>x.refs);
+ for(const src of photos){const im=new Image();im.src=src;await im.decode()}
+ return [Object.values(FIELDS).flat().filter((key,i)=>c.v2.fields[key]?.value===(i===33?'#123456':'試験'+i)).length,c.color,c.v2.tags.length,c.v2.favorite,photos.length,new Set(photos).size,c.v2.palette[0].hex]
+ });
+ assert.deepEqual(verify,[70,'#123456',2,true,2,2,'#123456']);
+ await chooseZip(fileAt('exchange/single'));await confirm();
+ assert.ok(await p.evaluate(()=>{const list=project().characters,z=list.at(-1);return z.name.includes('取込')&&z.refs.length===1&&list.some(x=>x.id!==z.id&&x.refs[0]===z.refs[0])}));
+ assert.equal(await p.evaluate(()=>JSON.stringify(project().characters.slice(0,-4))),old);
+ console.log('PASS real native full, single and 70-field ZIP, two decodable images, tags, palette, cancel, duplicate isolation and reload');
+}
+assert.ok(await p.evaluate(async()=>{
+ const before=JSON.stringify(state);
+ const person=makeChar('ZIPテスト');person.v2=extraCharacter(person);
+ const own=await prepareCharacterArchive(await zipRead(zipStore({'character.json':JSON.stringify(person)})));
+ if(own.items.length!==1||own.items[0].name!==person.name||own.items[0].id===person.id)return false;
+ const files={'manifest.json':utf8.encode(JSON.stringify({app:'CHARACTER BASE',formatVersion:2,files:[]})),'data.json':utf8.encode(JSON.stringify({formatVersion:2,stores:{characters:[{id:'new',name:'試験',mainAssetId:'missing'}]}}))};
+ try{await prepareCharacterArchive(files);return false}catch(e){return JSON.stringify(state)===before&&e.message.includes('画像')}
+}));
+console.log('PASS own character ZIP and missing image rejection without mutation');
+assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);server.close();process.exitCode=1});

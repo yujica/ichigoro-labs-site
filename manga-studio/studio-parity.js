@@ -1,13 +1,99 @@
 'use strict';
 // Independent workflow extensions. Existing workspace records remain the source of truth.
+const archiveKeys=new Map('reading nickname intro catchcopy age birthday gender species height weight job affiliation residence family hobby skill ability likes dislikes free hairStyle hairColor bangs eyeShape eyeColor face skin bodyType headRatio outfit outfitVariations accessory extra imageColors silhouette mustKeep mustNot voice motion personality strengths weaknessTrait weakPoint complex values belief desire fear dream lifeGoal principle emotion stress treatOthers past trauma contradiction growth firstPerson secondPerson speechStyle catchphrase ending oftenWords neverWords lineHappy lineAngry lineSad callOthers lineSamples'.split(' ').map((key,i)=>[key,Object.values(FIELDS).flat()[i]]));
+async function prepareCharacterArchive(files){
+ const p=project(),items=[],unknown=new Set();
+ let warnings=0,scaled=0;
+ const check=(test,reason='人物ZIPの構成が正しくありません')=>{if(!test)throw Error(reason)};
+ const readJson=name=>{check(Object.hasOwn(files,name));return JSON.parse(utf8d.decode(files[name]))};
+ if(files['character.json']){
+  const raw=readJson('character.json');check(typeof raw?.name==='string'&&raw.name.trim());
+  const person=normalize({projects:[{id:p.id,characters:[raw]}],active:p.id}).projects[0].characters[0];
+  items.push(person)
+ }else{
+  const m=readJson('manifest.json'),data=readJson('data.json'),s=data.stores;
+  check(m.app==='CHARACTER BASE'&&m.formatVersion===2&&data.formatVersion===2&&Array.isArray(s?.characters)&&Array.isArray(m.files),'CHARACTER BASE形式2の人物ZIPを選んでください。');
+  check(s.characters.length&&s.characters.length<=200);
+  const tags=new Map((s.tags||[]).map(t=>[t.id,textLimit(t.name,200)]));
+  const assetFiles=new Map(m.files.map(x=>[x.assetId,x.original]));
+  const assets=new Map((s.assets||[]).map(x=>[x.id,x])),images=new Map(),seen=new Set();
+  const tagNames=row=>(row.tagIds||[]).map(k=>tags.get(k)).filter(Boolean).slice(0,200);
+  const unsupported=Object.keys(s).filter(k=>!['characters','character_settings','tags','assets','asset_links','app_settings'].includes(k)&&Array.isArray(s[k])&&s[k].length);
+  warnings+=unsupported.reduce((n,k)=>n+s[k].length,0);
+  for(const row of s.characters){
+   check(typeof row.name==='string'&&row.name.trim()&&row.name.length<=150&&typeof row.id==='string'&&row.id&&!seen.has(row.id));seen.add(row.id);
+   const c=makeChar(row.name);c.v2=extraCharacter(c);c.v2.favorite=!!row.favorite;c.v2.tags=tagNames(row);
+   for(const x of s.character_settings||[]){
+    if(x.characterId!==row.id)continue;
+    if(x.variantId||x.worldId){warnings++;continue}
+    const key=archiveKeys.get(x.fieldKey);
+    if(!key){warnings++;continue}
+    check(typeof x.value==='string'&&x.value.length<=30000&&!Object.hasOwn(c.v2.fields,key),'設定の重複または未対応の値があります。');
+    if(x.fieldKey==='imageColors'&&x.value){
+     const palette=JSON.parse(x.value);check(Array.isArray(palette)&&palette.length<=100&&palette.every(x=>/^#[0-9a-f]{6}$/i.test(x.hex)),'未対応のカラーパレットです。');
+     c.v2.palette=palette.map(x=>({hex:x.hex,name:textLimit(x.name,100)}));x.value=palette[0]?.hex||''
+    }
+    c.v2.fields[key]={value:x.value,status:x.locked?'locked':x.status==='confirmed'?'confirmed':'draft'};
+    const link=profileLinks.get(key);if(link)c[link]=x.value.slice(0,link==='role'?100:20000);
+    if(key==='イメージカラー'&&/^#[0-9a-f]{6}$/i.test(x.value))c.color=x.value
+   }
+   const linked=(s.asset_links||[]).filter(x=>x.targetType==='character'&&x.targetId===row.id).sort((a,b)=>a.order-b.order);
+   const ids=new Set([row.mainAssetId,...linked.map(a=>a.assetId)].filter(Boolean));
+   for(const assetId of ids){
+    const a=assets.get(assetId),path=assetFiles.get(assetId);
+    check(a&&typeof path==='string'&&Object.hasOwn(files,path),'画像ファイルが不足しています。');
+    if(!images.has(assetId)){
+     const bytes=files[path];check(['image/jpeg','image/png','image/webp'].includes(a.mimeType)&&bytes.length<=20*1024*1024,'未対応の画像形式または容量です。');
+     if(bytes.length>=1050000)scaled++;
+     images.set(assetId,await resizeImage(new File([bytes],'reference',{type:a.mimeType})))
+    }
+    const image=images.get(assetId);
+    if(assetId===row.mainAssetId)c.refs.push(image);
+    else c.v2.materials.push(createRecord(textLimit(a.name,300)||'人物素材','',{image,category:textLimit(a.category,100),memo:textLimit(a.memo),tags:tagNames(a),characterId:c.id}))
+   }
+   check(c.v2.materials.length<=200,'人物ごとの素材数が上限を超えています。');
+   items.push(c)
+  }
+  warnings+=assets.size-images.size
+ }
+ const usedNames=new Set(p.characters.map(c=>c.name));
+ for(const c of items){
+  const name=c.name;let n=1;
+  while(usedNames.has(c.name))c.name=name.slice(0,130)+'（取込 '+n+++'）';
+  usedNames.add(c.name);c.id=id();for(const a of c.v2.materials)a.characterId=c.id;
+  for(const key of Object.keys(c.v2.fields))if(!Object.values(FIELDS).flat().includes(key)&&!state.v2.customFields.some(x=>x.name===key))unknown.add(key)
+ }
+ return {items,warnings,scaled,apply(choices={}){
+  check(project()===p,'作品が切り替わりました。');
+  const chosen=items.filter((_,i)=>choices['row'+i]!=='skip');
+  const extra=[...unknown].filter(key=>chosen.some(c=>Object.hasOwn(c.v2.fields,key)));
+  check(p.characters.length+chosen.length<=200&&state.v2.customFields.length+extra.length<=100,'人物数または独自項目数の上限を超えます。');
+  state.v2.customFields.push(...extra.map(name=>({name,group:'profile'})));p.characters.push(...chosen);return chosen.length
+ }}
+}
+async function importCharacterArchive(){
+ const [f]=await filePick('.zip');if(!f)return;
+ try{
+  const plan=await prepareCharacterArchive(await zipRead(f));
+  const summary=plan.items.map((c,i)=>'<label class="field">'+esc(c.name)+' ・ 設定 '+Object.keys(c.v2.fields).length+' 件 ・ 画像 '+(c.refs.length+c.v2.materials.length)+' 枚<select name="row'+i+'"><option value="add">新しい人物として追加</option><option value="skip">取り込まない</option></select></label>').join('');
+  const answer=await dialog('人物ZIPの取り込み','<p>選んだ人物を現在の作品に追加します。同名の場合は別名を付けます。既存の人物は変更しません。</p>'+summary+(plan.warnings?'<p>対象外の記録・素材が '+plan.warnings+' 件あります。作品、相関図、派生、世界線、履歴などは移行されません。</p>':'')+(plan.scaled?'<p>大きな画像 '+plan.scaled+' 枚を端末用に圧縮します。</p>':''));
+  if(!answer)return;
+  if(await commitCastPlan(plan,answer)){cid=plan.items.find((_,i)=>answer['row'+i]!=='skip').id;render();toast('人物と画像を追加しました')}
+ }catch(err){toast('取り込みを中止しました。'+err.message,5500)}
+}
+
 const priorExtraCharacter=extraCharacter;
-extraCharacter=function(c,raw=c.v2){const v=priorExtraCharacter(c,raw);for(const group of ['variants','worlds'])for(const item of v[group]){
+extraCharacter=function(c,raw=c.v2){const v=priorExtraCharacter(c,raw);v.palette=listLimit(raw?.palette,100).map(x=>({hex:hex(x.hex),name:textLimit(x.name,100)}));for(const group of ['variants','worlds'])for(const item of v[group]){
  const original=raw?.[group]?.find(x=>x.id===item.id);item.fields=Object.fromEntries(Object.entries(record(original?.fields)).filter(([k])=>!['__proto__','constructor','prototype'].includes(k)).slice(0,500).map(([k,x])=>[k.slice(0,120),{value:textLimit(x?.value),status:['draft','confirmed','locked'].includes(x?.status)?x.status:'draft'}]));
 }return v};
 const priorExtraChapter=extraChapter;
 extraChapter=function(c,raw=c.v2){const v=priorExtraChapter(c,raw);v.adopted=v.plot.some(x=>x.id===raw?.adopted)?raw.adopted:'';return v};
 const priorDetails=renderDetails;
 renderDetails=function(){priorDetails();if(!character())return;const v=character().v2;const top=$('#xCharSelect')?.closest('.surface');if(top)top.insertAdjacentHTML('beforeend','<div class="actions" style="margin-top:10px">'+vb('人物ZIPを取り込む','importCharZip')+'</div>');
+if(X('castColorPicker')){
+ const colors=v.palette||[];
+ X('castColorPicker').closest('label').insertAdjacentHTML('afterend','<div class="actions">'+colors.map((x,i)=>vb('<span style="display:inline-block;width:14px;height:14px;background:'+hex(x.hex)+'"></span> '+esc(x.name||x.hex),'setSwatch','data-index="'+i+'" '+(v.fields['イメージカラー']?.status==='locked'?'disabled':''))).join('')+vb('配色を編集','editPalette',v.fields['イメージカラー']?.status==='locked'?'disabled':'')+'</div>')
+}
 if(['variants','worlds'].includes(routeDetail)){$('#app').insertAdjacentHTML('beforeend',section('独立した設定・比較','<p class="muted">基準プロフィールは変えず、派生ごとの設定を編集できます。</p><div class="stack">'+v[routeDetail].map(a=>cardRecord({...a,status:(Object.keys(a.fields||{}).length)+' 設定'},vb('詳細設定を編集','branchEdit',xid(a.id),'primary')+vb('基準と比較','branchCompare',xid(a.id))+vb('基準に反映','branchApply',xid(a.id)))).join('')+'</div>'+vb('基準から派生を作る','branchNew','','primary')))}
 };
 const priorEnhanceStory=enhanceStory;
@@ -34,7 +120,14 @@ case'branchNew':{if(!c||!['variants','worlds'].includes(routeDetail))return;cons
 case'branchEdit':{if(!branch)return;const fields=Object.keys(FIELDS).flatMap(g=>[...FIELDS[g],...state.v2.customFields.filter(x=>x.group===g).map(x=>x.name)]);const r=await dialog(branch.title+' — 独立プロフィール',fields.map((f,i)=>'<label class="field">'+esc(f)+'<textarea name="field'+i+'" '+(branch.fields?.[f]?.status==='locked'?'readonly':'')+'>'+esc(branch.fields?.[f]?.value||'')+'</textarea></label>').join(''));if(!r)return;branch.fields=branch.fields||{};for(const [i,f]of fields.entries())if(branch.fields[f]?.status!=='locked')branch.fields[f]={value:r['field'+i],status:branch.fields[f]?.status||'draft'};break}
 case'branchCompare':if(branch)await dialog('基準と派生の差分','<pre style="white-space:pre-wrap">'+esc([...new Set([...Object.keys(c.v2.fields),...Object.keys(branch.fields||{})])].filter(f=>(c.v2.fields[f]?.value||'')!==(branch.fields?.[f]?.value||'')).map(f=>f+'\n基準：'+(c.v2.fields[f]?.value||'未設定')+'\n派生：'+(branch.fields?.[f]?.value||'未設定')).join('\n\n')||'差分なし')+'</pre>');return;
 case'branchApply':if(!branch||!await confirmDelete('固定済み項目を保護し、派生の値を基準プロフィールに反映しますか？'))return;for(const [f,x]of Object.entries(branch.fields||{}))if(c.v2.fields[f]?.status!=='locked'&&x.value!==c.v2.fields[f]?.value){c.v2.history.unshift(createRecord(f,c.v2.fields[f]?.value||'',{memo:'派生から反映：'+branch.title}));c.v2.fields[f]={value:x.value,status:'draft'}}break;
-case'importCharZip':{const [f]=await filePick('.zip');if(!f)return;try{const files=await zipRead(f),raw=JSON.parse(utf8d.decode(files['character.json']));if(!raw?.name||typeof raw.name!=='string')throw Error('format');const z=normalize({projects:[{...p,characters:[raw]}],active:p.id}).projects[0].characters[0];if(!await confirmDelete(z.name+' を新規人物として追加しますか？'))return;z.id=id();p.characters.push(z);cid=z.id}catch{toast('当工房の人物ZIP形式ではありません');return}break}
+case'setSwatch':{const sw=c.v2.palette?.[Number(e.dataset.index)],picker=X('castColorPicker');if(!sw||!picker||picker.disabled)return;picker.value=sw.hex;for(const type of ['input','change'])picker.dispatchEvent(new Event(type,{bubbles:true}));return}
+case'editPalette':{
+ if(!c||c.v2.fields['イメージカラー']?.status==='locked')return;
+ const r=await dialog('人物の配色','<label class="field">1行ごとにカラーコードと色名を入力<textarea name="colors" rows="8" placeholder="#123456 夜空">'+esc((c.v2.palette||[]).map(x=>x.hex+' '+x.name).join('\n'))+'</textarea></label>');
+ if(!r)return;const rows=r.colors.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ if(rows.length>100||rows.some(x=>!/^#[a-f0-9]{6}(?:\s.{0,100})?$/i.test(x))){toast('6桁のカラーコードと任意の色名を100行以内で入力してください');return}
+ c.v2.palette=rows.map(x=>({hex:x.slice(0,7),name:x.slice(7).trim()}));break}
+case'importCharZip':await importCharacterArchive();return;
 case'restoreTrash':{const t=state.v2.trash.find(x=>x.id===k);if(!t)return;if(!['project','chapter','character'].includes(t.kind))return priorXact(e);const dest=state.projects.find(x=>x.id===t.projectId);if(t.kind==='project'){const z=normalize({projects:[t.payload],active:t.payload.id}).projects[0];if(state.projects.some(x=>x.id===z.id)){toast('同じIDの作品が存在します');return}state.projects.push(z);state.active=z.id;cid='';chapterId='';pageId=''}else if(!dest){toast('先に元の作品を復元してください');return}else if(t.kind==='chapter'){const z=normalize({projects:[{...dest,chapters:[t.payload]}],active:dest.id}).projects[0].chapters[0];if(dest.chapters.some(x=>x.id===z.id)){toast('同じIDの話が存在します');return}dest.chapters.push(z)}else{const raw=t.payload.character||t.payload,z=normalize({projects:[{...dest,characters:[raw]}],active:dest.id}).projects[0].characters[0];if(dest.characters.some(x=>x.id===z.id)){toast('同じIDの人物が存在します');return}dest.characters.push(z);const ids=new Set(dest.characters.map(x=>x.id));for(const r of t.payload.relations||[])if(ids.has(r.from)&&ids.has(r.to)&&!dest.relations.some(x=>x.id===r.id))dest.relations.push(r)}state.v2.trash=state.v2.trash.filter(x=>x.id!==k);break}
 default:return priorXact(e)
 }done()};
