@@ -36,7 +36,7 @@ await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#dossier
 assert.ok(await p.evaluate(()=>project().characters.find(c=>c.id==='qa-one').v2.fields['年齢'].status==='locked'));
 console.log('PASS wide/long CSV, multi-line quoting, custom fields, scoped export, TXT, preview, cancellation and locked/blank protection');
 if(process.env.EXCHANGE_DIR){
- const folder=process.env.EXCHANGE_DIR,read=ext=>fs.readFileSync(path.join(folder,fs.readdirSync(folder).find(f=>f.endsWith(ext))),'utf8');
+ const folder=process.env.EXCHANGE_DIR,read=ext=>fs.readFileSync(path.join(folder,fs.readdirSync(folder).find(f=>f.startsWith('キャラ設定_全キャラ_')&&f.endsWith(ext))),'utf8');
  const result=await p.evaluate((csv,txt)=>{
  const a=parseCastExchange(csv),b=parseCastExchange(txt);
  const source=csvParse(csv.replace(/^\ufeff/,''));

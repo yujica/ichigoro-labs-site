@@ -120,6 +120,40 @@ if(native){
  await selectFile();await p.select('[name=take1]','skip');await p.select('[name=take2]','yes');await confirm();
  assert.ok(await p.evaluate(()=>chapter().pages.length===2&&chapter().pages[1].v2.versions[0].type==='image'&&!chapter().pages[1].v2.adopted.image));
  console.log('PASS Blocking handoff, no official overwrite, preserved board, two-page return and duplicate rejection');
+ await go('settings');
+ const folder=path.join(native,'exchange/draft17'),input=path.join(folder,fs.readdirSync(folder).find(x=>x.endsWith('.json')));
+ const [chooser17]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await chooser17.accept([input]);
+ await p.waitForSelector('#draftCounts',{timeout:5000});await confirm();await p.waitForSelector('#paper');
+ const check17=()=>p.evaluate(()=>{
+  const b=page().board,pn=b.panels[0],f=pn.figures[0],v=pn.v2;
+  return [project().characters.length,b.panels.length,b.customRects[0][0]>b.customRects[1][0],pn.figures.length,f.pose,f.flipped,f.v2.outfit,f.v2.lookAt===pn.figures[1].characterId,v.camera,v.backdrop,v.bubbles[0].text,v.bubbles[0].speaker===f.characterId,v.effects[0].text,b.panels[1].v2.parts[0].kind,b.panels[2].figures[0].pose]
+ });
+ const expected=[2,3,true,2,'指さす',true,'青い上着',true,'high','focus','見て！',true,'キラ','目元','走る'];
+ assert.deepEqual(await check17(),expected);await p.reload();await p.waitForSelector('#paper');assert.deepEqual(await check17(),expected);
+ await p.evaluate(()=>{figureId=panel().figures[0].id;render()});
+ await fill('[data-boardfield="figure.outfit"]','緑の上着');await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
+ expected[6]='緑の上着';assert.deepEqual(await check17(),expected);
+ const edited=await p.evaluate(()=>editableFile());
+ fs.writeFileSync(path.join(out,'studio-editable.json'),JSON.stringify(edited));
+ assert.ok(await p.evaluate(()=>{const r=editableFile(),z=readEditable(r);if(z.p.chapters[0].pages[0].board.panels[0].figures[0].v2.outfit!=='緑の上着')return false;r.project.pageOrder.push(r.project.pageOrder[0]);try{readEditable(r);return false}catch{return true}}));
+ console.log('PASS editable draft: native import, right-to-left panels, pose, dialogue, speaker, SFX, parts, gaze, outfit, camera, export, reload and malformed file rejection');
+ await go('inbox');await click('[data-v2=pasteDraft]');await fill('dialog [name=draft]',fs.readFileSync(path.join(folder,'test.md'),'utf8'));
+ await click('dialog button[value=ok]');await p.waitForSelector('#draftCounts',{timeout:5000});await confirm();await p.waitForSelector('#paper');
+ expected[6]='青い上着';assert.deepEqual(await check17(),expected);
+ await p.reload();await p.waitForSelector('#paper');assert.deepEqual(await check17(),expected);
+ const totals=await p.evaluate(()=>{
+  const poses=Object.keys(draftPoses),frames=new Set(),canvas=document.createElement('canvas');canvas.width=260;canvas.height=300;
+  const ctx=canvas.getContext('2d');
+  for(const pose of poses){
+   const d={format:'mmb-name-draft',version:1,pages:[{page:1,rows:[{panels:[{figures:[{pose}]}]}]}]};
+   const f=readEditable(parseDraftInput(JSON.stringify(d))).p.chapters[0].pages[0].board.panels[0].figures[0];
+   if(f.pose!==draftPoses[pose]||!Object.values(f.joints).flat().every(Number.isFinite))throw Error(pose);
+   ctx.clearRect(0,0,260,300);drawFigure(ctx,f,{x:0,y:0,w:260,h:300},false);frames.add(canvas.toDataURL())
+  }
+  return [poses.length,frames.size]
+ });
+ assert.deepEqual(totals,[54,54]);
+ console.log('PASS native AI draft paste, native conversion comparison, reload and 54 distinct rendered poses');
 }
 assert.ok(await p.evaluate(async()=>{
  const before=JSON.stringify(state);

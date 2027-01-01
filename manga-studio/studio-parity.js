@@ -309,6 +309,10 @@ case'editPalette':{
  if(!r)return;const rows=r.colors.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(rows.length>100||rows.some(x=>!/^#[a-f0-9]{6}(?:\s.{0,100})?$/i.test(x))){toast('6桁のカラーコードと任意の色名を100行以内で入力してください');return}
  c.v2.palette=rows.map(x=>({hex:x.slice(0,7),name:x.slice(7).trim()}));break}
+case'openEditable':await openEditable();return;
+case'inboxDraft':{const row=p.v2.inbox.find(x=>x.id===k);if(row)await openEditable(row.text);return}
+case'pasteDraft':{const r=await dialog('コマ割りの設計メモ','<label class="field">AIの回答または下書きJSON<textarea rows="12" name="draft" placeholder="mmb-name-draft 形式1" required></textarea></label>');if(r)await openEditable(r.draft);return}
+case'saveEditable':await saveEditable();return;
 case'receiveNames':await receiveNames();return;
 case'sendNames':{
  if(!await confirmDelete('この話の全ページを、編集中のコマ割りから画像と作画指示に変換します。人物設定を含むため共有前に内容を確認してください。'))return;
@@ -472,4 +476,254 @@ async function receiveNames(){
   finally{busy.removeEventListener('cancel',prevent);buttons.forEach(b=>b.disabled=false);busy.close('cancel')}
   pageId=next[rows[0].n-1].id;verType='image';location.hash='versions';render();toast('画像ネームの候補に追加しました')
  }catch(e){toast('取り込み中止　'+e.message,5500)}
+}
+
+const draftParts='face-front face-front3q face-side face-back3q face-back eyes mouth icon-face hand-open hand-fist hand-point hand-grab foot-side foot-front'.split(' ');
+const draftViews={front:'正面',front3q:'斜め前',side:'横',back3q:'斜め後ろ',back:'後ろ'};
+const draftPoses={stand:'立つ',walk:'歩く',run:'走る','sit-chair':'座る',wave:'手を振る',point:'指さす',squat:'しゃがむ'};
+const draftBgs={blank:'white',gradient:'fade',beta:'black',speed:'focus',tone:'dots',silhouette:'shadow'};
+function poseAngles(v){
+ const add=(pt,len,deg)=>[pt[0]+len*Math.sin(deg*Math.PI/180),pt[1]+len*Math.cos(deg*Math.PI/180)];
+ const a=k=>clamp(v[k]??0,-360,360),j=clone(defaultJoints);
+ j.neck=add(j.hip,.51*clamp(v.torsoLen??1,.5,1.5),180-a('torso'));
+ j.head=add(j.neck,.25,180-a('neck')-a('torso'));
+ for(const [side,t] of [['L',-1],['R',1]]){
+  const k=side.toLowerCase(),arm=t*a('shoulder'+side),leg=t*a('hip'+side);
+  j[k+'s']=add(j.neck,.22,85*t-a('torso'));
+  j[k+'e']=add(j[k+'s'],.32,arm);j[k+'h']=add(j[k+'e'],.30,arm+t*a('elbow'+side));
+  j[k+'k']=add(j.hip,.46*clamp(v.thighLen??1,.6,1.4),leg);j[k+'k'][0]+=.1*t;
+  j[k+'f']=add(j[k+'k'],.44,leg+t*a('knee'+side))
+ }
+ return j
+}
+function readEditable(raw){
+ const check=x=>{if(!x)throw Error('編集用の作品・ページ・コマ・人物の情報を確認してください')};
+ const z=raw?.project;
+ check(z?.schemaVersion===2&&Array.isArray(z.characters)&&z.characters.length<=200&&Array.isArray(z.pageOrder)&&z.pageOrder.length&&z.pageOrder.length<=300);
+ const p=makeProject(textLimit(z.name,150)||'コマ割り'),ch=p.chapters[0],cast=new Map(),members=new Set(),panelKeys=new Set();
+ ch.pages=[];let warnings=0;
+ const get=(obj,key)=>{check(typeof key==='string'&&obj&&Object.hasOwn(obj,key)&&obj[key]?.id===key);return obj[key]};
+ for(const r of z.characters){
+  check(typeof r.id==='string'&&r.id&&!cast.has(r.id));
+  const c=makeChar(textLimit(r.name,150)||'人物 '+(cast.size+1),'',colors[cast.size%colors.length]);
+  c.appearance=textLimit(r.look,20000);c.v2=extraCharacter(c);cast.set(r.id,c);p.characters.push(c)
+ }
+ const ref=k=>cast.get(k)?.id||'';
+ const pages=new Set();
+ for(const key of z.pageOrder){
+  const src=get(z.pages,key),pg=makePage(String(Number(src.no)||ch.pages.length+1)+'ページ');
+  check(!pages.has(key)&&Number.isFinite(src.width)&&src.width>0&&Number.isFinite(src.height)&&src.height>0&&Array.isArray(src.panelIds)&&src.panelIds.length&&src.panelIds.length<=40);pages.add(key);
+  const b=pg.board;b.panels=[];b.customRects=[];pg.v2=extraPage(pg);pg.v2.notes='原稿サイズ '+src.width+' × '+src.height;
+  for(const pid of src.panelIds){
+   const srcPanel=get(z.panels,pid),points=srcPanel.points,pn=makePanel();
+   check(!panelKeys.has(pid)&&srcPanel.pageId===key&&Array.isArray(points)&&points.length>=3&&points.length<=64&&points.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));
+   panelKeys.add(pid);
+   const xs=points.map(t=>t.x),ys=points.map(t=>t.y),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+   check(w>0&&h>0);
+   const quad=points.map(q=>[clamp((q.x-x)/w,0,1),clamp((q.y-y)/h,0,1)]);
+   if(!validQuad(quad))warnings++;
+   b.customRects.push(safeRect([x/src.width,y/src.height,w/src.width,h/src.height]));
+   pn.scene=textLimit(srcPanel.textName,20000);
+   const v=pn.v2=extraPanel(pn,{backdrop:draftBgs[srcPanel.bg],overflow:srcPanel.allowOverflow,locked:srcPanel.locked,corners:quad,border:srcPanel.frame==='none'?0:3});
+   v.camera=textLimit(srcPanel.camera,60);
+   check(Array.isArray(srcPanel.memberIds)&&srcPanel.memberIds.length<=280);
+   for(const mid of srcPanel.memberIds){
+    check(!members.has(mid));members.add(mid);
+    const group=['figures','parts','bubbles'].find(k=>Object.hasOwn(z[k]||{},mid));if(!group){warnings++;continue}
+    const o=get(z[group],mid);check(o.panelId===pid&&o.pageId===key&&Number.isFinite(o.x)&&Number.isFinite(o.y));
+    const pos={x:clamp((o.x-x)/w,.01,.99),y:clamp((o.y-y)/h,.01,.99)};
+    if(group==='figures'){
+     const c=cast.get(o.characterId),f=makeFigure(c?.id||'',c?.color||colors[0]);
+     f.pose=draftPoses[o.pose?.preset]||'立つ';f.joints=o.pose?.joints?poseAngles(o.pose.joints):clone(poseLibrary[f.pose]);
+     Object.assign(f,pos,{flipped:!!o.flipX,rotation:clamp(o.rotation??0,-180,180),scale:clamp((o.scale??1)*380/Math.min(w,h),.2,2.5)});
+     f.v2=extraFigure(f,{facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing});
+     pn.figures.push(f)
+    }else if(group==='parts'){
+     const kind=PARTS[draftParts.indexOf(o.kind)];if(!kind){warnings++;continue}
+     v.parts.push({...pos,id:id(),kind,characterId:ref(o.characterId),scale:clamp(o.scale??1,.1,3),rotation:clamp(o.rotation??0,-180,180),flip:!!o.flipX})
+    }else{
+     check(Number.isFinite(o.w)&&Number.isFinite(o.h));
+     const at={id:id(),x:clamp(pos.x+.5*o.w/w,.02,.98),y:clamp(pos.y+.5*o.h/h,.02,.98),text:textLimit(o.dialogue||o.text,o.shape==='sfx'?200:1000)};
+     if(o.shape==='sfx')v.effects.push({...at,size:28,rotation:o.sfxStyle==='slant'?-15:0,vertical:false});
+     else v.bubbles.push({...at,speaker:ref(o.speakerId),shape:({rect:'rect',jagged:'burst',cloud:'thought'})[o.shape]||'round',w:clamp(o.w/w,.12,.96),h:clamp(o.h/h,.08,.93),size:16,vertical:o.h>o.w,flip:!!o.flipX,tail:o.tailType!=='none'})
+    }
+   }
+   check(pn.figures.length<=20&&v.parts.length<=100&&v.effects.length<=80&&v.bubbles.length<=80);
+   b.panels.push(pn)
+  }
+  ch.pages.push(pg)
+ }
+ return {p,warnings}
+}
+function jointAngles(j){
+ const angle=(a,b)=>Math.atan2(j[b][0]-j[a][0],j[b][1]-j[a][1])*180/Math.PI;
+ const wrap=x=>Math.round(((x+540)%360-180)*100)/100;
+ const torso=wrap(180-angle('hip','neck')),v={torso,neck:wrap(180-angle('neck','head')-torso),headTurn:0,torsoLen:Math.hypot(j.hip[0]-j.neck[0],j.hip[1]-j.neck[1])/.51,thighLen:1};
+ for(const [k,t] of [['l',-1],['r',1]]){
+  const side=k.toUpperCase(),arm=angle(k+'s',k+'e'),leg=angle('hip',k+'k');
+  v['shoulder'+side]=wrap(t*arm);v['elbow'+side]=wrap(t*(angle(k+'e',k+'h')-arm));
+  v['hip'+side]=wrap(t*leg);v['knee'+side]=wrap(t*(angle(k+'k',k+'f')-leg))
+ }
+ return v
+}
+function editableFile(){
+ const p=project(),ch=chapter(),time=Date.now(),uid=kind=>kind+'_'+id().replaceAll('-','').slice(0,16);
+ const z={schemaVersion:2,id:uid('prj'),name:p.name.endsWith(' '+ch.title)?p.name:p.name+' '+ch.title,createdAt:time,updatedAt:time,characters:[],pages:{},pageOrder:[],panels:{},figures:{},parts:{},bubbles:{}};
+ const refs=new Map(),reverse=(m,v)=>Object.keys(m).find(k=>m[k]===v);
+ for(const [i,c] of p.characters.entries()){
+  const key=uid('chr');refs.set(c.id,key);z.characters.push({id:key,label:(i>=26?String.fromCharCode(64+Math.floor(i/26)):'')+String.fromCharCode(65+i%26),name:c.name,look:c.appearance||''})
+ }
+ for(const [n,pg] of ch.pages.entries()){
+  const pageId=uid('pg'),q={id:pageId,aspectId:'9:16',width:1000,height:1778,no:n+1,panelIds:[],layerOrder:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
+  for(const [i,pn] of pg.board.panels.entries()){
+   const r=rectFor(i,pg.board),sx=q.width/PW,sy=q.height/PH,point=(x,y)=>({x:Math.round((r.x+x*r.w)*sx),y:Math.round((r.y+y*r.h)*sy)});
+   const panelId=uid('pnl'),v=pn.v2,o={id:panelId,pageId,points:(v.corners||[[0,0],[1,0],[1,1],[0,1]]).map(([x,y])=>point(x,y)),memberIds:[],allowOverflow:v.overflow,locked:v.locked,textName:pn.scene||'',camera:v.camera||undefined,bg:reverse(draftBgs,v.backdrop),frame:v.border===0?'none':undefined};
+   z.panels[panelId]=o;q.panelIds.push(panelId);
+   function add(group,kind,item){const id=uid(kind);z[group][id]={id,pageId,panelId,locked:false,...item};o.memberIds.push(id);q.layerOrder.push(id)}
+   for(const f of pn.figures){
+    add('figures','fig',{...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
+   }
+   for(const a of v.parts){
+    const kind=draftParts[PARTS.indexOf(a.kind)];if(!kind)throw Error('対応外のパーツがあります。ページ設定JSONで保存してください。');
+    add('parts','prt',{...point(a.x,a.y),characterId:refs.get(a.characterId)||null,kind,scale:a.scale,rotation:a.rotation,flipX:a.flip})
+   }
+   function bubble(b,sound){
+    const w=b.w||.24,h=b.h||.16;
+    add('bubbles',sound?'sfx':'bub',{...point(b.x-w/2,b.y-h/2),w:w*r.w*sx,h:h*r.h*sy,tail:point(b.x+(b.flip?.45:-.45)*w,b.y+.7*h),tailType:b.tail?'normal':'none',shape:sound?'sfx':({burst:'jagged',thought:'cloud',rect:'rect'})[b.shape]||'ellipse',flipX:!!b.flip,speakerId:refs.get(b.speaker)||null,text:'',dialogue:b.text||'',sfxStyle:sound?'bold':undefined})
+   }
+   for(const a of v.bubbles)bubble(a,false);
+   if(pn.bubble)bubble({x:pn.bubbleX,y:pn.bubbleY,text:pn.bubble,tail:true});
+   for(const a of v.effects)bubble(a,true)
+  }
+ }
+ return {app:'manga-name-tool',appVersion:'1.37.0',exportedAt:when(),from:'ichigoro-manga-studio',project:z}
+}
+async function openEditable(rawText){
+ const file=typeof rawText==='string'?new File([rawText],'draft.txt'):(await filePick('.json,.md,.txt,application/json,text/plain,text/markdown'))[0];if(!file)return;
+ try{
+  if(storageBlocked||file.size>30000000||state.projects.length>=100)throw Error('容量と作品数を確認してください');
+  const {p,warnings}=readEditable(parseDraftInput(await file.text()));
+  const pages=p.chapters[0].pages,panels=pages.flatMap(pg=>pg.board.panels);
+  const name=p.name;let i=1;while(state.projects.some(x=>x.name===p.name))p.name=name.slice(0,130)+'（取込 '+i+++'）';
+  if(!await dialog('コマ割りの下書き','<p>新しい作品「'+esc(p.name)+'」を開きます。</p><p id="draftCounts">'+pages.length+' ページ ／ '+panels.length+' コマ ／ 登場人物 '+p.characters.length+' 人 ／ 人形 '+panels.reduce((n,pn)=>n+pn.figures.length,0)+' 体</p><p>原稿は漫画工房の用紙比率になります。関節・吹き出し・重なり順は近似で、元の参照画像は移しません。未対応の形や部品は '+warnings+' 件です。</p>'))return;
+  const old=state.projects,active=state.active,busy=X('dialog'),prevent=e=>e.preventDefault(),buttons=[...busy.querySelectorAll('button')];
+  X('dialogContent').textContent='コマ割りを保存しています…';buttons.forEach(b=>b.disabled=true);busy.addEventListener('cancel',prevent);busy.showModal();
+  try{state.projects=old.concat(p);state.active=p.id;hydrate();if(!await flush())throw Error('保存に失敗しました')}
+  catch(e){state.projects=old;state.active=active;throw e}
+  finally{busy.removeEventListener('cancel',prevent);buttons.forEach(b=>b.disabled=false);busy.close('cancel')}
+  cid=chapterId=pageId=figureId=selectedOverlay='';panelIndex=0;undoBoard=[];redoStack=[];boardMode='normal';boardPanelTab='objects';location.hash='board';render()
+ }catch(e){toast('取り込みを中止しました。'+e.message,6000)}
+}
+async function saveEditable(){
+ if(!await confirmDelete('この話を9:16の編集用JSONに変換します。人物名・外見・セリフを含みます。関節や位置は近似で、画像・参照素材は含みません。原本は設定のZIPで保存してください。'))return;
+ try{download(fileName(chapter().title)+'_コマ割り.json',JSON.stringify(editableFile()))}catch(e){toast(e.message,5000)}
+}
+
+// Local skeleton presets. Angles are relative to each limb's previous segment.
+const actingPresets=[
+ ['hands-hips','腰に手',52,-99,52,-99],
+ ['arms-crossed','腕組み',10,-121,6,-116],
+ ['raise-hand','挙手',9,3,162,14],
+ ['look-back','振り返る',30,-50,16,10,-18,32],
+ ['bow','お辞儀',24,-29,16,-13,49,10],
+ ['pocket','ポケットに手',23,-58,28,-64],
+ ['scratch-head','頭をかく',7,2,99,135,6,12],
+ ['hand-mouth','口元に手',8,4,-16,-140],
+ ['hands-together','手を合わせる',12,-133,12,-133],
+ ['hands-behind','後ろで手を組む',-8,-32,-8,-32],
+ ['lean-wall','壁にもたれる',80,58,23,-65,-14,5,15,-8,-9,20],
+ ['stretch','伸び',150,18,150,18,-5,-8,12,0,12,0],
+ ['jump','ジャンプ',125,25,145,11,5,0,46,-98,38,35],
+ ['fall','転ぶ',108,-35,73,-22,62,-10,30,-60,-45,32],
+ ['reach','手を伸ばす',20,5,113,-8,19,-10,20,0,12,0],
+ ['sit-chair','椅子に座る',-20,-46,20,46,0,0,-87,89,87,-89],
+ ['sit-cross','あぐら',17,-55,17,-55,0,0,78,-160,78,-160],
+ ['sit-hug','体育座り',-36,-92,36,92,12,6,-132,106,132,-106],
+ ['seiza','正座',-10,-28,10,28,0,0,-56,172,56,-172],
+ ['chin-rest','頬杖',-24,-56,28,162,16,12,-80,80,80,-80],
+ ['desk-work','机で作業',-30,-52,28,58,22,20,-87,90,88,-86],
+ ['sit-legs-crossed','脚を組む',-20,-55,24,-48,-9,0,-92,65,107,-116],
+ ['desk-slump','机に伏せる',-38,-80,40,74,69,26,-86,91,88,-88],
+ ['side-sit','横座り',40,-16,16,-46,-14,13,94,-122,-48,115],
+ ['lie-back','仰向け',-86,4,75,13,90,0,-91,0,86,1],
+ ['lie-front','うつ伏せ',85,11,-83,-9,93,-16,-90,-4,92,3],
+ ['lie-side','横向きに寝る',102,89,-46,-37,84,12,-67,-46,35,73],
+ ['lie-phone','寝ながらスマホ',-5,-138,12,130,68,30,-92,-64,90,71],
+ ['guts','ガッツポーズ',50,114,50,114,-6,-9],
+ ['head-hold','頭を抱える',96,125,96,125,5,20],
+ ['surprise','驚く',72,62,72,62,-10,-10,20,-12,20,-12],
+ ['depressed','落ち込む',2,-6,2,-6,20,30],
+ ['think','考え込む',16,-125,-12,-144,-5,16],
+ ['phone','スマホを見る',10,-123,23,-142,8,24],
+ ['phone-call','電話する',6,6,55,133,-5,5],
+ ['drink','飲む',14,5,34,133,0,-24],
+ ['eat','食べる',6,-98,2,-164,6,12],
+ ['clap','拍手',-16,-93,-10,-105],
+ ['cover-face','顔を覆う',12,-175,12,-175,3,17],
+ ['open-arms','両手を広げる',92,-3,92,-3],
+ ['point-self','自分を指さす',8,5,35,-174],
+ ['show-phone','スマホを見せる',30,-64,86,70],
+ ['peek','のぞく',-14,-58,46,64,32,-12],
+ ['peace','ピース',8,12,77,94,0,13],
+ ['ta-da','両手で示す',112,10,111,12,0,-15],
+ ['scratch-cheek','頬をかく',9,4,38,154,0,14],
+ ['wipe-tears','涙をぬぐう',6,-7,-38,-111,8,20],
+ ['offer-hand','手を差し出す',11,4,60,21,7,-5]
+];
+for(const [key,title,shoulderL,elbowL,shoulderR,elbowR,torso=0,neck=0,hipL=7,kneeL=0,hipR=7,kneeR=0] of actingPresets){
+ draftPoses[key]=title;
+ poseLibrary[title]=poseAngles({shoulderL,elbowL,shoulderR,elbowR,torso,neck,hipL,kneeL,hipR,kneeR})
+}
+function parseDraftInput(text){
+ const src=text.trim().replace(/^---\r?\n[\s\S]*?\r?\n---\s*/,'').replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');
+ const value=JSON.parse(src);
+ if(value?.format!=='mmb-name-draft')return value;
+ function requireValue(ok){if(!ok)throw Error('コマ割りのページ、人物、段、コマの指定を確認してください')}
+ const arr=(a,n)=>{if(a==null)return [];requireValue(Array.isArray(a)&&a.length<=n&&a.every(x=>x&&typeof x==='object'));return a};
+ const chars=arr(value.characters,200),pages=arr(value.pages,300),ids=new Map();
+ requireValue(value.version===1&&pages.length);
+ const z={schemaVersion:2,name:textLimit(value.title,150)||'コマ割りの下書き',characters:[],pageOrder:[],pages:{},panels:{},figures:{},bubbles:{},parts:{}};
+ for(const c of chars){
+  requireValue(typeof c.id==='string'&&c.id.length>0&&!ids.has(c.id));
+  const key=id();ids.set(c.id,key);z.characters.push({id:key,name:textLimit(c.name,150)||c.id,look:textLimit(c.look)})
+ }
+ const nums=new Set(),weight=v=>{v=v??1;requireValue(Number.isFinite(v)&&v>0&&v<=100);return v};
+ for(const pg of [...pages].sort((a,b)=>a.page-b.page)){
+  requireValue(Number.isInteger(pg.page)&&pg.page>0&&pg.page<=300&&!nums.has(pg.page));nums.add(pg.page);
+  const rows=arr(pg.rows,40);requireValue(rows.length);
+  const pageId=id(),q={id:pageId,no:pg.page,width:1000,height:1778,panelIds:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
+  const rh=rows.reduce((s,r)=>s+weight(r.height),0),gap=20;let y=70;
+  for(const row of rows){
+   const list=arr(row.panels,40);requireValue(list.length&&q.panelIds.length+list.length<=40);
+   const h=(1638-gap*(rows.length-1))*weight(row.height)/rh,rw=list.reduce((s,r)=>s+weight(r.width),0);
+   let right=940;
+   for(const a of list){
+    const w=(880-gap*(list.length-1))*weight(a.width)/rw,x=right-w,panelId=id();
+    requireValue(w>=40&&h>=72);
+    const panel={id:panelId,pageId,textName:a.note,camera:a.camera,frame:a.frame,bg:a.bg,allowOverflow:!!a.overflow,memberIds:[],points:[{x,y},{x:right,y},{x:right,y:y+h},{x,y:y+h}]};
+    z.panels[panelId]=panel;q.panelIds.push(panelId);
+    function add(group,entry){const key=id();panel.memberIds.push(key);z[group][key]={id:key,pageId,panelId,...entry}}
+    const pos=f=>({x:x+w*clamp(f.x??.5,0,1),y:y+h*clamp(f.y??.5,0,1)});
+    const figures=arr(a.figures,20);
+    for(const f of figures){
+     const characterId=ids.get(f.who),target=f.lookAt?figures.find(r=>r.who===f.lookAt):null;
+     if(f.shot==='eyes'||f.shot==='part'){add('parts',{...pos(f),characterId,kind:f.shot==='eyes'?'eyes':'hand-open',scale:1.1});continue}
+     const size=clamp(f.size??1,.3,2)*({long:.65,knee:1.2,upper:1.4,bust:1.6,face:2,extreme:2.45}[f.shot]||1);
+     const flipX=target?pos(target).x<pos(f).x:f.facing==='left';
+     add('figures',{...pos(f),characterId,flipX,view:f.view,framing:f.shot,pose:{preset:f.pose||'stand'},scale:size*Math.min(w,h)/380,outfit:f.outfit,lookAt:f.lookAt==='reader'?'reader':ids.get(f.lookAt)})
+    }
+    for(const part of arr(a.parts,100))add('parts',{...pos(part),characterId:ids.get(part.who),kind:part.kind,scale:part.size??1});
+    function balloon(b,fx){
+     const point=pos(b),size=b.voice==='loud'||b.size==='l'?.38:b.voice==='small'||b.size==='s'?.2:.28;
+     const bw=w*size,bh=h*(b.tall?.48:fx?.16:.26);
+     add('bubbles',{x:point.x-bw/2,y:point.y-bh/2,w:bw,h:bh,shape:fx?'sfx':b.shape,dialogue:fx?b.word:b.line,speakerId:ids.get(b.who),tailType:b.who==='narration'||fx?'none':'normal',sfxStyle:b.style})
+    }
+    for(const b of arr(a.bubbles,80))balloon(b,false);
+    for(const b of arr(a.sfx,80))balloon(b,true);
+    right=x-gap
+   }
+   y+=h+gap
+  }
+ }
+ return {project:z}
 }
