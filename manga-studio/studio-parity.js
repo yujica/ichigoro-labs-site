@@ -456,6 +456,13 @@ case'sendNames':{
  if(!await confirmDelete('この話の全ページを、編集中のコマ割りから画像と作画指示に変換します。人物設定を含むため共有前に内容を確認してください。'))return;
  try{download(fileName(ch.title)+'_画像ネーム.json',JSON.stringify(makeNameReturn()))}catch(e){toast(e.message)}
  return}
+case'nativeMaster':{
+ try{
+  const z=project(),a=masterExchange(z);
+  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件を保存します。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、人物、制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'))download(fileName(z.name)+'-master-base.zip',a.blob)
+ }catch(err){toast('書き出しを中止しました。'+err.message)}
+ return
+}
 case'importMaster':await importMaster();return;
 case'receiveCast':await receiveTransfer();return;
 case'transferAll':case'transferOne':{
@@ -485,6 +492,65 @@ const priorMakeArtZip=makeArtZip;
 makeArtZip=async function(){for(const pn of page().board.panels){const src=pn.v2.replacement;if(!src)continue;let img=imgCache.get(src);if(!img){img=new Image();img.src=src;imgCache.set(src,img)}try{await img.decode()}catch{}}return priorMakeArtZip()};
 init().catch(e=>{$('#app').textContent='制作データを読み込めませんでした。ブラウザを再読み込みしてください。';console.error(e)});
 
+function masterExchange(p){
+ const exportedAt=when(),v=extraProject(p),workId='work_'+p.id,dates={createdAt:exportedAt,updatedAt:exportedAt};
+ const files={},s={works:[{id:workId,title:p.name,theme:v.theme,nextAction:v.next,direction:v.direction,structure:v.structure,synopsis:v.synopsis,status:({'構想中':'planning','休止中':'paused','完結':'completed'})[v.phase]||'active',isSample:false,...dates}],chapters:[],episodes:[],manuscripts:[],sources:[],candidates:[],adoptions:[],decisions:[],memories:[],foreshadows:[],timeline:[],requests:[],rules:[],charSnapshots:[],ownChars:[],charRefs:[],pageRefs:[],aiPermissions:[],trash:[],meta:[{key:'formatVersion',value:16}]};
+ let images=0,size=0,pages=0,skipped=0;
+ for(const [i,ch] of p.chapters.entries()){
+  const episodeId='ep_'+ch.id,official={},cv=ch.v2||extraChapter(ch);
+  pages+=ch.pages.length;
+  if(i>=200||ch.pages.length>300||pages>2000)throw Error('話数またはページ数が交換上限を超えます');
+  s.episodes.push({id:episodeId,workId,title:ch.title,number:i+1,pageCount:ch.pages.length,...dates,official});
+  function group(kind,page,items,chosen,history){
+   const base={workId,episodeId,kind,page},refs=new Map();
+   for(const x of items){
+    const adopted=x.id===chosen,createdAt=x.created||exportedAt;
+    const r={...base,id:'prop_'+x.id,ai:x.source||'',content:x.text||'',memo:x.memo||'',status:adopted?'adopted':'pending',createdAt,updatedAt:createdAt};
+    if(r.content.length>30000||refs.has(x.id))throw Error('原稿が長すぎるか候補が重複しています');
+    if(x.image){
+     const m=/^data:(image\/(?:png|webp|jpeg));base64,(.+)$/.exec(x.image);
+     if(!m||++images>998)throw Error('画像の形式または枚数を確認してください');
+     const key='files/'+String(images).padStart(5,'0'),data=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));
+     if(data.length>20971520||(size+=data.length)>83886080)throw Error('画像が大きすぎます');
+     files[key]=data;r.image={$image:key,type:m[1]}
+    }
+    refs.set(x.id,r);s.candidates.push(r)
+   }
+   const current=refs.get(chosen);
+   for(const h of [...history].reverse()){
+    const to=refs.get(h.to),from=refs.get(h.from);
+    if(!to){skipped++;continue}
+    if(to===current)to.adoptedAt=h.created;
+    s.adoptions.push({...base,id:'adopt_'+h.id,proposalId:to.id,previousId:from?.id||null,at:h.created||exportedAt})
+   }
+   if(!current)return;
+   if(!current.adoptedAt){
+    current.adoptedAt=current.createdAt;
+    s.adoptions.push({...base,id:'adopt_'+chosen,proposalId:current.id,previousId:null,at:current.createdAt})
+   }
+   if(kind==='finalart')return;
+   const ms='ms_'+chosen;
+   official[kind+'|'+(page??'story')]=ms;
+   s.manuscripts.push({...base,id:ms,no:1,content:current.content,reason:'adopt',sourceProposalId:current.id,sourceAi:current.ai,createdAt:current.adoptedAt,updatedAt:current.adoptedAt})
+  }
+  group('story',null,cv.plot,cv.adopted,ch.pages.flatMap(pg=>pg.v2?.adoptions?.filter(x=>x.type==='plot')||[]));
+  for(const [j,pg] of ch.pages.entries()){
+   const pv=pg.v2||extraPage(pg);
+   for(const [type,kind] of [['text','textname'],['image','imagename'],['final','finalart']]){
+    const items=pv.versions.filter(x=>x.type===type);
+    if(type==='text'&&pg.dialogue?.trim()&&!items.some(x=>x.text===pg.dialogue))items.push({id:pg.id,text:pg.dialogue,source:'工房・編集中'});
+    group(kind,j+1,items,pv.adopted[type],pv.adoptions.filter(x=>x.type===type))
+   }
+  }
+ }
+ const counts=Object.fromEntries(Object.entries(s).map(([k,a])=>[k,a.length]));
+ if(Object.values(counts).some(n=>n>20000))throw Error('記録数が上限を超えます');
+ files['manifest.json']=JSON.stringify({app:'MANGA MASTER BASE',formatVersion:16,appVersion:'0.75.0',exportedAt,counts,files:images});
+ files['data.json']=JSON.stringify({formatVersion:16,stores:s});
+ const blob=zipStore(files);
+ if(blob.size>83886080)throw Error('80MBを超えます');
+ return {blob,counts,images,pages,skipped}
+}
 async function readMaster(files){
  const check=(ok,why='作品ZIPに不足・重複・範囲外の値があります')=>{if(!ok)throw Error(why)};
  const json=key=>{check(Object.hasOwn(files,key));return JSON.parse(utf8d.decode(files[key]))};
