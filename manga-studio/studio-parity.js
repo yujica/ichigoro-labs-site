@@ -521,7 +521,7 @@ function readEditable(raw){
    const xs=points.map(t=>t.x),ys=points.map(t=>t.y),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
    check(w>0&&h>0);
    const quad=points.map(q=>[clamp((q.x-x)/w,0,1),clamp((q.y-y)/h,0,1)]);
-   if(!validQuad(quad))warnings++;
+   check(validPolygon(quad));
    b.customRects.push(safeRect([x/src.width,y/src.height,w/src.width,h/src.height]));
    pn.scene=textLimit(srcPanel.textName,20000);
    const v=pn.v2=extraPanel(pn,{backdrop:draftBgs[srcPanel.bg],overflow:srcPanel.allowOverflow,locked:srcPanel.locked,corners:quad,border:srcPanel.frame==='none'?0:3});
@@ -576,8 +576,10 @@ function editableFile(){
  for(const [n,pg] of ch.pages.entries()){
   const pageId=uid('pg'),q={id:pageId,aspectId:'9:16',width:1000,height:1778,no:n+1,panelIds:[],layerOrder:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
   for(const [i,pn] of pg.board.panels.entries()){
-   const r=rectFor(i,pg.board),sx=q.width/PW,sy=q.height/PH,point=(x,y)=>({x:Math.round((r.x+x*r.w)*sx),y:Math.round((r.y+y*r.h)*sy)});
-   const panelId=uid('pnl'),v=pn.v2,o={id:panelId,pageId,points:(v.corners||[[0,0],[1,0],[1,1],[0,1]]).map(([x,y])=>point(x,y)),memberIds:[],allowOverflow:v.overflow,locked:v.locked,textName:pn.scene||'',camera:v.camera||undefined,bg:reverse(draftBgs,v.backdrop),frame:v.border===0?'none':undefined};
+   const r=rectFor(i,pg.board),margin=pg.v2.nativeCanvas?M:0;
+   r.x-=margin;r.y-=margin;
+   const sx=q.width/(PW-2*margin),sy=q.height/(PH-2*margin),point=(x,y)=>({x:Math.round((r.x+x*r.w)*sx),y:Math.round((r.y+y*r.h)*sy)});
+   const panelId=uid('pnl'),v=pn.v2,o={id:panelId,pageId,points:(v.corners||[[0,0],[1,0],[1,1],[0,1]]).map(([x,y])=>({x:+((r.x+x*r.w)*sx).toFixed(6),y:+((r.y+y*r.h)*sy).toFixed(6)})),memberIds:[],allowOverflow:v.overflow,locked:v.locked,textName:pn.scene||'',camera:v.camera||undefined,bg:reverse(draftBgs,v.backdrop),frame:v.border===0?'none':undefined};
    z.panels[panelId]=o;q.panelIds.push(panelId);
    function add(group,kind,item){const id=uid(kind);z[group][id]={id,pageId,panelId,locked:false,...item};o.memberIds.push(id);q.layerOrder.push(id)}
    for(const f of pn.figures){

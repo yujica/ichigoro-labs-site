@@ -119,3 +119,7 @@ Sent a new synthetic eleven-panel page through the Master inbox and converted it
 ## Guide selection and rendering
 
 Original eleven-panel page with one reference offered 10 images in ChatGPT mode and 13 in Gemini mode (14 slots). These are UI settings. Original exports measured 1152x2048 full page and 1481x2048 first panel, opaque grayscale. Repeated in Studio using the same draft and a test reference. Tested selection counts, oversubscription guard and decoding two PNGs from a ZIP with instructions. Exact line rendering, reference ranking ties and arbitrary rotated objects remain unverified.
+
+## Polygon and coordinate round trip
+
+MANGA BLOCKING 1.50.1 exported an eleven-panel test project with a triangle and a concave pentagon. After Studio import, reload and export all vertices matched including y=263.5. Corrected an offset introduced by editor margins on imported pages. Mac checks cover concave hit testing, invalid intersections and midpoint insertion/removal. Original re-import and backup compared all panel points again. Linked edges remain limited to convex quadrilaterals. Different page ratios, clipped or out-of-page bounds and rotated layers require further checks.

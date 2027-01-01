@@ -49,6 +49,10 @@ drawFigure=function(ctx,f,r,editing){const v=f.v2||extraFigure(f);baseFigure(ctx
 function panelCorners(pn,r){
  const edges=pn.v2.bleed||[];
  return (pn.v2.corners||[[0,0],[1,0],[1,1],[0,1]]).map(([u,v],i)=>{
+ if(pn.v2.corners&&!validQuad(pn.v2.corners)){
+  const x=edges.includes('left')?0:r.x,y=edges.includes('top')?0:r.y;
+  return [x+u*((edges.includes('right')?PW:r.x+r.w)-x),y+v*((edges.includes('bottom')?PH:r.y+r.h)-y)]
+ }
  const left=i===0||i===3,top=i<2;
  return [edges.includes(left?'left':'right')?(left?0:PW):r.x+r.w*u,edges.includes(top?'top':'bottom')?(top?0:PH):r.y+r.h*v]});
 }
@@ -56,25 +60,51 @@ function validQuad(q){
  return Array.isArray(q)&&q.length===4&&q.every(a=>Array.isArray(a)&&a.length===2&&a.every(x=>Number.isFinite(x)&&x>=0&&x<=1))&&q.every(([x,y],i)=>{
  const [u,v]=q[(i+1)%4],[w,h]=q[(i+2)%4];return (u-x)*(h-y)-(v-y)*(w-x)>.015});
 }
+function validPolygon(q){
+ if(validQuad(q))return true;
+ if(!Array.isArray(q)||q.length<3||q.length>64||!q.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&v>=0&&v<=1)))return false;
+ const n=q.length,turn=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ let area=0;
+ for(let i=0;i<n;i++){
+  const a=q[i],b=q[(i+1)%n],prev=q[(i+n-1)%n];
+  if(Math.hypot(a[0]-b[0],a[1]-b[1])<1e-6)return false;
+  if(Math.abs(turn(prev,a,b))<1e-10&&(prev[0]-a[0])*(b[0]-a[0])+(prev[1]-a[1])*(b[1]-a[1])>0)return false;
+  area+=a[0]*b[1]-a[1]*b[0];
+  for(let j=i+2;j<n;j++){
+   if(!i&&j===n-1)continue;
+   const c=q[j],d=q[(j+1)%n];
+   if([0,1].some(k=>Math.max(a[k],b[k])<Math.min(c[k],d[k])||Math.min(a[k],b[k])>Math.max(c[k],d[k])))continue;
+   if(turn(a,b,c)*turn(a,b,d)<=0&&turn(c,d,a)*turn(c,d,b)<=0)return false
+  }
+ }
+ return Math.abs(area)>1e-6
+}
 function panelPath(ctx,pn,r){
  ctx.beginPath();panelCorners(pn,r).forEach(([x,y],i)=>ctx[i?'lineTo':'moveTo'](x,y));ctx.closePath();
 }
 function inPanel(pn,r,x,y){
- const pts=panelCorners(pn,r);return pts.every(([a,b],i)=>{const [c,d]=pts[(i+1)%4];return (c-a)*(y-b)>=(d-b)*(x-a)});
+ const pts=panelCorners(pn,r);let inside=false;
+ for(let i=0;i<pts.length;i++){
+  const [a,b]=pts[i],[c,d]=pts[(i+1)%pts.length];
+  if(Math.abs((c-a)*(y-b)-(d-b)*(x-a))<1e-7&&x>=Math.min(a,c)&&x<=Math.max(a,c)&&y>=Math.min(b,d)&&y<=Math.max(b,d))return true;
+  if((b>y)!==(d>y)&&x<a+(c-a)*(y-b)/(d-b))inside=!inside
+ }
+ return inside;
 }
 function shapeHandles(pn,r){
- const q=panelCorners(pn,r);return q.concat(q.map(([x,y],i)=>[(x+q[(i+1)%4][0])/2,(y+q[(i+1)%4][1])/2]));
+ const q=panelCorners(pn,r);return q.concat(q.map(([x,y],i)=>[(x+q[(i+1)%q.length][0])/2,(y+q[(i+1)%q.length][1])/2]));
 }
 let linkPanels=true;
 function neighborLinks(b,index,handle){
  if(!linkPanels||b.panels[index].v2.bleed.length)return [];
  const points=panelCorners(b.panels[index],rectFor(index,b)),out=[];
+ if(b.panels[index].v2.corners&&!validQuad(b.panels[index].v2.corners))return [];
  const sides=handle<4?[handle,(handle+3)%4]:[handle-4];
  for(const i of sides){
   const a=points[i],d=points[(i+1)%4],axis=i%2,normal=1-axis,sign=i===0||i===3?-1:1;
   if(Math.abs(d[axis]-a[axis])<5)continue;
   b.panels.forEach((pn,j)=>{
-   if(j===index||pn.v2.locked||pn.v2.bleed.length)return;
+   if(j===index||(pn.v2.corners&&!validQuad(pn.v2.corners))||pn.v2.locked||pn.v2.bleed.length)return;
    const pts=panelCorners(pn,rectFor(j,b)),opposite=(i+2)%4;
    const weights=[];
    for(const k of [opposite,(opposite+1)%4]){
@@ -115,9 +145,9 @@ function attachShape(cv){
  cv.addEventListener('pointermove',e=>{
  if(!moving||e.pointerId!==moving.id)return;
  const {ix,r,x,y,box,start}=moving,q=clone(start);
- for(const i of ix<4?[ix]:[ix-4,(ix-3)%4]){
+ for(const i of ix<start.length?[ix]:[ix-start.length,(ix+1)%start.length]){
  q[i]=[clamp(start[i][0]+(e.clientX-x)*PW/box.width/r.w,0,1),clamp(start[i][1]+(e.clientY-y)*PH/box.height/r.h,0,1)]}
- if(validQuad(q)){
+ if(validPolygon(q)){
  const changes=linkedUpdate(moving.links,q,start,r,ix);
  if(!changes)return;
  if(!moving.changed){pushUndo();moving.changed=true}
@@ -225,7 +255,7 @@ function replacementImage(src,canvas,editing){let img=imgCache.get(src);if(!img)
 drawPaper=function(canvas,editing=false){if(!canvas)return;const b=page().board;let remembered=[];for(const pn of b.panels){if(boardMode==='text'||boardMode==='art'){remembered.push([pn,pn.figures,pn.scene,pn.caption,pn.bubble]);if(boardMode==='text'){pn.figures=[];pn.scene=''}else{pn.bubble='';pn.caption=''}}}try{basePaper(canvas,editing&&boardMode==='normal')}finally{for(const [pn,figs,s,c,b]of remembered){pn.figures=figs;pn.scene=s;pn.caption=c;pn.bubble=b}}
  if(editing&&boardMode==='normal'&&boardPanelTab==='panels'&&!v2pn().locked){
  const ctx=canvas.getContext('2d');ctx.save();ctx.lineWidth=3;ctx.strokeStyle='#2454dc';ctx.fillStyle='#fff';
- shapeHandles(panel(),rectFor(panelIndex)).forEach(([x,y],i)=>{ctx.beginPath();if(i<4)ctx.arc(x,y,10,0,2*Math.PI);else ctx.rect(x-7,y-7,14,14);ctx.fill();ctx.stroke()});ctx.restore()}
+ shapeHandles(panel(),rectFor(panelIndex)).forEach(([x,y],i)=>{ctx.beginPath();if(i<(v2pn().corners?.length||4))ctx.arc(x,y,10,0,2*Math.PI);else ctx.rect(x-7,y-7,14,14);ctx.fill();ctx.stroke()});ctx.restore()}
 };
 function drawPanelExtras(ctx,pn,i,r,canvas,editing){
  const v=pn.v2||extraPanel(pn);
@@ -241,7 +271,7 @@ else extra=optionMenu('描き文字の表現','style',x.style,effectStyles)+'<la
 return '<div class="stack">'+extra+xRange('左右','object.x',x.x,.02,.98)+xRange('上下','object.y',x.y,.02,.98)+'<div class="actions">'+vb('複製','duplicateOverlay')+vb('削除','deleteOverlay','','danger')+'</div></div>'}
 function enhanceBoard(){const a=$('.board-grid .inspector'),f=figure(),rects=boardRects(),r=rects[panelIndex],pn=v2pn(),pg=page();if(!a||!pn)return;const tool=section('ネーム制作ツール','<div class="x-pillnav">'+[['objects','要素'],['panels','コマ'],['page','ページ'],['review','検品・出力']].map(([k,n])=>vb(n,'boardTool','data-kind="'+k+'"',boardPanelTab===k?'primary':'secondary')).join('')+'</div>'+(
 boardPanelTab==='objects'?'<div class="stack"><div class="actions">'+vb('＋ 吹き出し','addBubble','','primary')+vb('＋ パーツ','addPart')+vb('＋ 擬音','addEffect')+'</div><div class="figure-list">'+boardObjects().map(o=>vb(esc(o.label.slice(0,12)),'selectOverlay',xid(o.id),selectedOverlay===o.id?'primary':'secondary')).join('')+'</div>'+objectInspector()+(f?'<div class="hr"></div><h3>人物の向き</h3><label class="field">向き<select data-boardfield="figure.facing">'+['正面','斜め前','横','斜め後ろ','後ろ'].map(k=>'<option '+(k===f.v2.facing?'selected':'')+'>'+k+'</option>').join('')+'</select></label>'+xRange('体幅','figure.body',f.v2.body,.6,1.7,.05)+'<label class="field">このコマの服装<input maxlength="500" data-boardfield="figure.outfit" value="'+esc(f.v2.outfit||'')+'"></label><label class="field">視線<select data-boardfield="figure.lookAt"><option value="">指定なし</option><option value="reader" '+(f.v2.lookAt==='reader'?'selected':'')+'>読者</option>'+charOptions(f.v2.lookAt)+'</select></label>':'')+'</div>':
-boardPanelTab==='panels'?'<div class="stack"><p class="muted">丸をドラッグして角を、四角をドラッグして辺を調整します。</p>'+vb(linkPanels?'隣の辺と連動中':'隣の辺と連動する','linkPanels','aria-pressed="'+linkPanels+'"',linkPanels?'primary':'secondary')+panelStackTools()+bleedTools(pn)+'<label class="field">カメラ<select data-boardfield="panel.camera">'+Object.entries(cameraOptions).map(([k,t])=>'<option value="'+k+'" '+(k===pn.camera?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+'<label class="field">コマの背景<select data-boardfield="panel.backdrop">'+Object.entries(backdrops).map(([k,n])=>'<option value="'+k+'" '+(pn.backdrop===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="actions">'+vb('長方形に戻す','resetQuad',pn.locked?'disabled':'')+vb(pn.locked?'固定解除':'コマ位置を固定','lockPanel')+vb(pn.overflow?'枠内に収める':'枠外表示を許可','overflowPanel')+vb(pn.border?'枠を消す':'枠を表示','borderPanel')+'</div><div class="actions">'+vb('横に分割','splitHorizontal')+vb('縦に分割','splitVertical')+vb('コマを追加','addFreePanel')+vb('削除','deletePanel','','danger')+vb('統合','mergePanel')+'</div>'+xRange('X位置','rect.0',r[0],0,.95)+xRange('Y位置','rect.1',r[1],0,.95)+xRange('幅','rect.2',r[2],.04,1)+xRange('高さ','rect.3',r[3],.04,1)+xRange('枠線','panel.border',pn.border,0,15,1)+'<div class="actions">'+vb('画像でコマを貼替','replacePanel')+vb('貼替解除','clearPanel')+'</div></div>':
+boardPanelTab==='panels'?'<div class="stack"><p class="muted">丸で頂点、四角で辺を動かします。隣との連動は凸四角形のみです。</p>'+vb(linkPanels?'隣の辺と連動中':'隣の辺と連動する','linkPanels','aria-pressed="'+linkPanels+'"',linkPanels?'primary':'secondary')+polygonTools(pn)+panelStackTools()+bleedTools(pn)+'<label class="field">カメラ<select data-boardfield="panel.camera">'+Object.entries(cameraOptions).map(([k,t])=>'<option value="'+k+'" '+(k===pn.camera?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+'<label class="field">コマの背景<select data-boardfield="panel.backdrop">'+Object.entries(backdrops).map(([k,n])=>'<option value="'+k+'" '+(pn.backdrop===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="actions">'+vb('長方形に戻す','resetQuad',pn.locked?'disabled':'')+vb(pn.locked?'固定解除':'コマ位置を固定','lockPanel')+vb(pn.overflow?'枠内に収める':'枠外表示を許可','overflowPanel')+vb(pn.border?'枠を消す':'枠を表示','borderPanel')+'</div><div class="actions">'+vb('横に分割','splitHorizontal')+vb('縦に分割','splitVertical')+vb('コマを追加','addFreePanel')+vb('削除','deletePanel','','danger')+vb('統合','mergePanel')+'</div>'+xRange('X位置','rect.0',r[0],0,.95)+xRange('Y位置','rect.1',r[1],0,.95)+xRange('幅','rect.2',r[2],.04,1)+xRange('高さ','rect.3',r[3],.04,1)+xRange('枠線','panel.border',pn.border,0,15,1)+'<div class="actions">'+vb('画像でコマを貼替','replacePanel')+vb('貼替解除','clearPanel')+'</div></div>':
 boardPanelTab==='page'?'<div class="stack"><div class="actions">'+vb('前のページ','prevPage')+vb('次のページ','nextPage')+vb('ページ追加','addBoardPage')+vb('ページ複製','duplicateBoardPage')+vb('前へ移動','movePageUp')+vb('後へ移動','movePageDown')+'</div><p class="muted">'+esc(pg.title)+'</p>'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKING用に保存','saveEditable')+vb('ページの設定JSON','pageBoardExport')+vb('ページ設定の取込','pageBoardImport')+'</div>':
 '<div class="stack"><div class="actions">'+[['normal','通常'],['text','セリフだけ'],['art','絵だけ']].map(([k,n])=>vb(n,'reviewMode','data-kind="'+k+'"',boardMode===k?'primary':'secondary')).join('')+'</div>'+vb('縮小ページ一覧','thumbnailReview')+vb('構造チェック','reviewChecks')+vb('テキストネーム雛形','copyNameTemplate')+vb('作画用画像を選ぶ・保存','guideExport','','primary')+vb('作画用ZIP出力','artZip')+vb('採用候補へ登録','sendBoardVersion')+'</div>'),'');a.insertAdjacentHTML('afterbegin',tool);const toolbar=$('.board-toolbar .actions');toolbar?.insertAdjacentHTML('beforeend',vb('やり直し','redoBoard',redoStack.length?'':'disabled'));if(boardMode!=='normal')drawPaper(X('paper'),false);attachShape(X('paper'));attachOverlay();if(pn.locked)for(const input of a.querySelectorAll('[data-boardfield^="rect."]'))input.disabled=true;
 if(pg.board.panels.some(x=>x.v2.locked))for(const button of a.querySelectorAll('[data-action="layout"]'))button.disabled=true;
@@ -262,6 +292,10 @@ function figureNote(f){
 }
 function supplement(pg=page()){const p=project();return '# 画像ネーム補助資料\n\nキャラクターID\n'+p.characters.map((c,i)=>String.fromCharCode(65+i%26)+' '+c.name+'：'+(c.v2.fields['維持する特徴']?.value||c.appearance)).join('\n')+'\n\n'+pg.board.panels.map((pn,i)=>'コマ '+(i+1)+'\n背景：'+backdrops[pn.v2?.backdrop||'auto']+'／'+(pn.v2?.border===0?'枠なし':'枠あり')+'\n人物：'+pn.figures.map(figureNote).join('、')+'\nカメラ：'+(cameraOptions[pn.v2?.camera]||'指定なし')+'\n擬音：'+(pn.v2?.effects||[]).map(x=>x.text+'（'+(effectStyles[x.style]||'太字')+'）').join('、')+'\n吹き出し：'+(pn.v2?.bubbles||[]).map(b=>(p.characters.find(c=>c.id===b.speaker)?.name||'語り')+'／'+(SHAPES[b.shape]||'楕円')+'／'+(voiceOptions[b.voice]||'通常')+(b.offscreen?'・画面外':'')+(b.overflow?'・枠外可':'')+'／位置 '+Math.round(b.x*100)+','+Math.round(b.y*100)+'／'+b.text).join('\n')+'\nパーツ：'+(pn.v2?.parts||[]).map(x=>x.kind).join('、')).join('\n\n')}
 async function makeArtZip(){const old=boardMode;boardMode='normal';const canvas=document.createElement('canvas');canvas.width=PW;canvas.height=PH;drawPaper(canvas,false);const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));boardMode=old;if(!blob){toast('画像書き出しに失敗しました');return}const files={'画像ネーム.png':new Uint8Array(await blob.arrayBuffer()),'テキストネーム.md':templateName(),'補助情報.md':supplement(),'作画指示.md':buildPrompt()+'\n\n'+supplement(),'ページデータ.json':JSON.stringify({format:'ichigoro-board-page',page:page()})};for(const c of project().characters){for(const [i,img]of c.refs.entries()){const raw=img.split(',')[1];if(raw)files['参照_'+fileName(c.name)+'_'+(i+1)+'.'+imageExt(img)]=Uint8Array.from(atob(raw),x=>x.charCodeAt(0))}}download(fileName(project().name)+'_'+fileName(page().title)+'_作画資料.zip',zipStore(files),'application/zip');toast('作画資料ZIPを保存しました')}
+function polygonTools(pn){
+ const n=pn.corners?.length||4;
+ return '<label class="field">頂点・辺（始点から順）<select id="vertexIndex">'+Array.from({length:n},(_,i)=>'<option value="'+i+'">頂点 '+(i+1)+' → '+((i+1)%n+1)+'</option>').join('')+'</select></label><div class="actions">'+vb('辺の中央に頂点を追加','insertPoint',pn.locked||n>=64?'disabled':'')+vb('始点を削除','removePoint',pn.locked||n<=3?'disabled':'')+'</div>'
+}
 async function boardAction(e){const a=e.dataset.v2,kind=e.dataset.kind,k=e.dataset.xid,pg=page(),b=pg.board,pn=v2pn(),v=pg.v2,found=findOverlay();
 if(['splitHorizontal','splitVertical','deletePanel','mergePanel'].includes(a)&&pn.locked){toast('先にコマの固定を解除してください');return false}
 switch(a){
@@ -270,6 +304,14 @@ case'bleedSide':{
  if(pn.locked||!Object.hasOwn(sides,kind))return false;
  pushUndo();pn.bleed=pn.bleed.includes(kind)?pn.bleed.filter(k=>k!==kind):[...pn.bleed,kind];break}
 case'panelLayer':return movePanelLayer(b,panelIndex,kind);
+case'insertPoint':case'removePoint':{
+ if(pn.locked)return false;
+ const q=clone(pn.corners||[[0,0],[1,0],[1,1],[0,1]]),i=Number(X('vertexIndex')?.value);
+ if(!q[i])return false;
+ if(a==='removePoint')q.splice(i,1);
+ else q.splice(i+1,0,q[i].map((v,k)=>(v+q[(i+1)%q.length][k])/2));
+ if(!validPolygon(q)){toast('辺が交差するか、面積が小さすぎます');return false}
+ pushUndo();pn.corners=q;break}
 case'resetQuad':if(pn.locked)return false;pushUndo();pn.corners=null;break;
 case'lockPanel':pushUndo();pn.locked=!pn.locked;break;
 case'overflowPanel':pushUndo();pn.overflow=!pn.overflow;break;

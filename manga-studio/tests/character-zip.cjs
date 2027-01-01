@@ -203,6 +203,20 @@ if(native){
  });
  assert.deepEqual(sizes,[[1152,2048,true],[1481,2048,true]]);
  console.log('PASS selectable guide ZIP, 10/14 selection, limit enforcement and opaque gray full/panel PNG dimensions');
+ await go('settings');
+ const d21=path.join(native,'exchange/poly21'),f21=path.join(d21,fs.readdirSync(d21).find(n=>n.startsWith('project-backup')));
+ const [fc21]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc21.accept([f21]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
+ await p.reload();await p.waitForSelector('#paper');
+ const coords=z=>Object.values(z.project.panels).map(x=>x.points);
+ const file21=await p.evaluate(()=>editableFile());
+ assert.deepEqual(coords(file21),coords(JSON.parse(fs.readFileSync(f21))));
+ fs.writeFileSync(path.join(out,'studio-poly.json'),JSON.stringify(file21));
+ assert.deepEqual(await p.evaluate(()=>{const pn=page().board.panels[1],r=rectFor(1);return [inPanel(pn,r,r.x+.9*r.w,r.y+.5*r.h),inPanel(pn,r,r.x+.1*r.w,r.y+.5*r.h),validPolygon([[0,0],[1,1],[1,0],[0,1]]),shapeHandles(pn,r).length]}),[false,true,false,10]);
+ await click('[data-v2=boardTool][data-kind=panels]');await click('[data-v2=insertPoint]');
+ assert.equal(await p.evaluate(()=>v2pn().corners.length),4);
+ await p.select('#vertexIndex','1');await click('[data-v2=removePoint]');
+ assert.deepEqual(await p.evaluate(()=>v2pn().corners),[[0,0],[1,0],[0,1]]);
+ console.log('PASS native polygon coordinates, concavity, rejection of crossing, insertion and removal');
 }
 assert.ok(await p.evaluate(async()=>{
  const before=JSON.stringify(state);
