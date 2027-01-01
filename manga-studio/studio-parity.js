@@ -488,7 +488,7 @@ case'pickMasterSnapshot':await pickMasterSnapshot();return;
 case'nativeMaster':{
  try{
   const z=project(),a=masterExchange(z);
-  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.counts.chapters+'章・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、表紙・代表画像を含む画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件、伏線 '+a.counts.foreshadows+'件、時系列 '+a.counts.timeline+'件、作品のルール '+a.counts.rules+'件を保存します。全作品共通のルールは含みません。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、伏線の自由入力日付、独自の状態、その他の制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'+(z.v2.library.length?'<label class="row"><input type="checkbox" id="includeLibrary">作品の資料 '+z.v2.library.length+'件（原文・作成者・メモ）を含める</label>':'')+(state.v2.looseDocs.length?'<label class="row"><input type="checkbox" id="includeLoose">作品未定の資料も全件含める（他作品に関する資料に注意） '+state.v2.looseDocs.length+'件</label>':'')+(z.v2.requests.some(r=>['story','textname','imagename','namedraft','free','check'].includes(r.type))?'<label class="row"><input type="checkbox" id="includeBriefs">制作依頼の指示・編集した全文・直近の受け渡し文も含める（人物情報や制作記憶に注意。整合性レビューや資料の選択状態は除外）</label>':'')+(z.characters.length?'<label class="row"><input type="checkbox" id="includeMasterCast">人物 '+z.characters.length+'人の名前・外見・過去の経験・先頭の参照画像・作品と話の役どころ・伏線と時系列の人物リンクも含める</label><label class="row"><input type="checkbox" id="includeSnapshot">全人物の標準設定・派生・世界線を画像なしの写しとして含める（別途取り込み用）</label>':'')))download(fileName(z.name)+'-master-base.zip',X('includeMasterCast')?.checked||X('includeSnapshot')?.checked||X('includeBriefs')?.checked||X('includeLibrary')?.checked||X('includeLoose')?.checked?masterExchange(z,X('includeMasterCast')?.checked,X('includeSnapshot')?.checked,X('includeBriefs')?.checked,X('includeLibrary')?.checked,X('includeLoose')?.checked).blob:a.blob)
+  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.counts.chapters+'章・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、表紙・代表画像を含む画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件、伏線 '+a.counts.foreshadows+'件、時系列 '+a.counts.timeline+'件、作品のルール '+a.counts.rules+'件を保存します。全作品共通のルールは含みません。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、伏線の自由入力日付、独自の状態、その他の制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'+(z.v2.inbox.some(x=>['pending','registered'].includes(x.status))?'<label class="row"><input type="checkbox" id="includeInbox">受信箱の未振り分け・登録済み原文を含める（紐付け先がない原文は未振り分け）</label>':'')+(z.v2.library.length?'<label class="row"><input type="checkbox" id="includeLibrary">作品の資料 '+z.v2.library.length+'件（原文・作成者・メモ）を含める</label>':'')+(state.v2.looseDocs.length?'<label class="row"><input type="checkbox" id="includeLoose">作品未定の資料も全件含める（他作品に関する資料に注意） '+state.v2.looseDocs.length+'件</label>':'')+(z.v2.requests.some(r=>['story','textname','imagename','namedraft','free','check'].includes(r.type))?'<label class="row"><input type="checkbox" id="includeBriefs">制作依頼の指示・編集した全文・直近の受け渡し文も含める（人物情報や制作記憶に注意。整合性レビューや資料の選択状態は除外）</label>':'')+(z.characters.length?'<label class="row"><input type="checkbox" id="includeMasterCast">人物 '+z.characters.length+'人の名前・外見・過去の経験・先頭の参照画像・作品と話の役どころ・伏線と時系列の人物リンクも含める</label><label class="row"><input type="checkbox" id="includeSnapshot">全人物の標準設定・派生・世界線を画像なしの写しとして含める（別途取り込み用）</label>':'')))download(fileName(z.name)+'-master-base.zip',X('includeMasterCast')?.checked||X('includeSnapshot')?.checked||X('includeBriefs')?.checked||X('includeLibrary')?.checked||X('includeLoose')?.checked||X('includeInbox')?.checked?masterExchange(z,X('includeMasterCast')?.checked,X('includeSnapshot')?.checked,X('includeBriefs')?.checked,X('includeLibrary')?.checked,X('includeLoose')?.checked,X('includeInbox')?.checked).blob:a.blob)
  }catch(err){toast('書き出しを中止しました。'+err.message)}
  return
 }
@@ -542,7 +542,7 @@ async function pickMasterSnapshot(){
   await importCharacterArchive({'manifest.json':utf8.encode(JSON.stringify({app:'CHARACTER BASE',formatVersion:2,files:[]})),'data.json':utf8.encode(JSON.stringify({formatVersion:2,stores}))})
  }catch(e){toast('取り込みを中止しました。'+e.message)}
 }
-function masterExchange(p,withCast=false,withSnapshot=false,withBriefs=false,withLibrary=false,withLoose=false){
+function masterExchange(p,withCast=false,withSnapshot=false,withBriefs=false,withLibrary=false,withLoose=false,withInbox=false){
  const exportedAt=when(),v=extraProject(p),workId='work_'+p.id,dates={createdAt:exportedAt,updatedAt:exportedAt};
  const files={},s={works:[{id:workId,title:p.name,theme:v.theme,nextAction:v.next,direction:v.direction,longPlan:v.structure,drawingGuide:v.art,synopsis:v.synopsis,status:({'構想中':'planning','休止中':'paused','完結':'completed'})[v.phase]||'active',isSample:false,...dates}],chapters:[],episodes:[],manuscripts:[],sources:[],candidates:[],adoptions:[],decisions:[],memories:[],foreshadows:[],timeline:[],requests:[],rules:[],charSnapshots:[],ownChars:[],charRefs:[],pageRefs:[],aiPermissions:[],trash:[],meta:[{key:'formatVersion',value:16}]};
  let images=0,size=0,pages=0,skipped=0;
@@ -603,6 +603,20 @@ function masterExchange(p,withCast=false,withSnapshot=false,withBriefs=false,wit
   const addDoc=(r,owner)=>s.sources.push({id:'inbox_'+r.id,origin:'inbox',raw:r.text,body:r.text,fileName:null,sourceAi:r.source||'',title:r.title,...(owner?{workId:owner}:{}),page:null,kind:'other',how:'manual',problems:[],declared:{},decisions:[],openQuestions:[],nextActions:[],rejectedList:[],status:'archived',filedProposalId:null,memo:r.memo||'',organized:r.status==='整理済み',createdAt:r.created,updatedAt:exportedAt});
   if(withLibrary)for(const r of v.library)addDoc(r,workId);
   if(withLoose)for(const r of state.v2.looseDocs)addDoc(r,null)
+ }
+ if(withInbox)for(const r of p.v2.inbox){
+  if(!['pending','registered'].includes(r.status))continue;
+  const pending=r.status==='pending',target=pending?routeAnswer(r):null;
+  const ch=p.chapters.find(x=>x.id===r.chapterId),pg=ch?.pages.find(x=>x.id===r.pageId);
+  const items=r.type==='plot'?ch?.v2.plot:pg?.v2.versions;
+  const item=items?.find(a=>a.id===r.to||a.from===r.id);
+  const ref=item&&s.candidates.find(a=>a.id==='prop_'+item.id);
+  if(target&&target.p!==p)throw Error('別作品宛の回答があります。先に振り分けるか、受信箱を含めず保存してください');
+  const episodeId=ref?.episodeId||(target?'ep_'+target.ch.id:null),page=ref?.page??(target?.pg?String(target.ch.pages.indexOf(target.pg)+1):null);
+  const kind=ref?.kind||({plot:'story',text:'textname',image:'imagename'})[target?.type]||'other';
+  const declared={schemaVersion:'1',workId,work:p.name,episodeId,page,kind,ai:r.source||''};
+  if(target&&(r.from||routingHeader(r.text).data.baseVersionId))declared.baseVersionId=r.from?'ms_'+r.from:routingHeader(r.text).data.baseVersionId;
+  s.sources.push({id:'inbox_'+r.id,origin:'inbox',raw:r.text,body:routingHeader(r.text).text,fileName:null,sourceAi:r.source||'',title:r.title,workId,episodeId,page,kind,how:episodeId?'id':'manual',problems:[],declared,decisions:[],openQuestions:[],nextActions:[],rejectedList:[],status:ref?'filed':'pending',filedProposalId:ref?.id||null,memo:r.memo||'',createdAt:r.created,updatedAt:exportedAt})
  }
  if(withBriefs)for(const r of v.requests){
   if(!['story','textname','imagename','namedraft','free','check'].includes(r.type))continue;
@@ -798,8 +812,15 @@ async function readMaster(files){
    const arr=p?p.v2.library:looseDocs;
    if(arr.length>=1000){warnings++;continue}
    doc.status=row.organized?'整理済み':'未整理';arr.push(doc)
+  }else if(row.status==='pending'&&p&&p.v2.inbox.length<1000){
+   const ch=episodes.get(row.episodeId)?.ch,type=kind.get(row.kind),pg=ch?.pages[Number(row.page)-1];
+   const header=routingHeader(text).data,base=row.declared?.baseVersionId||header.baseVersionId,link=versions.get(base);
+   const usable=p.chapters.includes(ch)&&['plot','text','image'].includes(type)&&(type==='plot'||pg&&/^[1-9]\d*$/.test(String(row.page)))&&!row.problems?.length&&(!base||link&&link.ch===ch&&link.type===type&&(type==='plot'||link.pg===pg));
+   if(!usable)warnings++;
+   Object.assign(doc,{status:'pending',type:usable?type:'',chapterId:usable?ch.id:'',pageId:usable&&type!=='plot'?pg.id:'',from:usable&&base?link.item.id:'',routeWork:p.id});
+   p.v2.inbox.push(doc)
   }else if(row.status==='filed'&&p&&ref&&p.chapters.includes(ref.ch)&&p.v2.inbox.length<1000){
-   Object.assign(doc,{status:'registered',chapterId:ref.ch.id,pageId:ref.type==='plot'?'':ref.pg.id,type:ref.type});
+   Object.assign(doc,{status:'registered',to:ref.item.id,chapterId:ref.ch.id,pageId:ref.type==='plot'?'':ref.pg.id,type:ref.type});
    p.v2.inbox.push(doc);ref.item.from=doc.id
   }else warnings++
  }
@@ -809,7 +830,7 @@ async function importMaster(){
  const [file]=await filePick('.zip');if(!file)return;
  try{
   const plan=await readMaster(await zipRead(file));
-  const r=await dialog('作品バックアップの取り込み','<p>新規作品として追加します。既存の作品は変更しません。大きな画像は圧縮します。</p><p>'+plan.total+' ページ ／ 候補 '+plan.count+' 件 ／ 画像 '+plan.images+' 枚</p><p>作品の資料と候補に紐づく登録済みの原文、制作依頼（全文のない依頼は指示のみ）、作品、章、話、あらすじ、山場、候補、正式版、採用履歴、伏線、時系列、制作ルール、作品に紐づく自作人物と役どころが対象です。共通ルールは取り込む各作品内だけに追加します。人物設定の写しは設定から別途取り込めます。外部人物の参照など対象外の記録・参照 '+plan.warnings+' 件と未対応の設定は引き継ぎません。</p>'+(plan.looseDocs.length?'<label class="row"><input type="checkbox" id="takeLoose">作品未定の資料を追加 '+plan.looseDocs.length+'件</label>':'')+plan.projects.map((x,i)=>'<label class="field">'+esc(x.name)+'<select name="master'+i+'"><option value="add">追加</option><option value="skip">除外</option></select></label>').join(''));
+  const r=await dialog('作品バックアップの取り込み','<p>新規作品として追加します。既存の作品は変更しません。大きな画像は圧縮します。</p><p>'+plan.total+' ページ ／ 候補 '+plan.count+' 件 ／ 画像 '+plan.images+' 枚</p><p>作品宛の未振り分け原文、作品の資料と候補に紐づく登録済みの原文、制作依頼（全文のない依頼は指示のみ）、作品、章、話、あらすじ、山場、候補、正式版、採用履歴、伏線、時系列、制作ルール、作品に紐づく自作人物と役どころが対象です。共通ルールは取り込む各作品内だけに追加します。人物設定の写しは設定から別途取り込めます。外部人物の参照など対象外の記録・参照 '+plan.warnings+' 件と未対応の設定は引き継ぎません。</p>'+(plan.looseDocs.length?'<label class="row"><input type="checkbox" id="takeLoose">作品未定の資料を追加 '+plan.looseDocs.length+'件</label>':'')+plan.projects.map((x,i)=>'<label class="field">'+esc(x.name)+'<select name="master'+i+'"><option value="add">追加</option><option value="skip">除外</option></select></label>').join(''));
   if(!r)return;
   const added=plan.projects.filter((_,i)=>r['master'+i]==='add'),loose=X('takeLoose')?.checked?plan.looseDocs:[],beforeDocs=state.v2.looseDocs;
   if(!added.length&&!loose.length)return;

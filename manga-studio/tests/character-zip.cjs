@@ -1529,6 +1529,43 @@ assert.deepEqual(await p.evaluate(async()=>{const z=project(),r=await inspectMed
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS categories hide, cancel, restore, custom removal and searchable retained labels plus opt-in link repair and corrupt image retention')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ project().name='灯台の原稿';save();location.hash='settings'
+});
+await p.waitForSelector('[data-v2=nativeMaster]');
+const d80=(process.env.CHAR_ZIP_ROOT||'audit3')+'/exchange/char46/export76/',f80=d80+fs.readdirSync(d80).find(x=>x.endsWith('.zip'));
+const [choose80]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=importMaster]')]);await choose80.accept([f80]);await p.waitForSelector('dialog select[name=master0]');await click('dialog button[value=ok]');await p.waitForFunction(()=>!document.querySelector('dialog[open]'));await p.reload();await p.waitForSelector('[data-v2=nativeMaster]');
+const check80=await p.evaluate(async()=>{
+ const z=state.projects.at(-1);if(!z)return 'missing';
+ const route=z=>z.v2.inbox.filter(r=>r.status==='pending').map(r=>{const a=routeAnswer(r);return [a?.p===z,a?.text,r.source,a?.ch.pages.indexOf(a.pg)]}).sort((a,b)=>a[3]-b[3]);
+ const first=route(z),off=masterExchange(z).counts.sources,out=masterExchange(z,false,false,false,false,false,true);
+ const files=await zipRead(out.blob),plan=await readMaster(files),copy=plan.projects[0];state.projects.push(copy);
+ const second=route(copy),filed=copy.v2.inbox.filter(r=>r.status==='registered').length;
+ state.projects.pop();
+ return [first,off,second,filed,copy.v2.inbox.every(x=>z.v2.inbox.some(y=>y.text===x.text))]
+});
+const wanted80=[[true,'別案の台詞','Claude',0],[true,'夜明けの台詞','Gemini',1]];
+assert.deepEqual(check80,[wanted80,0,wanted80,2,true]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS pending inbox native, homonym, two pages, filed and pending round trip')
+}
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ project().v2.inbox=[];inboxFilter='pending';save();location.hash='inbox';
+ Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>{throw Error('denied')}}})
+});
+await p.waitForSelector('[data-v2=inboxClipboard]');await click('[data-v2=inboxClipboard]');await p.waitForSelector('dialog textarea[name=text]');await click('dialog button[value=cancel]');assert.equal(await p.evaluate(()=>project().v2.inbox.length),0);
+const txt81='見出し\n\n<試験>&原文\n'+'長い文章'.repeat(140);
+await p.evaluate(t=>navigator.clipboard.readText=async()=>t,txt81);
+await click('[data-v2=inboxClipboard]');await p.waitForSelector('[data-v2=inboxRead]');await click('[data-v2=inboxRead]');assert.equal(await p.$eval('#answerFull',x=>x.textContent),txt81);await click('dialog button[value=ok]');
+const del81='[data-v2=inboxTrash][data-kind=inbox]';await click(del81);await click('dialog button[value=cancel]');await click(del81);await click('dialog button[value=ok]');await p.waitForFunction(()=>!project().v2.inbox.length);
+await p.evaluate(()=>location.hash='settings');await p.waitForSelector('[data-v2=restoreTrash]');await p.evaluate(()=>window.restored81=state.v2.trash[0].id);await click('[data-v2=restoreTrash]');await p.waitForFunction(()=>project().v2.inbox.length===1&&!Array.from(document.querySelectorAll('[data-v2=restoreTrash]')).some(x=>x.dataset.xid===window.restored81));await p.reload();await p.waitForSelector('[data-v2=nativeMaster]');assert.deepEqual(await p.evaluate(()=>project().v2.inbox.map(x=>[x.status,x.text])),[['pending',txt81]]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS clipboard permission fallback, plain text, cancel, trash and restore')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
