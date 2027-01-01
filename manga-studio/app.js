@@ -240,7 +240,7 @@ async function act(el){const a=el.dataset.action,k=el.dataset.id,idx=Number(el.d
  case 'deleteChar':if(!await confirmDelete(c.name+' を削除しますか？ 相関図とネーム内の人物リンクも解除します。'))return;p.characters=p.characters.filter(x=>x.id!==c.id);p.relations=p.relations.filter(r=>r.from!==c.id&&r.to!==c.id);for(const cp of p.chapters)for(const pa of cp.pages)for(const pa2 of pa.board.panels)for(const fx of pa2.figures)if(fx.characterId===c.id)fx.characterId='';cid='';break;
  case 'copyCast':await copy(p.name+'\n'+p.setting+'\n\n'+p.characters.map(characterText).join('\n\n'));return;
  case 'uploadRef':$('#refFile').click();return;
- case 'removeRef':if(!await confirmDelete('参照画像を削除しますか？'))return;c.refs.splice(idx,1);break;
+ case 'removeRef':if(!await confirmDelete('参照画像を削除しますか？'))return;c.refs.splice(idx,1);c.v2.refInfo?.splice(idx,1);break;
  case 'addRel':{const r=await dialog('人物の関係を追加','<label class="field">人物 A<select name="from">'+charOptions(p.characters[0]?.id)+'</select></label><label class="field">人物 B<select name="to">'+charOptions(p.characters[1]?.id)+'</select></label><label class="field">関係性<input name="label" placeholder="例：友人、家族、ライバル" required maxlength="120"></label>');if(!r)return;if(r.from===r.to||!r.label.trim()){toast('異なる人物と関係性を入力してください');return}p.relations.push({id:id(),from:r.from,to:r.to,label:r.label.trim()});break}
  case 'deleteRel':p.relations=p.relations.filter(r=>r.id!==k);break;
  case 'addChapter':{const name=await ask('話を追加','話のタイトル','第'+(p.chapters.length+1)+'話');if(!name)return;const z=makeChapter(name);p.chapters.push(z);chapterId=z.id;pageId=z.pages[0].id;panelIndex=0;break}

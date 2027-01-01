@@ -117,8 +117,9 @@ async function prepareCharacterArchive(files){
      images.set(assetId,await resizeImage(new File([bytes],'reference',{type:a.mimeType})))
     }
     const image=images.get(assetId);
-    if(assetId===row.mainAssetId)c.refs.push(image);
-    else c.v2.materials.push(createRecord(textLimit(a.name,300)||'人物素材','',{image,category:textLimit(a.category,100),memo:textLimit(a.memo),tags:tagNames(a),characterId:c.id}))
+    const meta=createRecord(textLimit(a.name,300)||'人物素材','',{category:textLimit(a.category,100),memo:textLimit(a.memo),tags:tagNames(a),favorite:!!a.favorite,_official:linked.some(x=>x.assetId===assetId&&x.official)});
+    if(assetId===row.mainAssetId){c.v2.refInfo.push(meta);c.refs.push(image)}
+    else c.v2.materials.push({...meta,image,characterId:c.id})
    }
    check(c.v2.materials.length<=200,'人物ごとの素材数が上限を超えています。');
    items.push(c)
@@ -129,7 +130,13 @@ async function prepareCharacterArchive(files){
  for(const c of items){
   const name=c.name;let n=1;
   while(usedNames.has(c.name))c.name=name.slice(0,130)+'（取込 '+n+++'）';
-  usedNames.add(c.name);c.id=id();for(const a of c.v2.materials)a.characterId=c.id;
+  usedNames.add(c.name);const oldId=c.id;c.id=id();for(const a of c.v2.materials)a.characterId=c.id;
+  for(const a of [...(c.v2.refInfo||[]),...c.v2.materials]){
+   if(!a)continue;
+   for(const key of ['links','official'])if(a[key])a[key]=a[key].map(k=>k===oldId?c.id:k);
+   if(a._official)a.official=[c.id];
+   delete a._official
+  }
   for(const key of Object.keys(c.v2.fields))if(!Object.values(FIELDS).flat().includes(key)&&!state.v2.customFields.some(x=>x.name===key))unknown.add(key)
  }
  const roster=new Map((native?.characters||[]).map((x,i)=>[x.id,items[i]]));

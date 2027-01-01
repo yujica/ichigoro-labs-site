@@ -808,6 +808,24 @@ assert.deepEqual(await p.evaluate(()=>{const v=project().v2,o=v.outputs[0];retur
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS output library, two files and library image, three filters, linked work, cover, unlink, trash and restore after reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{const z=project();z.characters=['夕','朝'].map(n=>{const c=makeChar(n);c.v2=extraCharacter(c);return c});z.characters[0].refs=[practiceArt()];z.v2.assets.push(createRecord('駅の絵','',{category:'背景',image:practiceArt()}));z.v2.prompts=[createRecord('光','雨')];save();location.hash='assets'});
+const edit49='[data-v2=editAsset][data-xid="ref-0"]',ok49='dialog button[value=ok]';
+await p.waitForSelector(edit49);await click(edit49);await p.waitForSelector('#matStar');
+await p.waitForFunction(()=>X('matDetails').innerText.includes('px'));await click('#matZoom');assert.ok(await p.evaluate(()=>X('dialog').scrollWidth<=X('dialog').clientWidth+1));await click('#matZoom');
+await click('#matStar');await p.type('dialog input[name=labels]','雨の日、夜');await p.type('dialog input[name=custom]','夜景');await p.type('dialog textarea[name=memo]','暗い空');
+await click('#matOfficial1');await click('#matPrompt0');await click(ok49);
+await p.waitForFunction(()=>project().characters[0].v2.refInfo[0]?.favorite,{timeout:4000});
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(edit49);
+assert.deepEqual(await p.evaluate(()=>{const z=project(),[a,b]=z.characters,m=a.v2.refInfo[0];return [m.category,m.tags,m.promptIds[0]===z.v2.prompts[0].id,briefPictures(a)[0].isOfficial,briefPictures(b)[0]?.isOfficial,materialRecords().length]}),['夜景',['雨の日','夜'],true,false,true,2]);
+await p.select('#matOrder','name');await click('#matFree');assert.equal(await p.$(edit49),null);await click('#matFree');await click('#matFav');await p.select('#matTag','雨の日');await p.type('#matQuery','暗い空 朝');await p.waitForSelector(edit49,{timeout:3000});assert.equal(await p.$$eval('#matGrid article',xs=>xs.length),1);
+await click(edit49);await click('#matCast1');await click(ok49);await p.waitForFunction(()=>!briefPictures(project().characters[1]).length,{timeout:4000});
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(edit49);
+assert.deepEqual(await p.evaluate(()=>project().characters.map(c=>briefPictures(c).length)),[1,0]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS shared asset, zoom, favorite, memo, tag, new category, prompt, official per cast, unlink after reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
