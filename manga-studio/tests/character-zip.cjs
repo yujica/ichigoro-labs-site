@@ -733,6 +733,54 @@ assert.deepEqual(await p.evaluate(()=>{const cs=project().characters;return [cs.
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS native transfer, preview, cancellation, all and single, duplicate isolation, locked field and reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const pr=project();pr.characters=['蒼','蒼'].map((name,i)=>{
+  const c=makeChar(name);c.v2=extraCharacter(c);c.refs=[practiceArt()];
+  const f=value=>({value,status:'confirmed'});
+  c.v2.fields={髪型:f('基本の髪'),年齢:{value:'九歳',status:'draft'},頭身:f('三頭身')};
+  c.v2.variants=[createRecord('雨の日','',{fields:{髪型:f('雨の髪')}})];
+  c.v2.worlds=[createRecord('別世界','',{fields:{頭身:f('八頭身')}})];
+  pr.v2.prompts.push(createRecord('夕暮れ','光の指示'+i,{characterId:c.id}));return c
+ });cid=pr.characters[0].id;save();location.hash='dossier'
+});
+await p.waitForSelector('#briefUse');
+const matrix47=JSON.parse(fs.readFileSync((process.env.CHAR_ZIP_ROOT||'audit3')+'/exchange/char46/matrix.json','utf8'));
+assert.equal(matrix47.length,28);
+const mismatch47=await p.evaluate(rows=>{
+ const errors=[];
+ for(const {t,a,row} of rows){
+  for(const [id,x] of [['briefUse',t],['briefAI',a]]){
+   const el=X(id);el.value=[...el.options].find(o=>o.value.startsWith(x)).value;el.dispatchEvent(new Event('change',{bubbles:true}))
+  }
+  const here=[...buildBrief().chosen].map(i=>dossierSections[i]);
+  if(here.join('/')!==row.slice(1).join('/'))errors.push([t,a,here,row.slice(1)])
+ }
+ return errors
+},matrix47);assert.deepEqual(mismatch47,[]);
+await p.select('#briefUse','イラスト制作');await p.select('#briefAI','指定しない');await p.select('#briefFormat','JSON');
+assert.ok(!await p.$eval('#dossierPreview',e=>e.value.includes('九歳')));
+await click('#briefOpt0');await click('#briefForm summary');
+const [w47,v47]=await p.evaluate(()=>[project().characters[0].v2.worlds[0].id,project().characters[0].v2.variants[0].id]);
+await p.select('#briefWorld',w47);await p.select('#briefVariant0',v47);await click('#briefImg1_0');
+const parsed47=JSON.parse(await p.$eval('#dossierPreview',e=>e.value));assert.equal(parsed47.characters.length,2);
+assert.match(JSON.stringify(parsed47.characters[0]),/雨の髪/);assert.match(JSON.stringify(parsed47.characters[0]),/八頭身/);assert.match(JSON.stringify(parsed47.characters[0]),/九歳/);
+assert.equal(parsed47.characters[1].images.length,0);
+assert.ok(await p.evaluate(async()=>{
+ const z=await zipRead(briefBundle()),full=JSON.parse(utf8d.decode(z['全体_設定資料.json'])),single=JSON.parse(utf8d.decode(z['1_蒼/設定資料.json']));
+ const raw=z[full.characters[0].images[0].file];
+ return !!raw&&raw===z['1_蒼/'+single.characters[0].images[0].file]&&raw[0]===137&&z['2_蒼/設定資料.md']&&utf8d.decode(z['1_蒼/プロンプト.txt']).includes('光の指示0')&&Object.keys(z).filter(x=>x.endsWith('.png')).length===1
+}));
+await p.select('#briefFormat','テキスト');assert.match(await p.$eval('#dossierPreview',e=>e.value),/九歳（仮）/);await p.select('#briefFormat','Markdown');assert.match(await p.$eval('#dossierPreview',e=>e.value),/### 外見/);
+assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+await p.select('#dossierTarget','@subset');await click('#subset0');await click('#subset1');
+await click('#briefPrompt1_0');await p.select('#briefFormat','JSON');
+const subset47=JSON.parse(await p.$eval('#dossierPreview',e=>e.value));assert.equal(subset47.characters.length,2);assert.match(JSON.stringify(subset47),/光の指示0/);assert.doesNotMatch(JSON.stringify(subset47),/光の指示1/);
+await click('#subset0');assert.doesNotMatch(await p.$eval('#dossierPreview',e=>e.value),/光の指示1/);assert.equal(JSON.parse(await p.$eval('#dossierPreview',e=>e.value)).characters.length,1);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS 28 dossier combinations, three formats, draft switch, world, variant, image exclusion, homonyms and zip paths')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

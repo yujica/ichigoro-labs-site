@@ -322,7 +322,7 @@ case'importMaster':await importMaster();return;
 case'receiveCast':await receiveTransfer();return;
 case'transferAll':case'transferOne':{
  const selected=a==='transferOne'?chosenDossier():p.characters;
- if(a==='transferOne'&&!X('dossierTarget')?.value){toast('対象から人物を1人選んでください');return}
+ if(a==='transferOne'&&!X('dossierTarget')?.value){toast('対象から人物を選んでください');return}
  try{await copy(characterTransfer(selected))}catch(err){toast(err.message)}return
 }
 case'importCharZip':await importCharacterArchive();return;

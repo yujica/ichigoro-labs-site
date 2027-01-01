@@ -32,8 +32,8 @@ function renderDetails(){const c=character();if(!c){xPage('cast','details','人�
 function materialRecords(){const p=project();return [...p.v2.assets.map(a=>({...a,owner:'project'})),...p.characters.flatMap(c=>[...c.v2.materials.map(a=>({...a,owner:c.id})),...c.refs.map((image,i)=>({id:'ref-'+i,owner:c.id,category:'参照画像',title:c.name+' 参照 '+(i+1),image,reference:true}))])]}
 function renderAssets(){const p=project(),all=materialRecords(),categories=[...new Set([...CATEGORY,...state.v2.customCategories,'参照画像'])];const items=all.filter(a=>(!materialCategory||a.category===materialCategory)&&matches(materialQuery,a.title,a.category,a.memo,a.tags,p.characters.find(c=>c.id===a.owner)?.name));xPage('cast','assets','素材ライブラリ','画像を用途別に整理し、作品・人物・メモと紐づけます。','<div class="surface x-pad"><div class="split"><label class="field">検索<input id="matQuery" value="'+esc(materialQuery)+'" placeholder="素材名・人物・タグ"></label><label class="field">カテゴリー<select id="matCategory"><option value="">すべて</option>'+categories.map(c=>'<option '+(materialCategory===c?'selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label></div></div><div class="asset-grid">'+(items.map(a=>'<article class="surface asset-card"><button class="asset-image" data-v2="viewAsset" data-owner="'+esc(a.owner)+'" '+xid(a.id)+'><img src="'+safeImage(a.image)+'" alt="'+esc(a.title)+'"></button><div class="x-pad"><span class="pill">'+esc(a.category||'未分類')+'</span><h3>'+esc(a.title)+'</h3><p class="muted">'+esc(a.memo||'')+'</p><div class="actions">'+vb('保存','downloadAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id))+(!a.reference?vb('編集','editAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id))+vb('ごみ箱','deleteAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id),'danger'):'')+'</div></div></article>').join('')||'<div class="empty">該当する素材はありません。</div>')+'</div>',vb('＋ 画像追加','addAsset','','primary'));X('matQuery').onchange=e=>{materialQuery=e.target.value;render()};X('matCategory').onchange=e=>{materialCategory=e.target.value;render()}}
 function renderPrompts(){let v=v2p();let list=v.prompts.filter(a=>(!promptType||a.type===promptType)&&a.rating>=Number(promptRate)&&matches(promptQuery,a.title,a.text,a.memo,a.source)).sort((a,b)=>b.rating-a.rating||String(b.created).localeCompare(a.created));xPage('cast','prompts','プロンプト管理','再利用する指示、モデル名、評価、成功メモを作品単位で保存します。','<div class="surface x-pad"><div class="split"><label class="field">検索<input id="promptQuery" value="'+esc(promptQuery)+'"></label><label class="field">生成用途<select id="promptFilter"><option value="">すべて</option>'+PROMPT_TYPES.map(t=>'<option '+(t===promptType?'selected':'')+'>'+t+'</option>').join('')+'</select></label><label class="field">評価<select id="promptRate">'+[0,3,4,5].map(n=>'<option value="'+n+'" '+(String(n)===promptRate?'selected':'')+'>'+(n?'★'+n+' 以上':'すべて')+'</option>').join('')+'</select></label></div></div><div class="stack" style="margin-top:14px">'+(list.map(a=>cardRecord({...a,status:'★'.repeat(a.rating||0)+' '+(a.source||'')},vb('コピー','copyRecord',xkind('prompts')+' '+xid(a.id),'primary')+vb('編集','editPrompt',xid(a.id))+vb('ごみ箱','trashRecord',xkind('prompts')+' '+xid(a.id),'danger'))).join('')||'<div class="empty">プロンプトを登録して、成功した指示を再利用できます。</div>')+'</div>',vb('＋ 新規プロンプト','addPrompt','','primary'));X('promptQuery').onchange=e=>{promptQuery=e.target.value;render()};X('promptFilter').onchange=e=>{promptType=e.target.value;render()};X('promptRate').onchange=e=>{promptRate=e.target.value;render()}}
-function renderDossier(){xPage('cast','dossier','制作資料の出力','キャラクター設定と参照画像をまとめて、作画AIへ渡します。',section('出力対象','<label class="field">対象<select id="dossierTarget"><option value="">全員</option>'+charOptions(cid)+'</select></label><h3>人物設定の受け渡し</h3><p class="muted">この作品の人物と標準設定、派生、世界線、作品情報をコピーします。画像と独自項目は含みません。MANGA MASTER BASE はキャラの写しが入れ替わるので、全員分を使ってください。</p><div class="actions">'+vb('全員をコピー（2アプリ共通）','transferAll')+vb('選択した1人をコピー（BLOCKING）','transferOne')+vb('設定を貼り付けて受け取る','receiveCast')+'</div><h3>制作資料</h3><textarea id="dossierPreview"  class="promptbox" style="min-height:360px" readonly>'+esc(formatDossier())+'</textarea><div class="actions">'+vb('コピー','copyDossier','','primary')+vb('Markdown','mdDossier')+vb('画像込みZIP','zipDossier')+vb('縦型CSV','csvCast')+vb('横型CSV','wideCsv')+'</div>'));X('dossierTarget').value='';X('dossierTarget').onchange=()=>X('dossierPreview').value=formatDossier(chosenDossier())}
-function chosenDossier(){const k=X('dossierTarget')?.value;return k?project().characters.filter(c=>c.id===k):project().characters}
+function renderDossier(){xPage('cast','dossier','制作資料の出力','キャラクター設定と参照画像をまとめて、作画AIへ渡します。',section('出力対象','<label class="field">対象<select id="dossierTarget"><option value="">全員</option>'+charOptions(cid)+'</select></label><h3>人物設定の受け渡し</h3><p class="muted">この作品の人物と標準設定、派生、世界線、作品情報をコピーします。画像と独自項目は含みません。MANGA MASTER BASE はキャラの写しが入れ替わるので、全員分を使ってください。</p><div class="actions">'+vb('全員をコピー（2アプリ共通）','transferAll')+vb('選択した人物をコピー（BLOCKING）','transferOne')+vb('設定を貼り付けて受け取る','receiveCast')+'</div><h3>制作資料</h3>'+dossierSettings()+'<textarea id="dossierPreview"  class="promptbox" style="min-height:360px" readonly>'+esc(formatDossier())+'</textarea><div class="actions">'+vb('コピー','copyDossier','','primary')+vb('表示中の形式で保存','mdDossier')+vb('選択した資料をZIP保存','zipDossier')+vb('縦型CSV','csvCast')+vb('横型CSV','wideCsv')+'</div>'));X('dossierTarget').value='';dossierSetup()}
+function chosenDossier(){const k=X('dossierTarget')?.value;if(k==='@subset')return project().characters.filter((c,i)=>X('subset'+i)?.checked);return k?project().characters.filter(c=>c.id===k):project().characters}
 function renderGraphs(){const p=project(),gs=p.v2.graphs;if(!gs.length)gs.push({id:id(),title:'作品全体の相関図',members:[],positions:{}});let g=gs.find(x=>x.id===activeGraph)||gs[0];activeGraph=g.id;const selected=g.members.length?g.members:p.characters.map(c=>c.id);xPage('cast','graphs','人物相関図','複数の相関図を作り、登場人物を選んで配置を調整します。',section('表示する図','<div class="row"><select id="graphSelect">'+gs.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===g.id?'selected':'')+'>'+esc(x.title)+'</option>').join('')+'</select>'+vb('図を追加','addGraph')+vb('図名・人物を編集','editGraph')+vb('PNG','graphPNG')+'</div><div class="graph-wrap" style="margin-top:14px"><canvas id="xGraph" width="900" height="560" aria-label="ドラッグで人物を配置"></canvas></div><p class="muted">人物ノードをドラッグで動かせます。矢印は視点人物から相手へ向かいます。線の色は最も強い感情を示します。</p>'+emotionLegend()+'<p></p><div class="stack">'+p.relations.filter(r=>selected.includes(r.from)&&selected.includes(r.to)).map(r=>relationCard(p,r)).join('')+'</div>',vb('＋ 関係','graphAddRel','','primary')));X('graphSelect').onchange=e=>{activeGraph=e.target.value;render()};drawXGraph(g,selected)}
 function drawXGraph(g,selected){const cv=X('xGraph'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height,p=project(),chars=p.characters.filter(c=>selected.includes(c.id));const pos={};chars.forEach((c,i)=>{let a=2*Math.PI*i/Math.max(1,chars.length)-Math.PI/2;pos[c.id]=g.positions[c.id]||[.5+Math.cos(a)*.34,.5+Math.sin(a)*.32]});function draw(){ctx.fillStyle='#f8fafc';ctx.fillRect(0,0,W,H);ctx.lineWidth=2;ctx.textAlign='center';ctx.font='16px system-ui';p.relations.forEach(r=>{let a=pos[r.from],b=pos[r.to];if(!a||!b)return;graphArrow(ctx,[a[0]*W,a[1]*H],[b[0]*W,b[1]*H],r.label,p.relations.some(x=>x.from===r.to&&x.to===r.from),r.detail)});for(const c of chars){let [x,y]=pos[c.id];x*=W;y*=H;ctx.fillStyle=hex(c.color);ctx.beginPath();ctx.arc(x,y,28,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 22px system-ui';ctx.fillText(c.name.slice(0,1),x,y+8);ctx.fillStyle='#172133';ctx.font='bold 16px system-ui';ctx.fillText(c.name,x,y+49)}}draw();let active='';const point=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};cv.onpointerdown=e=>{const [x,y]=point(e);active=chars.find(c=>Math.hypot((pos[c.id][0]-x)*W,(pos[c.id][1]-y)*H)<36)?.id||'';if(active)cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!active)return;let [x,y]=point(e);pos[active]=g.positions[active]=[clamp(x,.06,.94),clamp(y,.08,.90)];draw()};cv.onpointerup=()=>{if(active){active='';save()}}}
 function renderProject(){const p=project(),v=p.v2;const design='<div class="stack">'+xfield('作品名','project.name',p.name,false)+xselect('制作状態','project.phase',v.phase,['構想中','制作中','休止中','完結'])+xfield('次の作業','project.next',v.next)+xfield('あらすじ','project.synopsis',v.synopsis)+xfield('伝えたいテーマ','project.theme',v.theme)+xfield('作品の方向性','project.direction',v.direction)+xfield('全体構成','project.structure',v.structure)+xfield('共通作画指示','project.art',v.art)+'</div>';const characterList=p.characters.map(c=>'<div class="row">'+avatar(c)+'<span>'+esc(c.name)+'</span></div>').join('');
@@ -244,9 +244,9 @@ case'downloadAsset':{let a=findMat(e);if(a){const raw=a.image.split(',')[1];if(r
 case'editAsset':{let a=findMat(e);if(!a)return;const arr=e.dataset.owner==='project'?v.assets:p.characters.find(c=>c.id===e.dataset.owner)?.v2.materials;let target=arr?.find(x=>x.id===a.id);if(!target)return;let r=await dialog('素材メタデータ','<label class="field">タイトル<input name="title" value="'+esc(a.title)+'"></label><label class="field">分類<select name="category">'+[...CATEGORY,...state.v2.customCategories].map(k=>'<option '+(k===a.category?'selected':'')+'>'+esc(k)+'</option>').join('')+'</select></label><label class="field">メモ<textarea name="memo">'+esc(a.memo||'')+'</textarea></label>');if(!r)return;Object.assign(target,r);break}
 case'deleteAsset':{let a=findMat(e);if(!a||!await confirmDelete('素材をごみ箱へ移しますか？'))return;const arr=e.dataset.owner==='project'?v.assets:p.characters.find(c=>c.id===e.dataset.owner)?.v2.materials;let target=arr?.find(x=>x.id===a.id);if(target){archive('record:'+(e.dataset.owner==='project'?'assets':'materials'),a.title,{record:target,characterId:e.dataset.owner});arr.splice(arr.indexOf(target),1)}break}
 case'addPrompt':case'editPrompt':{let old=v.prompts.find(x=>x.id===k),r=await promptForm(old||{});if(!r||!r.title.trim())return;r.rating=Number(r.rating);if(old)Object.assign(old,r);else v.prompts.push(createRecord(r.title,r.text,r));break}
-case'copyDossier':await copy(formatDossier(chosenDossier()));return;
-case'mdDossier':download(fileName(p.name)+'_制作資料.md',formatDossier(chosenDossier()),'text/markdown');return;
-case'zipDossier':downloadDossier(chosenDossier());return;
+case'copyDossier':await copy(X('dossierPreview').value);return;
+case'mdDossier':{const i=X('briefFormat').selectedIndex;download(fileName(p.name)+'_制作資料.'+['md','txt','json'][i],X('dossierPreview').value,['text/markdown','text/plain','application/json'][i])};return;
+case'zipDossier':download(fileName(p.name)+'_制作資料.zip',briefBundle(),'application/zip');return;
 case'wideCsv':try{
  const badColors=castSelection().filter(c=>{const val=c.v2.fields['イメージカラー']?.value;return val&&!/^#[0-9a-f]{6}$/i.test(val)});
  if(badColors.length&&!await dialog('イメージカラーの確認','<p>'+esc(badColors.map(c=>c.name).join('、'))+' の色は6桁のカラーコードではありません。元の文字列で出力しますが、読み込み先で空欄になる場合があります。続けますか？</p>'))return;
@@ -945,4 +945,129 @@ async function showReview(row){
  }
  done(applied?'新しい正式版に反映しました':'判断を保存しました');
  if(next){if(ch&&chapter()!==ch){chapterId=ch.id;pageId=ch.pages[0].id;panelIndex=0;figureId=selectedOverlay='';undoBoard=[];redoStack=[]}await reviewDraft(Object.keys(reviewKinds).find(k=>reviewKinds[k]===meta.kind))}
+}
+
+
+const dossierSections=['基本プロフィール','好み・特技・能力','外見','イメージカラー','作画ルール','声・動き','人格・内面','口調・セリフ','人生の出来事','人間関係','出演作品','参考画像','プロンプト'];
+const dossierPurposes=['漫画制作','イラスト制作','アニメ制作','ゲーム制作','LINEスタンプ','グッズ制作','キャラクター紹介'];
+const dossierAIs=['指定しない','Claude','Nano Banana 3','ChatGPT Image 2.6'];
+const dossierDefaults=[[0,2,3,4,6,7,9,10],[0,2,3,4,11,12],[0,2,3,4,5,6,7,11],[0,1,6,7,11],[2,3,4,7,11,12],[0,2,3,4,11],[0,1,6,10]];
+function dossierSettings(){
+ const menu=(key,name,arr)=>'<label class="field">'+name+'<select id="'+key+'">'+arr.map(x=>'<option>'+x+'</option>').join('')+'</select></label>';
+ return '<div id="briefForm" class="stack"><div class="split">'+menu('briefUse','用途',dossierPurposes)+menu('briefAI','依頼先',dossierAIs)+'</div><details><summary>細かい設定</summary><div id="briefScopes"></div><div class="actions">'+dossierSections.map((x,i)=>'<label><input type="checkbox" style="width:auto" data-section47="'+i+'"> '+x+'</label>').join('')+'</div><button id="briefReset" type="button" class="secondary">おすすめに戻す</button></details><div class="actions">'+['仮設定も含める','前置き文を付ける','作品情報を付ける'].map((x,i)=>'<label><input style="width:auto" type="checkbox" id="briefOpt'+i+'" '+(i===1?'checked':'')+'> '+x+'</label>').join('')+'</div>'+menu('briefFormat','形式',['Markdown','テキスト','JSON'])+'<small id="briefCount"></small></div>'
+}
+function dossierSetup(){
+ const form=X('briefForm'),target=X('dossierTarget');
+ target.add(new Option('複数の人物を選ぶ','@subset'));
+ target.closest('label').insertAdjacentHTML('afterend','<div id="subsetList" class="actions" style="display:none">'+project().characters.map((c,i)=>'<label><input type="checkbox" style="width:auto" id="subset'+i+'"> '+esc(c.name)+'</label>').join('')+'</div>');
+ X('subsetList').onchange=()=>{scopes();redraw()};
+ X('briefUse').value='イラスト制作';
+ const redraw=()=>{
+  const z=buildBrief();
+  X('dossierPreview').value=z.preview;
+  X('briefCount').textContent=z.data.characters.length+'人 ・ '+z.preview.length+'文字 ・ 画像 '+z.media.length+'枚';
+  X('briefPrompts').style.display=chosenDossier().length&&z.chosen.has(12)?'':'none';
+  X('briefImages').hidden=!z.chosen.has(11);
+  X('briefImages').style.display=z.chosen.has(11)?'':'none'
+ };
+ const reset=()=>{
+  const a=X('briefAI').selectedIndex,checked=a===1?[0,6,7,8,9,10]:a?[0,2,3,4,11]:dossierDefaults[X('briefUse').selectedIndex];
+  for(const el of form.querySelectorAll('[data-section47]'))el.checked=checked.includes(+el.dataset.section47);
+  redraw()
+ };
+ const picks=new Map();let previous=[],worldId='';
+ const remember=(chars,restore)=>{
+  chars.forEach((c,i)=>{
+   const item=picks.get(c.id)||{};
+   const field=(key,el)=>{
+    if(!el)return;
+    const attr=el.type==='checkbox'?'checked':'value';
+    if(!restore)item[key]=el[attr];else if(Object.hasOwn(item,key))el[attr]=item[key]
+   };
+   field('variant',X('briefVariant'+i));
+   briefPictures(c).forEach((a,j)=>field('img'+j,X('briefImg'+i+'_'+j)));
+   project().v2.prompts.filter(a=>a.characterId===c.id).forEach((a,j)=>field('prompt'+j,X('briefPrompt'+i+'_'+j)));
+   picks.set(c.id,item)
+  })
+ };
+ const scopes=()=>{
+  remember(previous,false);
+  X('subsetList').style.display=target.value==='@subset'?'':'none';
+  const chars=chosenDossier(),worlds=new Map(chars.flatMap(c=>branchRows(c,'worlds').map(w=>[w.id,w.title])));
+  const opts=list=>'<option value="">基本設定</option>'+list.map(([k,t])=>'<option value="'+esc(k)+'">'+esc(t)+'</option>').join('');
+  X('briefScopes').innerHTML='<label class="field">世界線<select id="briefWorld">'+opts([...worlds])+'</select></label>'+chars.map((c,i)=>c.v2.variants.length?'<label class="field">'+esc(c.name)+' の派生デザイン<select id="briefVariant'+i+'">'+opts(c.v2.variants.map(v=>[v.id,v.title]))+'</select></label>':'').join('')+'<div id="briefImages" class="actions">'+chars.map((c,i)=>briefPictures(c).map((a,j)=>'<label><input type="checkbox" style="width:auto" id="briefImg'+i+'_'+j+'" checked> '+esc(c.name+' / '+a.title)+'</label>').join('')).join('')+'</div>';
+  X('briefScopes').insertAdjacentHTML('beforeend','<div id="briefPrompts" class="actions">'+chars.map((c,i)=>project().v2.prompts.filter(x=>x.characterId===c.id).map((x,j)=>'<label><input style="width:auto" type="checkbox" id="briefPrompt'+i+'_'+j+'" checked> '+esc(c.name+' / '+x.title)+'</label>').join('')).join('')+'</div>');
+  if(worlds.has(worldId))X('briefWorld').value=worldId;
+  X('briefWorld').onchange=e=>worldId=e.target.value;
+  remember(chars,true);previous=chars;
+ };
+ form.onchange=e=>['briefUse','briefAI'].includes(e.target.id)?reset():redraw();
+ X('briefReset').onclick=reset;target.onchange=()=>{scopes();redraw()};scopes();reset()
+}
+function briefPictures(c){return [...c.refs.map((image,i)=>({title:'参照 '+(i+1),category:'参照画像',image})),...c.v2.materials.filter(a=>a.image)]}
+
+function buildBrief(){
+ const p=project(),chosen=new Set([...X('briefForm').querySelectorAll('[data-section47]:checked')].map(e=>+e.dataset.section47)),purpose=X('briefUse').value,ai=X('briefAI').value;
+ const media=[],data={app:'いちごろ漫画工房',purpose,ai,characters:[]};
+ if(X('briefOpt1').checked)data.preamble=purpose+'のための人物資料です。'+(ai==='Claude'?'登場人物ごとの話し方や関係を保ってください。':ai==='指定しない'?'設定に沿って制作してください。':'参考画像と作画ルールに沿い、顔立ちや衣装の一貫性を保ってください。')+'不明点は確認してください。';
+ if(X('briefOpt2').checked)data.work={name:p.name,setting:p.setting,synopsis:p.v2.synopsis};
+ const app=FIELDS.appearance,groups=[[...FIELDS.profile.slice(0,14),'自由メモ'],FIELDS.profile.slice(14,19),[...app.slice(0,13),'シルエット'],['イメージカラー'],app.slice(15,17),app.slice(17),FIELDS.personality,FIELDS.speech];
+ const standard=new Set(groups.flat());
+ for(const [i,c] of chosenDossier().entries()){
+  const v=c.v2,world=branchRows(c,'worlds').find(w=>w.id===X('briefWorld').value),variant=v.variants.find(x=>x.id===X('briefVariant'+i)?.value);
+  const fields={...v.fields,...world?.fields,...variant?.fields},person={name:c.name,tags:v.tags,sections:[],images:[]};
+  if(world)person.world=world.title;if(variant)person.variant=variant.title;
+  const add=(k,items)=>{if(chosen.has(k)&&items.length)person.sections.push({title:dossierSections[k],items})};
+  groups.forEach((names,k)=>{
+   const items=[];
+   for(const key of k?names:[...names,...Object.keys(fields).filter(s=>!standard.has(s))]){
+    const f=fields[key],draft=f?.status==='draft';
+    if(!f?.value||draft&&!X('briefOpt0').checked)continue;
+    const palette=k===3&&!world?.fields?.[key]&&!variant?.fields?.[key]&&v.palette?.length?v.palette.map(t=>[t.name,t.hex].filter(Boolean).join(' ')).join(' / '):'';
+    items.push({label:nativeLabels[key]||key,value:palette||f.value,draft})
+   }
+   add(k,items)
+  });
+  const entry=(label,value)=>({label,value,draft:false});
+  add(8,v.life.map(x=>entry([x.date,x.title].filter(Boolean).join(' '),x.text)));
+  add(9,p.relations.filter(r=>r.from===c.id||r.to===c.id).map(r=>entry([r.from,r.to].map(k=>p.characters.find(z=>z.id===k)?.name||'?').join(' → '),relationInfo(r))));
+  add(10,v.appearances.map(x=>entry(x.title,x.text)));
+  if(chosen.has(11))briefPictures(c).forEach((a,j)=>{
+   if(!X('briefImg'+i+'_'+j)?.checked)return;
+   const file=(i+1)+'_'+fileName(c.name)+'/参考画像/'+(j+1)+'_'+fileName(a.title)+'.'+imageExt(a.image);
+   person.images.push({name:a.title,category:a.category,file});
+   media.push({i,file,src:a.image})
+  });
+  add(12,p.v2.prompts.filter(x=>x.characterId===c.id).filter((x,j)=>X('briefPrompt'+i+'_'+j)?.checked).map(x=>entry(x.title,x.text)));
+  data.characters.push(person)
+ }
+ const format=X('briefFormat').value;
+ return {data,chosen,media,preview:briefText(data,format)}
+}
+function briefText(data,format='Markdown'){
+ if(format==='JSON')return JSON.stringify(data,null,2);
+ const md=format==='Markdown',lines=[(md?'# ':'■ ')+data.purpose+' ・ '+data.ai];
+ if(data.preamble)lines.push('',data.preamble);
+ if(data.work)lines.push('',data.work.name,data.work.setting,data.work.synopsis);
+ for(const c of data.characters){
+  lines.push('',(md?'## ':'◆ ')+[c.name,c.world,c.variant].filter(Boolean).join(' ・ '));
+  if(c.tags.length)lines.push('タグ：'+c.tags.join('、'));
+  for(const s of c.sections){
+   lines.push('',(md?'### ':'【')+s.title+(md?'':'】'));
+   for(const a of s.items)lines.push((md?'- **'+a.label+'**':'・'+a.label)+'：'+a.value+(a.draft?'（仮）':''))
+  }
+  if(c.images.length)lines.push('',md?'### 参考画像':'【参考画像】',...c.images.map(a=>'- '+a.file))
+ }
+ return lines.join('\n')
+}
+function briefBundle(){
+ const {data,media}=buildBrief(),files={'00_はじめにお読みください.md':'# いちごろ漫画工房\n\n全体の設定資料と、人物別のフォルダがあります。画像のパスは各資料を起点にしています。外部に渡す前に、選択内容を確認してください。','全体_設定資料.md':briefText(data),'全体_設定資料.json':briefText(data,'JSON')};
+ data.characters.forEach((c,i)=>{
+  const root=(i+1)+'_'+fileName(c.name)+'/',one={...data,characters:[{...c,images:c.images.map(x=>({...x,file:x.file.slice(root.length)}))}]};
+  files[root+'設定資料.md']=briefText(one);files[root+'設定資料.json']=briefText(one,'JSON');
+  const prompts=c.sections.find(s=>s.title==='プロンプト');
+  if(prompts)files[root+'プロンプト.txt']=prompts.items.map(x=>x.label+'\n'+x.value).join('\n\n');
+  for(const a of media.filter(x=>x.i===i))files[a.file]=Uint8Array.from(atob(a.src.split(',')[1]),ch=>ch.charCodeAt(0))
+ });
+ return zipStore(files)
 }
