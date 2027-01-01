@@ -838,6 +838,25 @@ await click('#promptList [data-v2=editPrompt]');await click('#promptWho1');await
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS prompt multiple cast and legacy record, three orders, rating, model search, unlink and reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{project().v2.prompts=[];save();location.hash='prompts'});await p.waitForSelector('#promptList');
+const ok51='dialog button[value=ok]',edit51='#promptList [data-v2=editPrompt]';
+await click('[data-v2=addPrompt]');await p.type('dialog input[name=title]','夜の駅');await p.type('#prBody','雨が降る');await p.type('#prNote','保存版');await click('#prKeep');await p.type('#prBody','追加');await p.type('dialog input[name=model]','v7');
+for(let i=0;i<2;i++){
+ await p.evaluate(k=>{const f=X('prFile'+k),dt=new DataTransfer(),raw=atob(practiceArt().split(',')[1]);dt.items.add(new File([Uint8Array.from(raw,c=>c.charCodeAt(0))],k+'.png',{type:'image/png'}));f.files=dt.files;f.dispatchEvent(new Event('change'))},i);
+ await p.waitForSelector('#prPics'+i+' img',{timeout:4500})
+}
+await click(ok51);await p.waitForSelector(edit51);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(edit51);
+assert.deepEqual(await p.evaluate(()=>{const a=project().v2.prompts[0];return [a.text,a.revisions[0].text,a.revisions[0].note,a.model,a.pictures.map(x=>x.kind)]}),['雨が降る追加','雨が降る','保存版','v7',[0,1]]);
+await p.type('#promptQuery','v7');await click('#promptList [data-v2=clonePrompt]');await p.waitForFunction(()=>project().v2.prompts.length===2);
+await click(edit51);await click('#prHistory summary');await click('[data-prrestore]');await click('[data-prrestore]');await click('#prPics1 button');await click(ok51);
+await p.waitForFunction(()=>project().v2.prompts[1].pictures.length===1,{timeout:4000});await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(edit51);
+assert.deepEqual(await p.evaluate(()=>project().v2.prompts.map(a=>[a.text,a.pictures.length,a.model])),[['雨が降る追加',2,'v7'],['雨が降る',1,'v7']]);
+assert.equal(await p.evaluate(()=>project().v2.prompts[1].revisions[1].text),'雨が降る追加');
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS prompt checkpoint, image pair, model search, independent copy, restore text and reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

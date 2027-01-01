@@ -116,10 +116,10 @@ function renderPrompts(){
  const draw=()=>{
   promptQuery=X('promptQuery').value;promptType=X('promptFilter').value;promptCast=X('promptCast').value;promptRate=X('promptRate').value;promptOrder=X('promptOrder').value;
   const names=a=>p.characters.filter(c=>promptMembers(a).includes(c.id)).map(c=>c.name).join('、');
-  const list=v.prompts.filter(a=>(!promptType||a.type===promptType)&&(!promptCast||promptMembers(a).includes(promptCast))&&(a.rating||0)>=Number(promptRate)&&matches(promptQuery,a.title,a.text,a.memo,a.source,names(a)));
+  const list=v.prompts.filter(a=>(!promptType||a.type===promptType)&&(!promptCast||promptMembers(a).includes(promptCast))&&(a.rating||0)>=Number(promptRate)&&matches(promptQuery,a.title,a.text,a.memo,a.source,a.model,names(a)));
   list.sort((a,b)=>promptOrder==='title'?a.title.localeCompare(b.title,'ja'):((promptOrder==='rating'?(b.rating||0)-(a.rating||0):0)||String(b.updated||b.created).localeCompare(a.updated||a.created)));
   X('promptCount').textContent=list.length+'件';
-  X('promptList').innerHTML=list.map(a=>cardRecord({...a,created:a.updated||a.created,status:['★'.repeat(a.rating||0),a.type,a.source,names(a)].filter(Boolean).join(' ・ ')},vb('コピー','copyRecord',xkind('prompts')+' '+xid(a.id),'primary')+vb('編集','editPrompt',xid(a.id))+vb('ごみ箱','trashRecord',xkind('prompts')+' '+xid(a.id),'danger'))).join('')||'<div class="empty">該当するプロンプトはありません。</div>'
+  X('promptList').innerHTML=list.map(a=>cardRecord({...a,created:a.updated||a.created,status:['★'.repeat(a.rating||0),a.type,a.source,a.model,names(a)].filter(Boolean).join(' ・ ')},vb('コピー','copyRecord',xkind('prompts')+' '+xid(a.id),'primary')+vb('編集','editPrompt',xid(a.id))+vb('複製','clonePrompt',xid(a.id))+vb('ごみ箱','trashRecord',xkind('prompts')+' '+xid(a.id),'danger'))).join('')||'<div class="empty">該当するプロンプトはありません。</div>'
  };
  for(const key of ['promptQuery','promptFilter','promptRate','promptCast','promptOrder'])X(key).oninput=draw;
  draw()
@@ -296,7 +296,50 @@ async function importCharacters(){
  }catch(e){toast(e.message,5000)}
 }
 async function importProjectFile(){const [f]=await filePick('.json,application/json');if(!f)return;try{const raw=JSON.parse(await f.text());if(raw.format!=='ichigoro-manga-project')throw Error('format');let s=normalize({projects:[raw.project],active:raw.project.id});let p=s.projects[0];if(state.projects.some(x=>x.id===p.id)){if(!await confirmDelete('同じIDの作品があります。別作品として追加しますか？'))return;p.id=id();p.name+='（取り込み）'}state.projects.push(p);state.active=p.id;cid='';chapterId='';pageId='';done('作品を読み込みました')}catch{toast('作品ファイルの形式が正しくありません')}}
-async function promptForm(a={}){return dialog(a.id?'プロンプトを編集':'新規プロンプト','<label class="field">タイトル<input name="title" required value="'+esc(a.title||'')+'"></label><label class="field">用途<select name="type">'+PROMPT_TYPES.map(k=>'<option '+(a.type===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label><fieldset><legend>関連人物</legend>'+project().characters.map((c,i)=>'<label class="row output-choice"><input type="checkbox" id="promptWho'+i+'" '+(promptMembers(a).includes(c.id)?'checked':'')+'>'+esc(c.name)+'</label>').join('')+'</fieldset><label class="field">使用AI・モデル<input name="source" value="'+esc(a.source||'')+'"></label><label class="field">プロンプト<textarea name="text" rows="8">'+esc(a.text||'')+'</textarea></label><label class="field">評価<select name="rating">'+[0,1,2,3,4,5].map(k=>'<option '+(Number(a.rating||0)===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label><label class="field">成功条件・メモ<textarea name="memo">'+esc(a.memo||'')+'</textarea></label>',prepareMerge)}
+async function promptForm(a={}){
+ const revisions=clone(a.revisions||[]),pictures=clone(a.pictures||[]),cast=project().characters;
+ const html='<label class="field">タイトル<input name="title" maxlength="300" required value="'+esc(a.title||'')+'"></label><div class="split"><label class="field">用途<select name="type">'+outputOptions(PROMPT_TYPES,a.type)+'</select></label><label class="field">評価<select name="rating">'+[0,1,2,3,4,5].map(k=>'<option '+(Number(a.rating||0)===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label></div>'+
+ '<label class="field">プロンプト<textarea id="prBody" name="text" maxlength="30000" rows="7">'+esc(a.text||'')+'</textarea></label><div class="actions"><small id="prCount"></small><button type="button" id="prCopy">全文コピー</button></div>'+
+ '<label class="field">版のメモ（任意）<input id="prNote" maxlength="300"></label><button type="button" id="prKeep">本文を版として残す</button><small>版と画像は「確定」でまとめて保存します。戻した本文は確定前に確認できます。</small><div class="stack" id="prHistory"></div>'+
+ '<div class="split"><label class="field">AI・サービス<input name="source" maxlength="300" value="'+esc(a.source||'')+'"></label><label class="field">モデル<input name="model" maxlength="300" value="'+esc(a.model||'')+'"></label></div>'+
+ '<fieldset><legend>関連人物</legend>'+cast.map((c,i)=>'<label class="row output-choice"><input type="checkbox" id="promptWho'+i+'" '+(promptMembers(a).includes(c.id)?'checked':'')+'>'+esc(c.name)+'</label>').join('')+'</fieldset>'+
+ ['参考画像','生成結果'].map((label,k)=>'<fieldset><legend>'+label+'</legend><input type="file" id="prFile'+k+'" multiple accept="image/jpeg,image/png,image/webp"><div class="asset-grid" id="prPics'+k+'"></div></fieldset>').join('')+
+ '<small id="prMessage" role="status"></small><label class="field">成功条件・メモ<textarea name="memo" maxlength="30000">'+esc(a.memo||'')+'</textarea></label>';
+ const r=await dialog(a.id?'プロンプトを編集':'新規プロンプト',html,d=>{
+  prepareMerge(d);
+  const body=X('prBody'),history=X('prHistory'),msg=X('prMessage'),ok=d.querySelector('button[value=ok]');
+  const count=()=>X('prCount').textContent='版'+(revisions.length+1)+' ・ '+Array.from(body.value).length+'文字';
+  body.oninput=count;X('prCopy').onclick=()=>copy(body.value);
+  const draw=()=>{
+   count();
+   history.innerHTML=revisions.map((v,i)=>'<details><summary style="padding:12px">版'+(i+1)+'　'+esc(v.note||dateLabel(v.created))+'</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(v.text)+'</p><div class="actions"><button type="button" data-prcopy="'+i+'">コピー</button><button type="button" data-prrestore="'+i+'">本文に戻す</button></div></details>').reverse().join('');
+   for(const e of history.querySelectorAll('[data-prcopy]'))e.onclick=()=>copy(revisions[e.dataset.prcopy].text);
+   for(const e of history.querySelectorAll('[data-prrestore]'))e.onclick=()=>{const prior=revisions[e.dataset.prrestore];if(revisions.length>=100){e.textContent='100版に達したため復元できません';return}if(!e.dataset.ready){e.dataset.ready='1';e.textContent='現在の本文を版として残して戻す';return}revisions.push({text:body.value,note:'復元前の本文',created:when()});body.value=prior.text;draw();body.focus()}
+  };
+  X('prKeep').onclick=()=>{
+   if(revisions.length>=100||!body.value.trim()){X('prCount').textContent='本文を入力してください。上限は100版です';return}
+   revisions.push({text:body.value,note:X('prNote').value,created:when()});X('prNote').value='';draw()
+  };draw();
+  const files=[X('prFile0'),X('prFile1')],grids=[X('prPics0'),X('prPics1')];
+  const show=()=>grids.forEach((grid,k)=>{
+   grid.innerHTML=pictures.map((x,i)=>x.kind===k?'<div><img class="asset-preview" src="'+safeImage(x.image)+'" alt="'+esc(x.name)+'"><button type="button" data-prremove="'+i+'">外す</button></div>':'').join('');
+   for(const e of grid.querySelectorAll('[data-prremove]'))e.onclick=()=>{pictures.splice(+e.dataset.prremove,1);show()}
+  });show();
+  files.forEach((f,kind)=>f.onchange=async()=>{
+   const selected=[...f.files];f.value='';
+   if(pictures.length+selected.length>30){msg.textContent='画像は合計30枚までです';return}
+   ok.disabled=true;files.forEach(el=>el.disabled=true);msg.textContent='読み込み中…';
+   try{
+    const added=[];
+    for(const file of selected)added.push({kind,name:file.name.slice(0,300),image:await resizeImage(file)});
+    pictures.push(...added);show();msg.textContent=''
+   }catch{msg.textContent='追加できません。20MB以下のPNG、JPEG、WebPを選択してください。'}
+   finally{if(f.isConnected&&d.open){ok.disabled=false;files.forEach(el=>el.disabled=false)}}
+  })
+ });
+ return r?{...r,revisions,pictures}:null
+}
+
 async function versionForm(type,a={}){const r=await dialog('制作候補を登録','<label class="field">タイトル<input name="title" value="'+esc(a.title||VTYPE[type]+' 案')+'" required></label><label class="field">生成元・担当<input name="source" value="'+esc(a.source||'')+'" placeholder="ChatGPT・Claude・手作業など"></label><label class="field">テキスト・作画指示<textarea name="text" rows="7">'+esc(a.text||'')+'</textarea></label><label class="field">画像を'+(a.image?'更新':'添付')+'しますか<select name="attach"><option value="no">しない</option><option value="yes">画像を選ぶ</option></select></label>');if(!r)return null;let image=a.image||'';if(r.attach==='yes'){const [f]=await filePick('image/jpeg,image/png,image/webp');if(f)image=await resizeImage(f)}return createRecord(r.title||VTYPE[type],r.text,{source:r.source,type,image,memo:a.memo||''})}
 async function xact(e){if(e.dataset.v2.startsWith('master'))return masterAction(e);const a=e.dataset.v2,k=e.dataset.xid,kind=e.dataset.kind,p=project(),v=p.v2,c=character(),ch=chapter(),pg=page(),pv=pg.v2,fv=c?.v2;
 switch(a){
@@ -348,6 +391,10 @@ case'viewAsset':case'editAsset':await editMaterial(findMat(e));return;
 case'downloadAsset':{let a=findMat(e);if(a){const raw=a.image.split(',')[1];if(raw)download(fileName(a.title)+'.'+imageExt(a.image),new Blob([Uint8Array.from(atob(raw),x=>x.charCodeAt(0))],{type:a.image.split(';')[0].slice(5)}))}return}
 
 case'deleteAsset':{let a=findMat(e);if(!a||!await confirmDelete('素材をごみ箱へ移しますか？'))return;const arr=e.dataset.owner==='project'?v.assets:p.characters.find(c=>c.id===e.dataset.owner)?.v2.materials;let target=arr?.find(x=>x.id===a.id);if(target){archive('record:'+(e.dataset.owner==='project'?'assets':'materials'),a.title,{record:target,characterId:e.dataset.owner});arr.splice(arr.indexOf(target),1)}break}
+case'clonePrompt':{
+ const src=v.prompts.find(x=>x.id===k);if(!src)return;
+ if(v.prompts.length>=1000){toast('プロンプトは1000件までです');return}
+ const stamp=when();v.prompts.push({...clone(src),id:id(),created:stamp,updated:stamp,title:src.title.slice(0,290)+'（複製）'});break}
 case'addPrompt':case'editPrompt':{let old=v.prompts.find(x=>x.id===k),r=await promptForm(old||{});if(!r||!r.title.trim())return;if(!old&&v.prompts.length>=1000){toast('プロンプトは1000件までです');return}
 r.links=p.characters.filter((c,i)=>X('promptWho'+i).checked).map(c=>c.id);r.characterId=r.links[0]||'';r.updated=when();r.rating=Number(r.rating);if(old)Object.assign(old,r);else v.prompts.push(createRecord(r.title,r.text,r));break}
 case'copyDossier':await copy(X('dossierPreview').value);return;

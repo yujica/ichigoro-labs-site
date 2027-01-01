@@ -239,3 +239,7 @@ Observed CHARACTER BASE details and asset links in char46/asset49 and asset49b. 
 ## Prompt list and multiple cast members
 
 CHARACTER BASE char46/pr50 and pr50b show 11 purposes, cast and rating filters, three sorting modes and character selection. Studio stores multiple character IDs, reads legacy single-person records and uses linked members for dossier selection. Desktop and 390px touch regression covers overlapping cast, search across AI and body, minimum rating, update/rating/title ordering, unlink and persistence. Detailed prompt editing, native ZIP exchange and clipboard across devices remain separate checks.
+
+## Prompt checkpoints and results
+
+Observed CHARACTER BASE char46/ver51, ver51c through ver51f. Save body with optional note, edit, open saved versions, confirm return to v1. The editor then shows v3 and retains the overwritten body as v2. Studio uses an explicit confirm dialog for edits including checkpoint and attachment drafts. Tests cover a saved version, paired image files, model search, duplication, text restore with backup of the overwritten revision, and independent removal of one result after reload. Limit 100 saved bodies and 30 combined images per prompt. Native file import, auto-save while editing, OS clipboard behavior and original duplication semantics are not certified.
