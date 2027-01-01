@@ -458,10 +458,10 @@ function appendEdition(v,item,reason,from,restoredFromNo){
 function editionPanel(v,current){
  const rows=editionRows(v),active=rows.findLast(x=>x.to===current?.id);
  if(!rows.length)return '';
- return section('正式版の履歴',[...rows].reverse().map(x=>{
+ return section('正式版の履歴',(current?'<div class="actions">'+vb('手直し','editOfficial',xid(current.id),'primary')+vb('正式版からコマ割りを作る','localBlocking')+vb('このページのコマ割りを頼む','askBlocking')+'</div>':'')+[...rows].reverse().map(x=>{
   const label=x.reason==='edit'?'手直し':x.reason==='restore'?'第'+x.restoredFromNo+'版から復元':'採用';
   return '<details class="surface x-pad"><summary>第'+x.no+'版 ・ '+label+(active===x?'（現在）':'')+'　'+esc(dateLabel(x.created))+'</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x.text)+'</p>'+(active===x?'':'<div class="actions">'+(current?vb('いまとの違い','editionDiff',xid(x.no)):'')+vb('この版に戻す','restoreOfficial',xid(x.no))+'</div>')+'</details>'
- }).join(''),current?vb('手直し','editOfficial',xid(current.id),'primary'):'')
+ }).join(''))
 }
 async function updateEdition(pg,action,key){
  const v=pg.v2,rows=editionRows(v),current=v.versions.find(x=>x.id===v.adopted.text),editing=action==='editOfficial';
@@ -619,24 +619,115 @@ function requestText(kind,task){const p=project(),v=p.v2,pg=page();let official=
 
 const briefTypes={...rulePurposes, namedraft:'コマ割り案',free:'そのほか・相談',check:'整合性の確認',namecheck:'整合性チェック（テキストネーム）',imagecheck:'整合性チェック（画像ネーム）',artcheck:'整合性チェック（完成原稿）',art:'作画依頼',fix:'修正指示'};
 delete briefTypes.all;
+const blockingAdvice=[
+ ['ページ設計','ページの終わりで何が判明するか決める','最大の見せ場を先に確保する','場面転換には場所を特定できる絵を入れる'],
+ ['役割','各コマに一つ焦点を作る','無言でも状況を伝える','誰をどこからどう見せるか指定する','連続動作は見せたい瞬間に分ける','反復する絵には変化をつける'],
+ ['形','読む時間に応じた面積にする','大きく描く理由を確認する','細かな動きは寄る','左右の隔たりには横長を使う','高さや落差には縦長を使う','均等割りはテンポを意識する','同じ段で大小を使い分ける','余った場所は隣と再配分する'],
+ ['読順','右上から左下へ導く','段をまたぐ余白を確保する','めくった先に答えを置く','見開きの反対側へ視線が飛ばないようにする'],
+ ['間','沈黙の意味を決める','即答は近く熟考は離す','時間経過は明暗や道具で示す','日常の間には枠内の空間も使う','斜線は動きに沿わせる','裁ち切りには画面外の広がりを持たせる'],
+ ['視点','伝える情報から画角を選ぶ','文字の場所を先に空ける','顔の連続に手元や視線の先を挟む','正面の静止画には意図を持たせる','目の高さで力関係を示す','肩越しでは距離感を描く','背景の線を主役に重ねない','元絵は比率を守り必要な部分を残す'],
+ ['芝居','動作の始まりと終わりを区別する','体重移動でも心情を描く','画面外の動作を姿勢に反映する','関係の変化を立ち位置に出す','目線の対象を明示する','左右を入れ替える前に引きで示す','ページをまたぐ表情をつなぐ','服と持ち物を前後で照合する'],
+ ['台詞','声だけで会話を追えるようにする','最初の発話を右側に置く','話者にしっぽを向ける','吹き出し同士を交差させない','表情と重要な手元を隠さない'],
+ ['修正','狙いに必要な部分だけを変更する']
+];
+function blockingAdviceText(){return blockingAdvice.map(([title,...items])=>title+'\n'+items.map(s=>'・'+s).join('\n')).join('\n')}
+const directionCodes={
+ shot:['long','full','knee','bust','face','eyes','part'],
+ camera:['high','low','dutch','side','back','over-shoulder',null],
+ bg:['blank','gradient','beta','speed','tone','silhouette'],
+ frame:['height','overflow','none'],
+ shape:['jagged','cloud','dotted','wavy','double','electric','tall','offscreen'],
+ voice:['small','loud'],body:['sd3','sd2','icon-face']
+};
+function blockingFormat(pageNumber){
+ const map=Object.entries(directionCodes).map(([field,values],i)=>{
+  const [group,...names]=directionGroups[i];
+  return field+'　'+names.map((name,j)=>directionValue(group,name)+'='+ (values[j]||'noteに主観と明記')).join('、')
+ });
+ return ['回答は指定ヘッダーに続けて mmb-name-draft の JSON を1つ。次の例を対象ページの内容に置き換えてください。',
+  JSON.stringify({format:'mmb-name-draft',version:1,aspect:'9:16',characters:[{id:'A',name:'人物名',look:'外見'}],pages:[{page:pageNumber,rows:[{height:1,panels:[{width:1,note:'場面',figures:[{who:'A',pose:'stand',view:'front',x:.5,y:.57,shot:'full'}],bubbles:[{who:'A',line:'台詞',shape:'ellipse',x:.8,y:.2}],parts:[],sfx:[]}]}]}]}),
+  'rows は上から、panels は右から。height と width は比率。x,y は左上を原点とする0〜1の座標。台詞を変えず、話者は人物ID、地の文は narration としてください。',
+  '各コマの演出を下の対応で反映。figures に shot と body、コマに camera と bg、bubbles に shape と voice を設定し、自由記述は note に残してください。',...map,
+  '大ゴマは段の height を増やし、枠なしは frame="none"。overflow、tall、offscreen は true のときだけ指定。顔アイコンは人物の代わりに parts の kind="icon-face"。擬音は番号を除いて sfx に1音ずつ {"word":"音","x":0.2,"y":0.5} の形で入れてください。'
+ ].join('\n')
+}
+function localBlockingDraft(p,ch,pg){
+ const body=pg.v2.versions.find(x=>x.type==='text'&&x.id===pg.v2.adopted.text)?.text;
+ if(!body?.trim())throw Error('テキストネームを採用してください');
+ const blocks=[];
+ let pos=0;
+ while(pos<body.length){
+  const r=directionRegion(body,pos);
+  if(r.end<=pos||blocks.length>=40)throw Error('1ページ40コマ以内で作成してください');
+  if(r.block.trim())blocks.push(r.block.trim());
+  pos=r.end
+ }
+ if(blocks.length>1&&directionRegion(body,0).end===body.indexOf(blocks[1])&&directionRegion(body,0).start===0&&!/(?:コマ\s*\d|\d\s*コマ)/u.test(blocks[0].normalize('NFKC')))blocks.splice(0,2,blocks[0]+'\n'+blocks[1]);
+ const cast=new Map(),rows=[];
+ const panels=blocks.map(note=>{
+  const dirs=[...note.matchAll(/^[ \t　]*演出[：:](.*)$/gmu)].flatMap(x=>x[1].split(/[／/]/).map(y=>y.trim()));
+  const [shot,camera,bg,,shape,voice,body]=directionGroups.map(([group,...labels],i)=>Object.values(directionCodes)[i][labels.findIndex(x=>dirs.includes(directionValue(group,x)))]);
+  const panel={note,camera,bg,overflow:dirs.includes('ぶち抜き'),frame:dirs.includes('枠なし')?'none':undefined,width:dirs.includes('大ゴマ')?1.6:1,figures:[],bubbles:[],parts:[],sfx:[]};
+  for(const m of note.matchAll(/^[ \t　]*擬音[：:](.*)$/gmu))for(const s of m[1].split(/[／/]/)){
+   const word=s.trim().replace(/^[（(]S\d+[）)]\s*/i,'');
+   if(word)panel.sfx.push({word,x:.18+.32*(panel.sfx.length%3),y:.68+.12*(Math.floor(panel.sfx.length/3)%3),style:'bold'})
+  }
+  const people=new Set();
+  for(const raw of note.split('\n')){
+   const m=/^(セリフ|台詞|ナレーション)(?:[（(]([^）)]+)[）)])?[ \t　]*[：:]?[ \t　]*(.+)$/u.exec(raw.trim());
+   if(!m)continue;
+   const name=m[2]?.trim(),narration=m[1]==='ナレーション'||name==='ナレーション';
+   if(name&&!narration&&!cast.has(name))cast.set(name,{id:'C'+(cast.size+1),name});
+   const who=narration?'narration':cast.get(name)?.id||null;
+   if(!narration&&shape!=='offscreen')people.add(who);
+   const n=panel.bubbles.length;
+   panel.bubbles.push({line:m[3].replace(/^「(.*)」$/u,'$1'),who,shape:narration?'rect':['tall','offscreen'].includes(shape)?'ellipse':shape||'ellipse',tall:shape==='tall',offscreen:shape==='offscreen',voice,x:.8-(n%3)*.3,y:.2+.23*(Math.floor(n/3)%4)})
+  }
+  if(!people.size&&(body||shot)&&shape!=='offscreen')people.add(null);
+  let i=0;
+  for(const who of people){
+   const point={who,x:1-(++i)/(people.size+1),y:.55};
+   if(body==='icon-face')panel.parts.push({...point,kind:body});
+   else panel.figures.push({...point,pose:'stand',view:'front',shot:shot||'full',body})
+  }
+  return panel
+ });
+ const columns=Math.ceil(panels.length/8);
+ for(let i=0;i<panels.length;i+=columns){
+  const group=panels.slice(i,i+columns);
+  rows.push({height:Math.max(...group.map(x=>x.width)),panels:group})
+ }
+ return {format:'mmb-name-draft',version:1,title:p.name+' ・ コマ割り',aspect:'9:16',characters:[...cast.values()],pages:[{page:ch.pages.indexOf(pg)+1,rows}]}
+}
+async function startBlockingDraft(p,ch,pg){
+ try{
+  const draft=localBlockingDraft(p,ch,pg),raw=JSON.stringify(draft,null,2);
+  const converted=readEditable(parseDraftInput(raw)).p;
+  const result=await dialog('正式版からコマ割りを作る','<p>演出と擬音を反映した仮配置です。場面の解釈や話者の推定は行いません。元の作品はそのまま残ります。</p><label class="field">編集用JSON<textarea id="blockingPreview" rows="8" readonly>'+esc(raw)+'</textarea></label><button type="button" id="saveBlockingDraft" class="secondary">MANGA BLOCKING用JSONを保存</button>',d=>{
+   prepareMerge(d);d.querySelector('button[value=ok]').textContent='工房で開く';
+   X('saveBlockingDraft').onclick=()=>download(fileName(draft.title)+'.json',JSON.stringify(editableFile(converted,converted.chapters[0])),'application/json')
+  });
+  if(result)await openEditable(raw)
+ }catch(e){toast(e.message,5000)}
+}
 function briefParts(p,ch,pg,kind){
  const v=p.v2,story=ch?.v2.plot.find(x=>x.id===ch.v2.adopted);
- const current=pg?.v2.versions.filter(x=>['text','image'].includes(x.type)&&pg.v2.adopted[x.type]===x.id&&!(kind==='textname'&&x.type==='image'))||[];
+ const current=pg?.v2.versions.filter(x=>['text','image'].includes(x.type)&&pg.v2.adopted[x.type]===x.id&&!(['textname','namedraft'].includes(kind)&&x.type==='image'))||[];
  const lines=rows=>rows.map(x=>[x.title,x.status,x.text].filter(Boolean).join(' ・ ')).join('\n');
- return Object.entries({'作品設計':[p.setting,v.synopsis,v.theme,v.direction,v.structure,v.art].filter(Boolean).join('\n'),'ストーリー':story?.text,'対象ページ':current.map(x=>VTYPE[x.type]+'\n'+x.text).join('\n'),'登場人物':p.characters.map(c=>c.name+'\n'+castFull(c)).join('\n'),'制作ルール':[state.v2.commonRules,lines(applicableRules(v,briefTypes[kind]))].filter(Boolean).join('\n'),'伏線':lines(v.foreshadow),'時系列':lines(v.timeline),'制作記憶':lines(v.memory),'決定事項':lines(v.decisions)}).filter(x=>x[1])
+ return Object.entries({'コマ割りの決まり':kind==='namedraft'?blockingAdviceText():'','作品設計':[p.setting,v.synopsis,v.theme,v.direction,v.structure,v.art].filter(Boolean).join('\n'),'ストーリー':story?.text,'対象ページ':current.map(x=>VTYPE[x.type]+'\n'+x.text).join('\n'),'登場人物':p.characters.map(c=>c.name+'\n'+castFull(c)).join('\n'),'制作ルール':[state.v2.commonRules,lines(applicableRules(v,briefTypes[kind]))].filter(Boolean).join('\n'),'伏線':lines(v.foreshadow),'時系列':lines(v.timeline),'制作記憶':lines(v.memory),'決定事項':lines(v.decisions)}).filter(x=>x[1])
 }
 function briefHeader(p,ch,pg,kind,model,key){
  const base=kind==='story'?ch?.v2.adopted:pg?.v2.adopted[({textname:'text',imagename:'image'})[kind]];
 
  return ['---','schemaVersion: 1','requestId: req_'+key,'workId: work_'+p.id,'作品: '+p.name.replace(/[\r\n]/g,' '),...(ch?['episodeId: ep_'+ch.id,'話: '+episodeNumber(ch,p.chapters.indexOf(ch))]:[]),...(pg?['page: '+(ch.pages.indexOf(pg)+1)]:[]),'kind: '+kind,...(base?['baseVersionId: ms_'+base]:[]),'sourceAI: '+(model||'回答者名'),'---'].join('\n')
 }
-async function composeBrief(old){
+async function composeBrief(old,direct=false){
  const opts=(rows,active)=>rows.map(([k,t])=>'<option value="'+esc(k)+'" '+(active===k?'selected':'')+'>'+esc(t)+'</option>').join('');
  const modelOpts=opts(['','ChatGPT','Claude','Gemini','Codex','Claude Code'].map(k=>[k,k||'未定']),old?.source);
  let p=project(),ch,pg,kind,source;
  if(old){
   ch=p.chapters.find(c=>c.id===old.chapterId);pg=ch?.pages.find(x=>x.id===old.pageId);kind=old.type;source=old.source
- }else{
+ }else if(direct){ch=chapter();pg=page();kind='namedraft'}else{
  const pick=await dialog('制作依頼の対象','<label class="field">作品<select id="briefWork" name="work">'+opts(state.projects.map(x=>[x.id,x.name]),p.id)+'</select></label><label class="field">内容<select name="kind" id="briefType">'+opts(Object.entries(briefTypes),'story')+'</select></label><label class="field">話<select id="briefCh" name="ch"></select></label><label class="field">ページ<select id="briefPg" name="pg"></select></label><label class="field">依頼先<select name="source">'+modelOpts+'</select></label>',d=>{
   prepareMerge(d);
   const a=X('briefWork'),b=X('briefCh'),c=X('briefPg'),t=X('briefType'),ok=d.querySelector('button[value=ok]');
@@ -652,7 +743,7 @@ async function composeBrief(old){
  if(review)return reviewDraft(review,null,{p,ch,source})
  }
  const key=old?.id||id(),parts=briefParts(p,ch,pg,kind),title=[briefTypes[kind],ch&&'第'+episodeNumber(ch,p.chapters.indexOf(ch))+'話',pg&&(ch.pages.indexOf(pg)+1)+'ページ'].filter(Boolean).join(' ・ ');
- const reply=kind==='namedraft'?'ヘッダーの後に次の形式のJSONを返してください。段は上から、コマは右から並べます。'+JSON.stringify({format:'mmb-name-draft',version:1,characters:[],pages:[{page:pg?ch.pages.indexOf(pg)+1:1,rows:[{panels:[{note:'場面の説明'}]}]}]}):'回答の先頭に以下を付けてください。';
+ const reply=kind==='namedraft'?blockingFormat(pg?ch.pages.indexOf(pg)+1:1):'回答の先頭に以下を付けてください。';
 
  const r=await dialog(title,'<strong>'+esc(p.name)+'</strong><label class="field">依頼先<select id="briefModel" name="source">'+modelOpts+'</select></label><label class="field">頼みたいこと<textarea id="briefTask" name="memo" maxlength="30000">'+esc(old?.memo||title+'について具体案を提案してください。')+'</textarea></label><div class="actions">'+parts.map(([t],i)=>'<label><input style="width:auto" type="checkbox" data-brief="'+i+'" '+(old?old.tags?.includes(t)?'checked':'':t==='制作記憶'?'':'checked')+'> '+t+'</label>').join('')+'</div><label class="field">全文を編集<textarea rows="12" id="briefBody" name="text"></textarea></label><small id="briefCount"></small><div class="actions"><button type="button" id="briefBuild">全文を再作成</button><button type="button" id="briefCopy">全文をコピー</button><button type="button" id="briefMD">Markdown保存</button></div><input name="tags" type="hidden" id="briefTags">',d=>{
   prepareMerge(d);
@@ -1290,6 +1381,8 @@ case'drawShare':case'drawSave':case'drawZip':{
 }
 case'verType':verType=kind;render();return;
 case'compareLines':case'composeLines':await composeScript(a==='composeLines');return;
+case'localBlocking':await startBlockingDraft(p,ch,pg);return;
+case'askBlocking':await composeBrief(null,true);return;
 case'editOfficial':case'restoreOfficial':case'editionDiff':await updateEdition(pg,a,k);return;
 case'addVersion':case'revVersion':{const old=pv.versions.find(x=>x.id===k);let z=await versionForm(verType,old||{});if(!z)return;pv.versions.unshift(z);break}
 case'adoptVersion':{const z=pv.versions.find(x=>x.id===k);if(!z)return;if(pv.adopted[z.type]&&pv.adopted[z.type]!==z.id&&!await confirmDelete('正式版をこの候補に更新しますか？ 以前の版は履歴に残ります。'))return;recordAdoption(pg,ch,z.type,z.id,'正式採用');if(z.type==='text')pg.dialogue=z.text;if(z.type==='plot')pg.summary=z.text;break}

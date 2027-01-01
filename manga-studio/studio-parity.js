@@ -1096,8 +1096,8 @@ function jointAngles(j){
  }
  return v
 }
-function editableFile(){
- const p=project(),ch=chapter(),time=Date.now(),uid=kind=>kind+'_'+id().replaceAll('-','').slice(0,16);
+function editableFile(p=project(),ch=chapter()){
+ const time=Date.now(),uid=kind=>kind+'_'+id().replaceAll('-','').slice(0,16);
  const z={schemaVersion:2,id:uid('prj'),name:p.name.endsWith(' '+ch.title)?p.name:p.name+' '+ch.title,createdAt:time,updatedAt:time,characters:[],pages:{},pageOrder:[],panels:{},figures:{},parts:{},bubbles:{}};
  const refs=new Map(),reverse=(m,v)=>Object.keys(m).find(k=>m[k]===v);
  for(const [i,c] of p.characters.entries()){
