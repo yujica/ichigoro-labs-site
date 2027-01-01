@@ -137,8 +137,8 @@ function renderStory(){
  $('#app').innerHTML=head('STORY DESK','ストーリー','作品の展開を話数・ページ単位で整理し、採用する案を決定します。',btn('ページを追加','addPage','primary','data-id="'+esc(ch.id)+'"'))+'<div class="two-col"><div class="stack">'+list+section('作品設定',field('世界観・ジャンル・作画方針','setting',p.setting,true))+'</div><div class="stack">'+detail+candidates+prompt+'</div></div>'
 }
 function characterText(c){return [c.name+(c.role?'（'+c.role+'）':''),c.age?'属性: '+c.age:'',c.appearance?'容姿: '+c.appearance:'',c.outfit?'服装: '+c.outfit:'',c.personality?'性格: '+c.personality:'',c.background?'背景: '+c.background:'',c.prompt?'作画特徴: '+c.prompt:''].filter(Boolean).join('\n')}
-function buildPrompt(){
-  const p=project(),pg=page(),ch=chapter(),adopted=pg.alternatives.find(a=>a.id===pg.chosen);
+function buildPrompt(pg=page()){
+  const p=project(),ch=chapter(),adopted=pg.alternatives.find(a=>a.id===pg.chosen);
   return ['漫画作画指示：'+p.name,'話数：'+ch.title+' ／ '+pg.title,'作品の共通設定：'+p.setting,'【登場人物】\n'+p.characters.map(characterText).join('\n\n'),'【ページの展開】\n'+pg.summary,'【セリフ】\n'+pg.dialogue,adopted?'【採用案】\n'+adopted.title+'\n'+adopted.text:'','【コマ構成】\n右から左、上から下の順に読みます。\n'+pg.board.panels.map((pn,i)=>'コマ'+(i+1)+'：'+[pn.shot,pn.scene,pn.caption,pn.bubble?'セリフ「'+pn.bubble+'」':'',pn.figures.map(f=>{let c=p.characters.find(c=>c.id===f.characterId);return (c?.name||'人物')+'・'+f.pose+'（位置 '+Math.round(f.x*100)+'%, '+Math.round(f.y*100)+'%、倍率 '+f.scale.toFixed(2)+'、向き '+(f.flipped?'左':'右')+'）'}).join(' / ')].filter(Boolean).join(' ／ ')).join('\n'),'添付する画像ネームの構図・人物の位置・ポーズ・読み順を維持する。キャラクター参照画像を別途添付し、顔、髪型、衣装の一貫性を保つ。'].filter(Boolean).join('\n\n')
 }
 const PW=800,PH=1120,M=28;
@@ -175,8 +175,8 @@ function drawFigure(ctx,f,r,editing){const pp={};for(const k in f.joints)pp[k]=p
  ctx.fillStyle=tone;ctx.beginPath();ctx.arc(...pp.neck,Math.max(3,size*.045),0,2*Math.PI);ctx.fill();if(editing){ctx.strokeStyle='#2461df';ctx.fillStyle='#fff';ctx.lineWidth=2;for(const k of Object.keys(pp)){ctx.beginPath();ctx.arc(...pp[k],Math.max(5,Math.min(9,size*.043)),0,Math.PI*2);ctx.fill();ctx.stroke()}}
  const name=project().characters.find(c=>c.id===f.characterId)?.name;if(name&&boardMode!=='guide'){ctx.font='bold '+Math.max(10,Math.min(17,size*.12))+'px system-ui';ctx.textAlign='center';const lx=pp.hip[0],ly=pp.hip[1]+size*.17;const tw=ctx.measureText(name).width+10;ctx.fillStyle='rgba(255,255,255,.92)';rounded(ctx,lx-tw/2,ly-12,tw,18,5);ctx.fill();ctx.fillStyle='#28384a';ctx.fillText(name,lx,ly+1)}
 }
-function drawPaper(canvas,editing=false,indices=stackIndices(page().board)){
- if(!canvas)return;const ctx=canvas.getContext('2d'),b=page().board;ctx.clearRect(0,0,PW,PH);ctx.fillStyle='#fff';ctx.fillRect(0,0,PW,PH);
+function drawPaper(canvas,editing=false,indices=stackIndices(page().board),b=page().board){
+ if(!canvas)return;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,PW,PH);ctx.fillStyle='#fff';ctx.fillRect(0,0,PW,PH);
  indices.forEach(i=>{const pn=b.panels[i],r=rectFor(i,b);ctx.save();ctx.beginPath();panelPath(ctx,pn,r);ctx.clip();paintBackdrop(ctx,r,pn.v2);
  // Faint perspective horizon and camera composition guide, omitted from clean export.
  if(editing){ctx.strokeStyle='#e0e5ec';ctx.lineWidth=1;ctx.setLineDash([4,6]);for(let k=1;k<3;k++){ctx.beginPath();ctx.moveTo(r.x+r.w*k/3,r.y);ctx.lineTo(r.x+r.w*k/3,r.y+r.h);ctx.stroke();ctx.beginPath();ctx.moveTo(r.x,r.y+r.h*k/3);ctx.lineTo(r.x+r.w,r.y+r.h*k/3);ctx.stroke()}ctx.setLineDash([])}
@@ -232,7 +232,7 @@ async function act(el){const a=el.dataset.action,k=el.dataset.id,idx=Number(el.d
  case 'goStory':setTab('story');return;
  case 'selectPanel':panelIndex=idx;figureId='';render();return;
  case 'selectFigure':figureId=k;render();return;
- case 'layout':{if(!layouts[k]||k===pg.board.layout)return;const old=pg.board.panels,n=layouts[k].length;if(n<old.length&&old.slice(n).some(x=>x.figures.length||x.scene||x.caption||x.bubble)){if(!await confirmDelete('コマ数を減らすと後半の内容が消えます。元に戻すことはできます。変更しますか？'))return}pushUndo();pg.board={layout:k,panels:layouts[k].map((_,i)=>old[i]||makePanel())};panelIndex=0;figureId='';break}
+ case 'layout':{if(!layouts[k]||k===pg.board.layout)return;const old=pg.board.panels,n=layouts[k].length;if(n<old.length&&old.slice(n).some(x=>x.figures.length||x.scene||x.caption||x.bubble)){if(!await confirmDelete('コマ数を減らすと後半の内容が消えます。元に戻すことはできます。変更しますか？'))return}pushUndo();pg.board={paper:pg.board.paper,layout:k,panels:layouts[k].map((_,i)=>old[i]||makePanel())};panelIndex=0;figureId='';break}
  case 'addFigure':{if(pn.figures.length>=20){toast('1コマの人物は20人までです。');return}const r=await dialog('人物を配置','<label class="field">登場人物<select name="char">'+charOptions('',true)+'</select></label><label class="field">ポーズ<select name="pose">'+Object.keys(poseLibrary).map(x=>'<option>'+x+'</option>').join('')+'</select></label>');if(!r)return;pushUndo();const ca=p.characters.find(c=>c.id===r.char),z=makeFigure(r.char,ca?.color||colors[pn.figures.length%colors.length]);z.pose=r.pose;z.joints=clone(poseLibrary[r.pose]);z.x=pn.figures.length?clamp(.5+(pn.figures.length%2?-1:1)*.2,.15,.85):.5;pn.figures.push(z);figureId=z.id;break}
  case 'flipFigure':if(!f)return;pushUndo();f.flipped=!f.flipped;break;
  case 'resetPose':if(!f)return;pushUndo();f.joints=clone(poseLibrary[f.pose]);break;

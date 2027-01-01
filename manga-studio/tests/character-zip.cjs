@@ -201,7 +201,7 @@ if(native){
   }
   return out
  });
- assert.deepEqual(sizes,[[1152,2048,true],[1481,2048,true]]);
+ assert.deepEqual(sizes,[[1152,2048,true],[1514,2048,true]]);
  console.log('PASS selectable guide ZIP, 10/14 selection, limit enforcement and opaque gray full/panel PNG dimensions');
  await go('settings');
  const d21=path.join(native,'exchange/poly21'),f21=path.join(d21,fs.readdirSync(d21).find(n=>n.startsWith('project-backup')));
@@ -217,6 +217,29 @@ if(native){
  await p.select('#vertexIndex','1');await click('[data-v2=removePoint]');
  assert.deepEqual(await p.evaluate(()=>v2pn().corners),[[0,0],[1,0],[0,1]]);
  console.log('PASS native polygon coordinates, concavity, rejection of crossing, insertion and removal');
+ await go('settings');
+ const d22=path.join(native,'exchange/ratio22'),f22=path.join(d22,fs.readdirSync(d22).find(n=>n.startsWith('project-backup')));
+ const [fc22]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc22.accept([f22]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
+ await p.reload();await p.waitForSelector('#paper');
+ const dims22=z=>z.project.pageOrder.map(id=>{const a=z.project.pages[id];return [a.aspectId,a.width,a.height]});
+ const file22=await p.evaluate(()=>editableFile());
+ assert.deepEqual(dims22(file22),dims22(JSON.parse(fs.readFileSync(f22))));
+ fs.writeFileSync(path.join(out,'studio-ratios.json'),JSON.stringify(file22));
+ await p.evaluate(()=>{window.guideDownloads=[];const old=URL.createObjectURL;URL.createObjectURL=function(b){window.guideDownloads.push(b);return old.call(URL,b)}});
+ await click('[data-v2=boardTool][data-kind=review]');await click('[data-v2=chapterGuide]');
+ assert.equal(await picked(),9);
+ await click('dialog [value=ok]');await p.waitForFunction(()=>window.guideDownloads.some(b=>b.type==='application/zip'),{timeout:25000});
+ const actual22=await p.evaluate(async()=>{
+  const data=await zipRead(window.guideDownloads.find(b=>b.type==='application/zip')),out=[];
+  for(const f of Object.keys(data).filter(n=>n.endsWith('.png')).sort()){
+   const im=await createImageBitmap(new Blob([data[f]],{type:'image/png'}));out.push([im.width,im.height]);im.close()
+  }
+  return out
+ });
+ assert.deepEqual(actual22,fs.readdirSync(d22).filter(n=>n.endsWith('.png')).sort().map(n=>{const buf=fs.readFileSync(path.join(d22,n));return [buf.readUInt32BE(16),buf.readUInt32BE(20)]}));
+ await click('[data-v2=boardTool][data-kind=page]');await p.select('#paperChoice','1:1');await click('[data-v2=setPaper]');assert.equal(await p.evaluate(()=>page().board.paper.aspectId),'1:1');await p.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='端末内保存',{timeout:4000});await p.reload();await p.waitForSelector('#paper');
+ assert.equal(await p.evaluate(()=>page().board.paper.aspectId),'1:1');
+ console.log('PASS three native paper sizes, chapter ZIP, nine PNG dimensions and paper change');
 }
 assert.ok(await p.evaluate(async()=>{
  const before=JSON.stringify(state);

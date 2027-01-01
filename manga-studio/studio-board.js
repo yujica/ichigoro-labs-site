@@ -269,11 +269,16 @@ if(kind==='bubble'){extra=optionMenu('声量','voice',x.voice,voiceOptions)+'<la
 else if(kind==='part')extra=xRange('大きさ','object.scale',x.scale,.1,3,.05)+xRange('回転','object.rotation',x.rotation,-180,180,1)+vb('左右反転','flipOverlay');
 else extra=optionMenu('描き文字の表現','style',x.style,effectStyles)+'<label class="field">描き文字<input data-boardfield="object.text" value="'+esc(x.text)+'"></label>'+xRange('文字','object.size',x.size,10,80,1)+xRange('回転','object.rotation',x.rotation,-180,180,1)+vb(x.vertical?'横書き':'縦書き','toggleVertical');
 return '<div class="stack">'+extra+xRange('左右','object.x',x.x,.02,.98)+xRange('上下','object.y',x.y,.02,.98)+'<div class="actions">'+vb('複製','duplicateOverlay')+vb('削除','deleteOverlay','','danger')+'</div></div>'}
-function enhanceBoard(){const a=$('.board-grid .inspector'),f=figure(),rects=boardRects(),r=rects[panelIndex],pn=v2pn(),pg=page();if(!a||!pn)return;const tool=section('ネーム制作ツール','<div class="x-pillnav">'+[['objects','要素'],['panels','コマ'],['page','ページ'],['review','検品・出力']].map(([k,n])=>vb(n,'boardTool','data-kind="'+k+'"',boardPanelTab===k?'primary':'secondary')).join('')+'</div>'+(
+function enhanceBoard(){const a=$('.board-grid .inspector'),f=figure(),rects=boardRects(),r=rects[panelIndex],pn=v2pn(),pg=page();if(!a||!pn)return;
+ if(pg.board.paper&&X('paper')){
+  const spec=paperSpec(pg.board.paper);
+  X('paper').style.aspectRatio=spec.width+' / '+spec.height
+ }
+ const tool=section('ネーム制作ツール','<div class="x-pillnav">'+[['objects','要素'],['panels','コマ'],['page','ページ'],['review','検品・出力']].map(([k,n])=>vb(n,'boardTool','data-kind="'+k+'"',boardPanelTab===k?'primary':'secondary')).join('')+'</div>'+(
 boardPanelTab==='objects'?'<div class="stack"><div class="actions">'+vb('＋ 吹き出し','addBubble','','primary')+vb('＋ パーツ','addPart')+vb('＋ 擬音','addEffect')+'</div><div class="figure-list">'+boardObjects().map(o=>vb(esc(o.label.slice(0,12)),'selectOverlay',xid(o.id),selectedOverlay===o.id?'primary':'secondary')).join('')+'</div>'+objectInspector()+(f?'<div class="hr"></div><h3>人物の向き</h3><label class="field">向き<select data-boardfield="figure.facing">'+['正面','斜め前','横','斜め後ろ','後ろ'].map(k=>'<option '+(k===f.v2.facing?'selected':'')+'>'+k+'</option>').join('')+'</select></label>'+xRange('体幅','figure.body',f.v2.body,.6,1.7,.05)+'<label class="field">このコマの服装<input maxlength="500" data-boardfield="figure.outfit" value="'+esc(f.v2.outfit||'')+'"></label><label class="field">視線<select data-boardfield="figure.lookAt"><option value="">指定なし</option><option value="reader" '+(f.v2.lookAt==='reader'?'selected':'')+'>読者</option>'+charOptions(f.v2.lookAt)+'</select></label>':'')+'</div>':
 boardPanelTab==='panels'?'<div class="stack"><p class="muted">丸で頂点、四角で辺を動かします。隣との連動は凸四角形のみです。</p>'+vb(linkPanels?'隣の辺と連動中':'隣の辺と連動する','linkPanels','aria-pressed="'+linkPanels+'"',linkPanels?'primary':'secondary')+polygonTools(pn)+panelStackTools()+bleedTools(pn)+'<label class="field">カメラ<select data-boardfield="panel.camera">'+Object.entries(cameraOptions).map(([k,t])=>'<option value="'+k+'" '+(k===pn.camera?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+'<label class="field">コマの背景<select data-boardfield="panel.backdrop">'+Object.entries(backdrops).map(([k,n])=>'<option value="'+k+'" '+(pn.backdrop===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="actions">'+vb('長方形に戻す','resetQuad',pn.locked?'disabled':'')+vb(pn.locked?'固定解除':'コマ位置を固定','lockPanel')+vb(pn.overflow?'枠内に収める':'枠外表示を許可','overflowPanel')+vb(pn.border?'枠を消す':'枠を表示','borderPanel')+'</div><div class="actions">'+vb('横に分割','splitHorizontal')+vb('縦に分割','splitVertical')+vb('コマを追加','addFreePanel')+vb('削除','deletePanel','','danger')+vb('統合','mergePanel')+'</div>'+xRange('X位置','rect.0',r[0],0,.95)+xRange('Y位置','rect.1',r[1],0,.95)+xRange('幅','rect.2',r[2],.04,1)+xRange('高さ','rect.3',r[3],.04,1)+xRange('枠線','panel.border',pn.border,0,15,1)+'<div class="actions">'+vb('画像でコマを貼替','replacePanel')+vb('貼替解除','clearPanel')+'</div></div>':
-boardPanelTab==='page'?'<div class="stack"><div class="actions">'+vb('前のページ','prevPage')+vb('次のページ','nextPage')+vb('ページ追加','addBoardPage')+vb('ページ複製','duplicateBoardPage')+vb('前へ移動','movePageUp')+vb('後へ移動','movePageDown')+'</div><p class="muted">'+esc(pg.title)+'</p>'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKING用に保存','saveEditable')+vb('ページの設定JSON','pageBoardExport')+vb('ページ設定の取込','pageBoardImport')+'</div>':
-'<div class="stack"><div class="actions">'+[['normal','通常'],['text','セリフだけ'],['art','絵だけ']].map(([k,n])=>vb(n,'reviewMode','data-kind="'+k+'"',boardMode===k?'primary':'secondary')).join('')+'</div>'+vb('縮小ページ一覧','thumbnailReview')+vb('構造チェック','reviewChecks')+vb('テキストネーム雛形','copyNameTemplate')+vb('作画用画像を選ぶ・保存','guideExport','','primary')+vb('作画用ZIP出力','artZip')+vb('採用候補へ登録','sendBoardVersion')+'</div>'),'');a.insertAdjacentHTML('afterbegin',tool);const toolbar=$('.board-toolbar .actions');toolbar?.insertAdjacentHTML('beforeend',vb('やり直し','redoBoard',redoStack.length?'':'disabled'));if(boardMode!=='normal')drawPaper(X('paper'),false);attachShape(X('paper'));attachOverlay();if(pn.locked)for(const input of a.querySelectorAll('[data-boardfield^="rect."]'))input.disabled=true;
+boardPanelTab==='page'?'<div class="stack"><label class="field">このページの用紙<select id="paperChoice">'+paperOptions(paperSpec(pg.board.paper).aspectId)+'</select></label>'+vb('用紙を適用','setPaper')+'<div class="actions">'+vb('前のページ','prevPage')+vb('次のページ','nextPage')+vb('ページ追加','addBoardPage')+vb('ページ複製','duplicateBoardPage')+vb('前へ移動','movePageUp')+vb('後へ移動','movePageDown')+'</div><p class="muted">'+esc(pg.title)+'</p>'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKING用に保存','saveEditable')+vb('ページの設定JSON','pageBoardExport')+vb('ページ設定の取込','pageBoardImport')+'</div>':
+'<div class="stack"><div class="actions">'+[['normal','通常'],['text','セリフだけ'],['art','絵だけ']].map(([k,n])=>vb(n,'reviewMode','data-kind="'+k+'"',boardMode===k?'primary':'secondary')).join('')+'</div>'+vb('縮小ページ一覧','thumbnailReview')+vb('構造チェック','reviewChecks')+vb('テキストネーム雛形','copyNameTemplate')+vb('作画用画像を選ぶ・保存','guideExport','','primary')+vb('この話の作画用画像をまとめて選ぶ','chapterGuide')+vb('作画用ZIP出力','artZip')+vb('採用候補へ登録','sendBoardVersion')+'</div>'),'');a.insertAdjacentHTML('afterbegin',tool);const toolbar=$('.board-toolbar .actions');toolbar?.insertAdjacentHTML('beforeend',vb('やり直し','redoBoard',redoStack.length?'':'disabled'));if(boardMode!=='normal')drawPaper(X('paper'),false);attachShape(X('paper'));attachOverlay();if(pn.locked)for(const input of a.querySelectorAll('[data-boardfield^="rect."]'))input.disabled=true;
 if(pg.board.panels.some(x=>x.v2.locked))for(const button of a.querySelectorAll('[data-action="layout"]'))button.disabled=true;
 const bg=a.querySelector('[data-boardfield="panel.backdrop"]');if(bg)bg.addEventListener('input',pushUndo)}
 function attachOverlay(){const cv=X('paper');if(!cv)return;const point=e=>{let r=cv.getBoundingClientRect();return[(e.clientX-r.left)*PW/r.width,(e.clientY-r.top)*PH/r.height]};
@@ -334,7 +339,13 @@ case'replacePanel':{const [f]=await filePick('image/jpeg,image/png,image/webp');
 case'clearPanel':pushUndo();pn.replacement='';break;
 case'redoBoard':if(!redoStack.length)return false;undoBoard.push(clone(b));pg.board=redoStack.pop();panelIndex=clamp(panelIndex,0,pg.board.panels.length-1);selectedOverlay='';break;
 case'prevPage':case'nextPage':{const all=project().chapters.flatMap(ch=>ch.pages.map(pg=>[ch.id,pg.id])),i=all.findIndex(x=>x[1]===pageId),t=all[i+(a==='prevPage'?-1:1)];if(!t){toast('これ以上ページがありません');return false}[chapterId,pageId]=t;panelIndex=0;undoBoard=[];redoStack=[];selectedOverlay='';break}
-case'addBoardPage':{const name=await ask('ページ追加','タイトル','ページ '+(chapter().pages.length+1));if(!name)return false;const t=makePage(name);chapter().pages.push(t);pageId=t.id;panelIndex=0;undoBoard=[];redoStack=[];break}
+case'setPaper':{
+ const aspectId=X('paperChoice')?.value;if(!Object.hasOwn(paperTypes,aspectId))return false;
+ pushUndo();b.paper=paperSpec({aspectId});save();render();await flush();return false}
+case'addBoardPage':{
+ const result=await dialog('ページ追加','<label class="field">タイトル<input name="title" required maxlength="150" value="ページ '+(chapter().pages.length+1)+'"></label><label class="field">用紙<select name="ratio">'+paperOptions(paperSpec(b.paper).aspectId)+'</select></label>');
+ if(!result?.title.trim())return false;
+ const t=makePage(result.title.trim());t.board.paper=paperSpec({aspectId:result.ratio});chapter().pages.push(t);pageId=t.id;panelIndex=0;undoBoard=[];redoStack=[];break}
 case'duplicateBoardPage':{const t=clone(pg);t.id=id();t.title+='（複製）';chapter().pages.splice(chapter().pages.findIndex(x=>x.id===pageId)+1,0,t);pageId=t.id;panelIndex=0;undoBoard=[];redoStack=[];break}
 case'movePageUp':case'movePageDown':{const pages=chapter().pages,i=pages.findIndex(x=>x.id===pageId),j=i+(a==='movePageUp'?-1:1);if(j<0||j>=pages.length)return false;[pages[i],pages[j]]=[pages[j],pages[i]];break}
 case'pageBoardExport':download(fileName(pg.title)+'_ネーム.json',JSON.stringify({format:'ichigoro-board-page',page:pg}),'application/json');return false;
@@ -342,6 +353,7 @@ case'pageBoardImport':{let [f]=await filePick('.json');if(!f)return false;try{co
 case'thumbnailReview':{const previous=[chapterId,pageId,panelIndex,boardMode];let html='<div class="asset-grid">';boardMode='normal';for(const ch of project().chapters)for(const p of ch.pages.slice(0,100)){chapterId=ch.id;pageId=p.id;panelIndex=0;let cv=document.createElement('canvas');cv.width=PW;cv.height=PH;drawPaper(cv,false);html+='<div><img class="asset-preview" src="'+cv.toDataURL('image/jpeg',.5)+'" alt="'+esc(p.title)+'"><p>'+esc(p.title)+'</p></div>'}html+='</div>';[chapterId,pageId,panelIndex,boardMode]=previous;await dialog('縮小ページ一覧',html);return false}
 case'reviewChecks':{let checks=[];for(const [i,pn]of b.panels.entries()){if(!pn.scene&&!pn.figures.length&&!pn.v2.parts.length&&!pn.v2.bubbles.length&&!pn.bubble)checks.push('コマ '+(i+1)+' が空');for(const x of pn.v2.bubbles)if(x.text.length>80)checks.push('コマ '+(i+1)+'：長いセリフ');for(const x of pn.figures)if(!x.characterId)checks.push('コマ '+(i+1)+'：人物ID未指定')}await dialog('ネーム検品','<p>'+checks.length+'件の確認候補</p><textarea readonly rows="8">'+esc(checks.join('\n')||'構造上の警告はありません')+'</textarea>');return false}
 case'copyNameTemplate':await copy(templateName());return false;
+case'chapterGuide':await guideExport(true);return false;
 case'guideExport':await guideExport();return false;
 case'artZip':await makeArtZip();return false;
 case'sendBoardVersion':{const old=boardMode;boardMode='normal';let cv=document.createElement('canvas');cv.width=PW;cv.height=PH;drawPaper(cv,false);boardMode=old;v.versions.unshift(createRecord(pg.title+' 画像ネーム',templateName()+'\n\n'+supplement(),{type:'image',source:'ネーム工房',image:cv.toDataURL('image/jpeg',.8)}));verType='image';toast('正式版管理の候補に登録しました');break}
@@ -352,43 +364,63 @@ $('#app').addEventListener('pointerdown',e=>{if(e.target.matches('input[type=ran
 $('#app').addEventListener('input',e=>{let el=e.target,key=el.dataset.boardfield;if(!key)return;let[scope,k]=key.split('.'),value=el.type==='range'?+el.value:el.value;if(el.type==='range'&&boardInputUndo!==el){pushUndo();boardInputUndo=el}if(scope==='object'){let f=findOverlay();if(f)f.x[k]=value}else if(scope==='figure'&&figure()){figure().v2[k]=value}else if(scope==='panel')v2pn()[k]=value;else if(scope==='rect'){let rs=boardRects();rs[panelIndex][Number(k)]=value;rs[panelIndex]=safeRect(rs[panelIndex]);setRects(rs)}if(el.nextElementSibling?.tagName==='OUTPUT')el.nextElementSibling.textContent=Number(value).toFixed(el.step==='1'?0:2);drawPaper(X('paper'),boardMode==='normal');save()});
 $('#app').addEventListener('change',e=>{if(e.target.dataset.boardfield){boardInputUndo=null;save()}});
 
-async function renderGuide(index=-1,aspect='9:16'){
- const pg=page(),b=pg.board;
+async function renderGuide(index=-1,aspect,pg=page()){
+ const b=pg.board;aspect=aspect||paperSpec(b.paper).aspectId;
  const indices=index===-1?stackIndices(b):[index];
  for(const i of indices){
   const src=b.panels[i].v2.replacement;
   if(src){replacementImage(src,{},false);await imgCache.get(src).decode()}
  }
- if(page()!==pg)throw Error('ページが切り替わりました');
+ if(!chapter().pages.includes(pg))throw Error('ページが切り替わりました');
  const full=pg.v2.nativeCanvas?{x:M,y:M,w:PW-2*M,h:PH-2*M}:{x:0,y:0,w:PW,h:PH};
  const rect=index===-1?full:rectFor(index,b);
- const ratio=aspect==='9:16'?9/16:aspect==='2:3'?2/3:PW/PH;
- const k=ratio*full.h/full.w,base=Math.max(rect.w*k,rect.h);
- const cv=document.createElement('canvas');cv.width=Math.max(1,Math.floor(.0000001+2048*rect.w*k/base));cv.height=Math.max(1,Math.floor(.0000001+2048*rect.h/base));
+ const ratio=aspect==='9:16'?9/16:aspect==='manuscript'?1/Math.SQRT2:aspect==='1:1'?1:aspect==='2:3'?2/3:PW/PH;
+ const spec=paperSpec(b.paper);
+ const k=(index>=0&&aspect===spec.aspectId?spec.width/spec.height:ratio)*full.h/full.w;
+ const pad=index<0?0:.03*Math.max(rect.w*k,rect.h);
+ const area={x:rect.x-pad/k,y:rect.y-pad,w:rect.w+2*pad/k,h:rect.h+2*pad};
+ const base=Math.max(area.w*k,area.h);
+ const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(2048*area.w*k/base));cv.height=Math.max(1,Math.round(2048*area.h/base));
  const ctx=cv.getContext('2d',{willReadFrequently:true});
- ctx.scale(cv.width/rect.w,cv.height/rect.h);ctx.translate(-rect.x,-rect.y);
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+ ctx.scale(cv.width/area.w,cv.height/area.h);ctx.translate(-area.x,-area.y);
  const mode=boardMode;
- try{boardMode='guide';basePaper(cv,false,indices)}finally{boardMode=mode}
+ try{boardMode='guide';basePaper(cv,false,indices,b)}finally{boardMode=mode}
  const pixels=ctx.getImageData(0,0,cv.width,cv.height),a=pixels.data;
  for(let i=0;i<a.length;i+=4)a[i]=a[i+1]=a[i+2]=(54*a[i]+183*a[i+1]+19*a[i+2]+128)>>8;
  ctx.putImageData(pixels,0,0);
  const out=await new Promise(resolve=>cv.toBlob(resolve,'image/png'));cv.width=cv.height=1;
  if(!out)throw Error('画像を作成できませんでした');return out
 }
-function guideList(){
- const ch=chapter(),pg=page(),n=String(ch.pages.indexOf(pg)+1).padStart(3,'0');
+function guideList(pg=page()){
+ const ch=chapter(),n=String(ch.pages.indexOf(pg)+1).padStart(3,'0');
  const prefix='page-'+n+'-',list=[{label:'ページ全体',index:-1,name:prefix+'full.png'}],ids=new Set();
  pg.board.panels.forEach((pn,i)=>{
   for(const x of [...pn.figures,...pn.v2.parts,...pn.v2.bubbles])if(!x.offscreen)ids.add(x.characterId||x.speaker);
-  const r=rectFor(i);list.push({index:i,area:r.w*r.h,label:'コマ '+(i+1)+'　'+pn.scene.slice(0,28),name:prefix+'panel-'+String(i+1).padStart(2,'0')+'.png'})
+  const r=rectFor(i,pg.board);list.push({index:i,area:r.w*r.h,label:'コマ '+(i+1)+'　'+pn.scene.slice(0,28),name:prefix+'panel-'+String(i+1).padStart(2,'0')+'.png'})
  });
  for(const [i,c] of project().characters.entries()){
   for(const [j,img] of c.refs.entries())list.push({label:c.name+'　参照 '+(j+1),ref:img,priority:ids.has(c.id)&&j===0,name:'ref-'+(i+1)+'-'+(j+1)+'.'+imageExt(img)})
  }
  return list
 }
+function chapterGuides(pages){
+ const list=[],refs=new Map();
+ for(const pg of pages){
+  const num=chapter().pages.indexOf(pg)+1;
+  for(const item of guideList(pg)){
+   if(item.ref){
+    if(!refs.has(item.name)||item.priority)refs.set(item.name,item)
+   }else list.push({...item,pg,label:(pages.length>1?'P'+num+'　':'')+item.label})
+  }
+ }
+ return list.concat([...refs.values()])
+}
+function guideText(items,fn){
+ return items.filter(x=>x.index===-1).map(item=>item.name+'\n'+fn(item.pg)).join('\n\n')
+}
 function guideChoice(items,limit){
- const picks=[0];
+ const picks=items.flatMap((x,i)=>x.index===-1?[i]:[]);
  for(const match of [x=>x.priority,x=>x.index>=0]){
   const indices=items.map((_,i)=>i).filter(i=>match(items[i])).sort((a,b)=>items[a].area-items[b].area);
   for(const i of indices)if(picks.length<limit)picks.push(i)
@@ -397,15 +429,17 @@ function guideChoice(items,limit){
 }
 async function guideBlob(item,aspect){
  if(item.ref)return new Blob([Uint8Array.from(atob(item.ref.split(',')[1]),x=>x.charCodeAt(0))],{type:item.ref.slice(5,item.ref.indexOf(';'))});
- return renderGuide(item.index,aspect)
+ return renderGuide(item.index,aspect,item.pg)
 }
 function guideInstructions(items){
- return ['添付ファイル',...items.map(x=>x.name+'　'+x.label),'ページ全体のコマ順と位置を基準にしてください。個別のコマ画像は詳細を確認するためのものです。空の吹き出しと点線の擬音枠には補助資料の文言を使用してください。',buildPrompt(),supplement(),templateName()].join('\n\n')
+ return ['添付ファイル',...items.map(x=>x.name+'　'+x.label),'ページ全体のコマ順と位置を基準にしてください。個別のコマ画像は詳細を確認するためのものです。空の吹き出しと点線の擬音枠には補助資料の文言を使用してください。',guideText(items,buildPrompt),guideText(items,supplement),guideText(items,templateName)].join('\n\n')
 }
-async function guideExport(){
- const items=guideList(),pg=page(),names=fileName(pg.title);
- const rows=items.map((x,i)=>'<div class="row"><label class="row fill"><input type="checkbox" data-pick="'+i+'" '+(!i?'checked disabled':'')+'>'+esc(x.label)+'</label><button type="button" class="secondary" data-single="'+i+'">保存</button></div>').join('');
- const result=await dialog('作画用の画像を選ぶ','<div class="row"><label class="field">添付枚数の目安<select id="guideLimit"><option value="10">ChatGPT ・ 10枚</option><option value="14">Gemini ・ 14枚</option><option value="40">まとめて ・ 40枚</option></select></label><label class="field">用紙<select id="guideRatio"><option>9:16</option><option>2:3</option><option>5:7</option></select></label></div><p>ネームは長辺2048pxの白黒PNGです。人物名とセリフは作画指示文に入ります。参照画像は元の色で保存します。</p><div class="row"><button class="secondary" type="button" id="autoGuide">おまかせ選択</button><strong id="guideCount" aria-live="polite"></strong></div><div class="stack">'+rows+'</div><details><summary>作画指示文を確認</summary><textarea rows="8" id="guideText" readonly></textarea><button type="button" id="copyGuide">文章をコピー</button></details><p id="guideNotice" role="status">確定すると選んだ画像と作画指示文をZIPに保存します。</p>',d=>{
+async function guideExport(all=false){
+ const pg=page(),pages=all?chapter().pages:[pg],names=fileName(all?chapter().title:pg.title);
+ if(pages.length>40){toast('一括書き出しは40ページまでです。ページごとに保存してください。');return}
+ const items=chapterGuides(pages);
+ const rows=items.map((x,i)=>'<div class="row"><label class="row fill"><input type="checkbox" data-pick="'+i+'" '+(x.index===-1?'checked disabled':'')+'>'+esc(x.label)+'</label><button type="button" class="secondary" data-single="'+i+'">保存</button></div>').join('');
+ const result=await dialog('作画用の画像を選ぶ','<div class="row"><label class="field">添付枚数の目安<select id="guideLimit"><option value="10">ChatGPT ・ 10枚</option><option value="14">Gemini ・ 14枚</option><option value="40">まとめて ・ 40枚</option></select></label><label class="field">用紙<select id="guideRatio">'+(all?'<option value="">各ページの設定</option>':'')+paperOptions(all?'':paperSpec(page().board.paper).aspectId,true)+'</select></label></div><p>ネームは長辺2048pxの白黒PNGです。人物名とセリフは作画指示文に入ります。参照画像は元の色で保存します。</p><div class="row"><button class="secondary" type="button" id="autoGuide">おまかせ選択</button><strong id="guideCount" aria-live="polite"></strong></div><div class="stack">'+rows+'</div><details><summary>作画指示文を確認</summary><textarea rows="8" id="guideText" readonly></textarea><button type="button" id="copyGuide">文章をコピー</button></details><p id="guideNotice" role="status">確定すると選んだ画像と作画指示文をZIPに保存します。</p>',d=>{
   const boxes=[...d.querySelectorAll('[data-pick]')],ok=d.querySelector('[value=ok]'),limit=X('guideLimit'),notice=X('guideNotice');
   let active=false;
   const update=()=>{
@@ -431,7 +465,7 @@ async function guideExport(){
  const busy=X('dialog'),buttons=[...busy.querySelectorAll('button')],prevent=e=>e.preventDefault();
  busy.addEventListener('cancel',prevent);buttons.forEach(b=>b.disabled=true);busy.showModal();
  try{
-  const files={'作画指示.txt':guideInstructions(chosen),'テキストネーム.md':templateName(),'補助情報.md':supplement()};
+  const files={'作画指示.txt':guideInstructions(chosen),'テキストネーム.md':guideText(chosen,templateName),'補助情報.md':guideText(chosen,supplement)};
   let total=0;
   for(const [i,item] of chosen.entries()){
    X('dialogContent').textContent='画像を作成中　'+(i+1)+' / '+chosen.length;

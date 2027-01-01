@@ -123,3 +123,7 @@ Original eleven-panel page with one reference offered 10 images in ChatGPT mode 
 ## Polygon and coordinate round trip
 
 MANGA BLOCKING 1.50.1 exported an eleven-panel test project with a triangle and a concave pentagon. After Studio import, reload and export all vertices matched including y=263.5. Corrected an offset introduced by editor margins on imported pages. Mac checks cover concave hit testing, invalid intersections and midpoint insertion/removal. Original re-import and backup compared all panel points again. Linked edges remain limited to convex quadrilaterals. Different page ratios, clipped or out-of-page bounds and rotated layers require further checks.
+
+## Mixed page sizes and chapter art ZIP
+
+MANGA BLOCKING 1.50.1 created a three-page fixture (9:16 1000x1778, manuscript 1000x1414, 1:1 1000x1000). Imported and reloaded in Studio. Reopened Studio export in the original, saved backup, compared sizes, IDs of ratios and every frame coordinate. Chapter ZIP has nine PNGs matching the measured dimensions including four 2048x966, one 1450x2048 and one 2048x2004 detail. The 3% padding on each side is inferred from these measurements. The earlier 1481x2048 detail comparison used an older file. Remeasured at corrected 280x387 coordinates: 1514x2048. This supersedes the earlier detail size. Tests check dimensions, not identical pixels. Chapter selection covers up to 40 pages. Other styles, mixed bleed and out-of-bounds layers still need comparison.

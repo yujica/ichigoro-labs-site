@@ -513,7 +513,7 @@ function readEditable(raw){
  for(const key of z.pageOrder){
   const src=get(z.pages,key),pg=makePage(String(Number(src.no)||ch.pages.length+1)+'ページ');
   check(!pages.has(key)&&Number.isFinite(src.width)&&src.width>0&&Number.isFinite(src.height)&&src.height>0&&Array.isArray(src.panelIds)&&src.panelIds.length&&src.panelIds.length<=40);pages.add(key);
-  const b=pg.board;b.panels=[];b.customRects=[];pg.v2=extraPage(pg);pg.v2.nativeCanvas=true;pg.v2.notes='原稿サイズ '+src.width+' × '+src.height;
+  const b=pg.board;b.panels=[];b.customRects=[];pg.v2=extraPage(pg);pg.v2.nativeCanvas=true;b.paper=paperSpec(src);pg.v2.notes='原稿サイズ '+src.width+' × '+src.height;
   for(const pid of src.panelIds){
    const srcPanel=get(z.panels,pid),points=srcPanel.points,pn=makePanel();
    check(!panelKeys.has(pid)&&srcPanel.pageId===key&&Array.isArray(points)&&points.length>=3&&points.length<=64&&points.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));
@@ -574,7 +574,7 @@ function editableFile(){
   const key=uid('chr');refs.set(c.id,key);z.characters.push({id:key,label:(i>=26?String.fromCharCode(64+Math.floor(i/26)):'')+String.fromCharCode(65+i%26),name:c.name,look:c.appearance||''})
  }
  for(const [n,pg] of ch.pages.entries()){
-  const pageId=uid('pg'),q={id:pageId,aspectId:'9:16',width:1000,height:1778,no:n+1,panelIds:[],layerOrder:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
+  const pageId=uid('pg'),q={id:pageId,...paperSpec(pg.board.paper),no:n+1,panelIds:[],layerOrder:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
   for(const [i,pn] of pg.board.panels.entries()){
    const r=rectFor(i,pg.board),margin=pg.v2.nativeCanvas?M:0;
    r.x-=margin;r.y-=margin;
@@ -617,7 +617,7 @@ async function openEditable(rawText){
  }catch(e){toast('取り込みを中止しました。'+e.message,6000)}
 }
 async function saveEditable(){
- if(!await confirmDelete('この話を9:16の編集用JSONに変換します。人物名・外見・セリフを含みます。関節や位置は近似で、画像・参照素材は含みません。原本は設定のZIPで保存してください。'))return;
+ if(!await confirmDelete('この話をページごとの用紙比率で編集用JSONに変換します。人物名・外見・セリフを含みます。関節や位置は近似で、画像・参照素材は含みません。原本は設定のZIPで保存してください。'))return;
  try{download(fileName(chapter().title)+'_コマ割り.json',JSON.stringify(editableFile()))}catch(e){toast(e.message,5000)}
 }
 
@@ -693,11 +693,11 @@ function parseDraftInput(text){
  for(const pg of [...pages].sort((a,b)=>a.page-b.page)){
   requireValue(Number.isInteger(pg.page)&&pg.page>0&&pg.page<=300&&!nums.has(pg.page));nums.add(pg.page);
   const rows=arr(pg.rows,40);requireValue(rows.length);
-  const pageId=id(),q={id:pageId,no:pg.page,width:1000,height:1778,panelIds:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
+  const pageId=id(),q={id:pageId,no:pg.page,...paperSpec({aspectId:pg.aspect||value.aspect}),panelIds:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
   const rh=rows.reduce((s,r)=>s+weight(r.height),0),gap=20;let y=70;
   for(const row of rows){
    const list=arr(row.panels,40);requireValue(list.length&&q.panelIds.length+list.length<=40);
-   const h=(1638-gap*(rows.length-1))*weight(row.height)/rh,rw=list.reduce((s,r)=>s+weight(r.width),0);
+   const h=(q.height-140-gap*(rows.length-1))*weight(row.height)/rh,rw=list.reduce((s,r)=>s+weight(r.width),0);
    let right=940;
    for(const a of list){
     const w=(880-gap*(list.length-1))*weight(a.width)/rw,x=right-w,panelId=id();
