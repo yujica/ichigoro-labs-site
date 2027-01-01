@@ -348,3 +348,8 @@ In original backups export74 and export75 reference records are archived sources
 
 ## Multi-answer inbox
 Original pending76a: selected ChatGPT and pasted a two-block reply addressed by title and episode number. Two pending items with distinct Claude/Gemini sources and one combined action appeared (export76). Studio splits supported headers, keeps raw text on each pending record, proposes destinations for unambiguous work/episode and previews bulk or single registration. Duplicate, stale and invalid targets excluded from bulk. Explicit manual plot routing now uses the chapter plot. Mobile reproduction: long destination button expanded 390px viewport to 405px and touches landed on the dialog form. Added wrapping, cancellation and layout checks. Tested two valid blocks plus page 99 unresolved and reload with adopted text unchanged. Native pending backup transfer, clipboard auto-read, extracts of decisions and exact parser compatibility remain open.
+
+
+
+## Offline cold start
+In separate Chromium profiles all three originals exposed an active service worker, manifest and usable control tree after offline reload. Studio previously returned a blank page. Added a studio-scoped worker, standalone manifest and two original app icons. Only the root shell and 10 versioned static assets are cached. Work remains in local storage/IndexedDB. First synthetic offline reopen failed for #settings due to fragment comparison. After normalization the server-disconnect test passed with a new tab, persisted project, version switch and rejection of a mismatched update while retaining the working build. Scope excludes WordPress. Browser storage eviction, actual iOS Home Screen install and OS share targets remain unverified.

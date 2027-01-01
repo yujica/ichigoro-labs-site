@@ -1,0 +1,23 @@
+{
+  "id": "/manga-studio/",
+  "name": "いちごろ 漫画工房",
+  "short_name": "漫画工房",
+  "lang": "ja",
+  "start_url": "/manga-studio/",
+  "scope": "/manga-studio/",
+  "display": "standalone",
+  "background_color": "#f0f2f6",
+  "theme_color": "#141c2e",
+  "icons": [
+    {
+      "src": "studio192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "studio512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

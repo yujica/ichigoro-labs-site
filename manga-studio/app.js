@@ -291,3 +291,21 @@ $('#restore').onclick=()=>$('#restoreFile').click();
 $('#restoreFile').onchange=async(e)=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{if(file.size>60*1024*1024)throw Error('size');const next=normalize(JSON.parse(await file.text()));if(!await confirmDelete('バックアップの '+next.projects.length+' 作品で現在の端末データを置き換えますか？ 先に現在のバックアップを保存してください。'))return;storageBlocked=false;state=next;cid='';chapterId='';pageId='';panelIndex=0;figureId='';undoBoard=[];await flush();render();toast('バックアップを読み込みました')}catch(err){toast('有効な作品バックアップを選択してください。',3000)}};
 window.addEventListener('hashchange',routeRender);window.addEventListener('pagehide',()=>{if(state&&!storageBlocked)flush()});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&state&&!storageBlocked)flush()});
 // V2 modules call init after migration and rendering hooks are installed.
+
+(function enableOfflineStudio(){
+ if(!['/manga-studio/','/manga-studio/index.html'].includes(location.pathname)||!window.isSecureContext||!('serviceWorker' in navigator))return;
+ const build=new URL(document.currentScript.src).pathname.split('/').at(-2);
+ if(!/^v2-[0-9a-f]{7,40}$/.test(build))return;
+ const note=document.createElement('small');note.id='offlineStatus';note.setAttribute('role','status');
+ document.querySelector('.sidebar')?.append(note);
+ const update=()=>{
+  const ready=navigator.serviceWorker.controller?.scriptURL.endsWith('?build='+build);
+  note.textContent=ready?(navigator.onLine?'オフライン利用可能':'オフライン ・ 端末に保存'):'オフライン準備中'
+ };
+ update();navigator.serviceWorker.addEventListener('controllerchange',update);
+ for(const k of ['online','offline'])window.addEventListener(k,update);
+ navigator.serviceWorker.register('./studio-sw.js?build='+build,{scope:'./',updateViaCache:'none'}).then(reg=>{
+  const check=()=>{const w=reg.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='redundant'&&!navigator.serviceWorker.controller)note.textContent='オフライン準備未完了'})};
+  reg.addEventListener('updatefound',check);check();update()
+ }).catch(()=>{if(!navigator.serviceWorker.controller)note.textContent='オフライン準備未完了'})
+})();
