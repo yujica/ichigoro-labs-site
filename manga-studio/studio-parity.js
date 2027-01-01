@@ -375,6 +375,7 @@ const priorRenderLibrary=renderLibrary;
 renderLibrary=function(){priorRenderLibrary();const t=X('libraryQuery')?.closest('.surface');if(t)t.insertAdjacentHTML('beforeend','<label class="row" style="margin-top:10px"><input id="allWorks" type="checkbox" '+(allWorks?'checked':'')+'> 全作品を検索</label>');X('allWorks').onchange=e=>{allWorks=e.target.checked;render()};const rows=libraryIndex().filter(x=>(!libraryFilter||x.indexKind===libraryFilter)&&matches(libraryQuery,x.title,x.text,x.memo,x.tags));const cards=$('#app .stack');if(cards)cards.innerHTML=rows.slice(0,200).map(a=>cardRecord({...a,title:a.work+' / '+a.title},(a.workId===project().id&&a.indexKind==='library'?vb('編集','editRecord',xkind('library')+' '+xid(a.id))+vb('ごみ箱','trashRecord',xkind('library')+' '+xid(a.id),'danger'):'')+(a.workId!==project().id?vb('作品を開く','openWork',xid(a.workId)):''))).join('')||'<p class="muted">該当する項目はありません。</p>'};
 const prevAct2=act;
 act=async function(el){const a=el.dataset.action,p=project();if(a==='deleteProject'){if(!await confirmDelete(p.name+' をごみ箱へ移しますか？'))return;archive('project',p.name,p,p.id);state.projects=state.projects.filter(x=>x.id!==p.id);if(!state.projects.length)state.projects=[makeProject()];state.active=state.projects[0].id;cid='';chapterId='';pageId='';panelIndex=0;undoBoard=[];done();return}
+if(a==='addChapter'&&p.chapters.some(t=>t.v2?.episodeNumber!=null))return xact({dataset:{v2:'episodeSize'}});
 if(a==='editChapter'){const ch=p.chapters.find(x=>x.id===el.dataset.id);if(!ch)return;const r=await dialog('話を編集','<label class="field">タイトル<input name="title" required value="'+esc(ch.title)+'"></label>'+(p.chapters.length>1?'<label class="field">操作<select name="op"><option value="rename">名前を変更</option><option value="delete">ごみ箱へ移す</option></select></label>':''));if(!r)return;if(r.op==='delete'){if(!await confirmDelete(ch.title+' と全ページをごみ箱へ移しますか？'))return;archive('chapter',ch.title,ch,p.id,ch.id);p.chapters=p.chapters.filter(x=>x.id!==ch.id);chapterId='';pageId='';panelIndex=0}else if(r.title.trim())ch.title=r.title.trim();done();return}
 if(a==='deleteChar'){const c=character();if(!c||!await confirmDelete(c.name+' をごみ箱へ移しますか？'))return;const relations=p.relations.filter(r=>r.from===c.id||r.to===c.id);archive('character',c.name,{character:c,relations},p.id);p.characters=p.characters.filter(x=>x.id!==c.id);p.relations=p.relations.filter(r=>!relations.includes(r));cid='';done();return}return prevAct2(el)};
 function branchRows(c,kind){
@@ -507,7 +508,7 @@ function masterExchange(p,withCast=false){
   const episodeId='ep_'+ch.id,official={},cv=ch.v2||extraChapter(ch);
   pages+=ch.pages.length;
   if(i>=200||ch.pages.length>300||pages>2000)throw Error('話数またはページ数が交換上限を超えます');
-  s.episodes.push({id:episodeId,workId,title:ch.title,number:i+1,pageCount:ch.pages.length,...dates,official,chapterId:v.arcs.some(x=>x.id===cv.arcId)?"ch_"+cv.arcId:null,synopsis:cv.synopsis,climax:!!cv.climax,...(cv.outlineImage?{flowImage:storePicture(cv.outlineImage)}:{})});
+  s.episodes.push({id:episodeId,workId,title:ch.title==='第'+episodeNumber(ch,i)+'話'?'':ch.title,number:episodeNumber(ch,i),pageCount:ch.pages.length,...dates,official,chapterId:v.arcs.some(x=>x.id===cv.arcId)?"ch_"+cv.arcId:null,synopsis:cv.synopsis,climax:!!cv.climax,...(cv.outlineImage?{flowImage:storePicture(cv.outlineImage)}:{})});
   function group(kind,page,items,chosen,history){
    const base={workId,episodeId,kind,page},refs=new Map();
    for(const x of items){
@@ -597,9 +598,9 @@ async function readMaster(files){
  for(const ep of [...s.episodes].sort((a,b)=>a.number-b.number)){
   const p=works.get(ep.workId);check(p&&p.chapters.length<200&&Number.isInteger(ep.pageCount)&&ep.pageCount>0&&ep.pageCount<=300);
   total+=ep.pageCount;check(total<=2000,'ページの合計が2000を超えます');
-  const ch=makeChapter(textLimit(ep.title,200)||'第'+(p.chapters.length+1)+'話');ch.v2=extraChapter(ch);
+  const ch=makeChapter(textLimit(ep.title,200)||'第'+(Number.isSafeInteger(ep.number)&&ep.number>=0?ep.number:p.chapters.length+1)+'話');ch.v2=extraChapter(ch);
   ch.pages=Array.from({length:ep.pageCount},(_,i)=>{const pg=makePage((i+1)+'ページ');pg.v2=extraPage(pg);return pg});
-  ch.v2.synopsis=textLimit(ep.synopsis);ch.v2.climax=ep.climax===true;ch.v2.outlineImage=await picture(ep.flowImage);
+  ch.v2.episodeNumber=Number.isSafeInteger(ep.number)&&ep.number>=0?ep.number:null;ch.v2.synopsis=textLimit(ep.synopsis);ch.v2.climax=ep.climax===true;ch.v2.outlineImage=await picture(ep.flowImage);
   if(ep.chapterId){
    const group=arcs.get(ep.chapterId);if(group?.p===p)ch.v2.arcId=group.arc.id;else warnings++
   }

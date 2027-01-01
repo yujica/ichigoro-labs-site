@@ -230,7 +230,7 @@ function storySection(title,arr,kind){
  const f=kind==='foreshadow',p=project();
  const where=(k,n)=>{
   const i=p.chapters.findIndex(c=>c.id===k);
-  return (i<0?(k?'参照切れ':'未定'):'第'+(i+1)+'話')+(n?' '+n+'p'+(i>=0&&p.chapters[i].pages.length<n?'（範囲外）':''):'')
+  return (i<0?(k?'参照切れ':'未定'):'第'+episodeNumber(p.chapters[i],i)+'話')+(n?' '+n+'p'+(i>=0&&p.chapters[i].pages.length<n?'（範囲外）':''):'')
  };
  const filter=f?'<label class="field">表示する伏線<select id="threadFilter"><option value="all">すべて</option><option value="open">未回収</option><option value="resolved">回収済み</option><option value="dropped">やめた</option></select></label>':'';
  return section(title,filter+'<div class="stack">'+(arr.map((a,i)=>{
@@ -262,6 +262,23 @@ function showEpisodePicture(c){
  });
  viewer.addEventListener('close',()=>viewer.remove(),{once:true});document.body.append(viewer);viewer.showModal()
 }
+function episodeNumber(ch,index){return ch.v2?.episodeNumber??index+1}
+function blankEpisodePage(pg,index){
+ if(!['新しいページ',(index+1)+'ページ'].includes(pg.title))return false;
+ const empty=makePage(pg.title);
+ empty.v2=extraPage(empty);
+ for(const pn of empty.board.panels)pn.v2=extraPanel(pn);
+ const comparable=x=>JSON.stringify({...x,id:''},(k,v)=>k==='frameKey'?undefined:v);
+ return comparable(pg)===comparable(empty)
+}
+function blockedReduction(p,ch,count){
+ const end=ch.pages.slice(count);
+ for(const [i,pg] of end.entries()){
+  if(!blankEpisodePage(pg,i+count)||[...p.v2.inbox,...p.v2.requests,...p.v2.library].some(r=>r.pageId===pg.id))return (i+count+1)+'ページに原稿・候補・編集内容または関連記録があります。'
+ }
+ if(p.v2.foreshadow.some(a=>a.chapterId===ch.id&&a.plantedPage>count||a.resolveChapterId===ch.id&&a.resolvePage>count))return 'ページを参照する伏線があります。'
+ return ''
+}
 function outlineSection(p){
  const arcs=p.v2.arcs,eps=p.chapters;
  const left=p.v2.foreshadow.filter(a=>!['dropped','resolved'].includes(threadCode(a.status))).length;
@@ -272,19 +289,20 @@ function outlineSection(p){
    const v=c.v2;
    if(arc?v.arcId!==arc.id:arcs.some(a=>a.id===v.arcId))return '';
    const cast=v.characters.map(id=>{const c=p.characters.find(x=>x.id===id);return c?[c.name,v.roles?.find(x=>x.characterId===id)?.text].filter(Boolean).join(' ・ '):'参照切れ'}).join(' ／ ');
+   const number=episodeNumber(c,j),prefix='第'+number+'話';
    const start=v.plot.find(x=>x.id===v.adopted)?.text?.trim()||'';
    const summary=v.synopsis?.trim()||(start?'物語の冒頭：'+start.slice(0,140)+(start.length>140?'…':''):'あらすじ未入力');
-   const cover=v.outlineImage?vb('<img class="asset-preview" loading="lazy" style="width:100%;max-height:'+(outlineArt?'380':'135')+'px;object-fit:contain" alt="第'+(j+1)+'話の代表画像" src="'+safeImage(v.outlineImage)+'">','outlineView',xid(c.id)+' aria-label="第'+(j+1)+'話の代表画像を拡大" style="width:100%;height:auto"'):'';
+   const cover=v.outlineImage?vb('<img class="asset-preview" loading="lazy" style="width:100%;max-height:'+(outlineArt?'380':'135')+'px;object-fit:contain" alt="第'+number+'話の代表画像" src="'+safeImage(v.outlineImage)+'">','outlineView',xid(c.id)+' aria-label="第'+number+'話の代表画像を拡大" style="width:100%;height:auto"'):'';
    const artActions=outlineArt?vb(v.outlineImage?'画像を変更':'代表画像を追加','outlineUpload',xid(c.id))+(v.outlineImage?vb('画像を外す','outlineDetach',xid(c.id)):''):'';
    const panels=outlineArt&&!cover?c.pages.map((pg,n)=>{
     const a=pg.v2.adopted,item=['final','image'].map(t=>pg.v2.versions.find(x=>x.id===a[t]&&x.image)).find(Boolean);
     return item?'<img class="asset-preview" loading="lazy" alt="'+(n+1)+'ページ" src="'+safeImage(item.image)+'">':''
    }).join(''):'';
-   return '<article class="candidate" data-episode="'+esc(c.id)+'"><h4>第'+(j+1)+'話　'+esc(c.title)+(v.climax?' ◆ 山場':'')+'</h4><small>'+c.pages.length+'ページ ・ 物語 '+(v.adopted?'採用済み':'未採用')+'</small><p>'+esc(summary)+'</p><p>'+esc(cast)+'</p>'+(outlineArt?cover||(panels?'<small>代表画像なし ・ 採用原稿のプレビュー</small>'+panels:'<p>代表画像なし</p>'):cover)+'<div class="actions">'+artActions+vb('登場人物（'+v.characters.length+'）','episodeCast',xid(c.id))+vb('話を開く','outlineOpen',xid(c.id))+vb('章・あらすじ・山場','outlineEdit',xid(c.id))+'</div></article>'
+   return '<article class="candidate" data-episode="'+esc(c.id)+'"><h4>'+prefix+(c.title===prefix?'':'　'+esc(c.title))+(v.climax?' ◆ 山場':'')+'</h4><small>'+c.pages.length+'ページ ・ 物語 '+(v.adopted?'採用済み':'未採用')+'</small><p>'+esc(summary)+'</p><p>'+esc(cast)+'</p>'+(outlineArt?cover||(panels?'<small>代表画像なし ・ 採用原稿のプレビュー</small>'+panels:'<p>代表画像なし</p>'):cover)+'<div class="actions">'+artActions+vb('話の設定','episodeSize',xid(c.id))+vb('登場人物（'+v.characters.length+'）','episodeCast',xid(c.id))+vb('話を開く','outlineOpen',xid(c.id))+vb('章・あらすじ・山場','outlineEdit',xid(c.id))+'</div></article>'
   }).join('');
   return !arc&&!list?'':'<div class="stack" data-arc="'+esc(arc?.id||'')+'"><h3>'+esc(arc?.title||'章なし')+'</h3>'+buttons+(list||'<p>まだ話がありません</p>')+'</div>'
  }).join('');
- return section('章とあらすじ','<p>'+counts+'</p><div class="stack">'+rows+'</div>','<div class="actions">'+vb('＋ 章','arcEdit')+vb(outlineArt?'文字で見る':'絵で見る（'+eps.filter(c=>c.v2.outlineImage).length+'/'+eps.length+'）','outlineToggle')+'</div>')
+ return section('章とあらすじ','<p>'+counts+'</p><div class="stack">'+rows+'</div>','<div class="actions">'+vb('＋ 話','episodeSize')+vb('＋ 章','arcEdit')+vb(outlineArt?'文字で見る':'絵で見る（'+eps.filter(c=>c.v2.outlineImage).length+'/'+eps.length+'）','outlineToggle')+'</div>')
 }
 function renderProject(){const p=project(),v=p.v2;const design='<div class="stack">'+xfield('作品名','project.name',p.name,false)+xselect('制作状態','project.phase',v.phase,['構想中','制作中','休止中','完結'])+xfield('次の作業','project.next',v.next)+xfield('あらすじ','project.synopsis',v.synopsis)+xfield('伝えたいテーマ','project.theme',v.theme)+xfield('作品の方向性','project.direction',v.direction)+xfield('全体構成','project.structure',v.structure)+xfield('共通作画指示','project.art',v.art)+'</div>';const characterList=p.characters.map(c=>'<div class="row">'+avatar(c)+'<span>'+esc(c.name)+'</span></div>').join('');
 xPage('story','project','作品設計','伏線、時系列、制作方針、決定事項と話の構成を一元管理。','<div class="two-col"><div class="stack">'+section('登場人物',characterList||'<p class="muted">未登録</p>',vb('人物を追加','go','data-route="cast"'))+section('表紙',v.cover?'<img class="asset-preview" src="'+safeImage(v.cover)+'" alt="表紙">':'<div class="empty">表紙画像なし</div>',vb('表紙を登録','coverUpload'))+section('作品データ','<div class="actions">'+vb('この作品をファイル保存','projectExport')+vb('作品を受け取る','projectImport')+vb('整合性チェック','consistency','', 'primary')+'</div>')+'</div><div class="stack">'+section('作品基本設定',design)+outlineSection(p)+ruleSection(v.rules,'rules')+storySection('伏線',v.foreshadow,'foreshadow')+storySection('時系列',v.timeline,'timeline')+sectionRecords('決定事項',v.decisions,'decisions')+sectionRecords('制作メモ',v.memory,'memory')+'</div></div>')}
@@ -572,6 +590,40 @@ case'arcUp':case'arcDown':{
  const i=v.arcs.findIndex(x=>x.id===k),j=i+(a==='arcUp'?-1:1);
  if(i<0||!v.arcs[j])return;
  [v.arcs[i],v.arcs[j]]=[v.arcs[j],v.arcs[i]];break
+}
+case'episodeSize':{
+ const t=p.chapters.find(x=>x.id===k),i=p.chapters.indexOf(t);
+ if(!t&&p.chapters.length>=200){toast('話数の上限です');return}
+ const num=t?episodeNumber(t,i):Math.max(0,...p.chapters.map(episodeNumber))+1;
+ const max=Math.max(200,t?.pages.length||0);
+ const r=await dialog(t?'話の設定':'話を追加','<label class="field">第何話<input name="number" type="number" min="0" step="1" required value="'+num+'"></label><label class="field">タイトル<input name="title" maxlength="200" value="'+esc(t?.title||'')+'"></label><label class="field">ページ数<input name="pages" type="number" min="1" max="'+max+'" step="1" required value="'+(t?.pages.length||4)+'"></label><div class="actions">'+[4,6,8].map(n=>'<button type="button" class="secondary" data-pages="'+n+'">'+n+'ページ</button>').join('')+'</div><p>減らせるのは末尾の白紙のみです。</p><p id="episodeError" role="alert"></p>',d=>{
+  const number=d.querySelector('[name=number]'),pages=d.querySelector('[name=pages]'),ok=d.querySelector('button[value=ok]');
+  const validate=()=>{
+   const n=number.valueAsNumber,count=pages.valueAsNumber;
+   const msg=!Number.isSafeInteger(n)||n<0?'話数は0以上の整数です。':p.chapters.some((c,j)=>t!==c&&episodeNumber(c,j)===n)?'第'+n+'話はすでにあります。':!Number.isInteger(count)||count<1||count>max?'ページ数は1〜'+max+'です。':t&&count<t.pages.length?blockedReduction(p,t,count):'';
+   X('episodeError').textContent=msg;ok.disabled=!!msg
+  };
+  number.oninput=pages.oninput=validate;
+  for(const b of d.querySelectorAll('[data-pages]'))b.onclick=()=>{pages.value=b.dataset.pages;validate()};
+  d.addEventListener('close',()=>{ok.disabled=false},{once:true});validate()
+ });
+ if(!r)return;
+ const n=Number(r.number),count=Number(r.pages);
+ if(!Number.isSafeInteger(n)||n<0||!Number.isInteger(count)||count<1||count>max||p.chapters.some((c,j)=>t!==c&&episodeNumber(c,j)===n))return;
+ if(t&&count<t.pages.length&&blockedReduction(p,t,count))return;
+ const item=t||makeChapter();
+ p.chapters.forEach((c,j)=>c.v2.episodeNumber=episodeNumber(c,j));
+ if(!t){item.v2=extraChapter(item);p.chapters.push(item)}
+ item.v2.episodeNumber=n;
+ item.title=!r.title.trim()||r.title.trim()==='第'+num+'話'?'第'+n+'話':r.title.trim();
+ if(count!==item.pages.length)item.v2.published=false;
+ if(count<item.pages.length)item.pages.splice(count);
+ while(item.pages.length<count)item.pages.push(makePage((item.pages.length+1)+'ページ'));
+ hydrate();p.chapters.sort((a,b)=>a.v2.episodeNumber-b.v2.episodeNumber);
+ if(!t||chapterId===item.id&&!item.pages.some(pg=>pg.id===pageId)){
+  chapterId=item.id;pageId=item.pages[0].id;panelIndex=0;figureId='';undoBoard=[]
+ }
+ break
 }
 case'episodeCast':{
  const t=p.chapters.find(x=>x.id===k);if(!t)return;

@@ -1258,6 +1258,37 @@ assert.deepEqual(await p.evaluate(async encoded=>{
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS local cast opt-in, portrait, dual roles and story links',f66)
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';const ch=makeChapter('第一夜'),pg=ch.pages[0],q=makePage('2ページ');ch.pages.push(q);z.chapters=[ch];ch.v2=extraChapter(ch);pg.v2=extraPage(pg);q.v2=extraPage(q);q.dialogue='まだ下書き';
+ const proposal=(type,t,image='')=>createRecord(t,t,{type,source:'検証',image});
+ const story=proposal('plot','灯台が光る');ch.v2.plot=[story];ch.v2.adopted=story.id;
+ const img=practiceArt();pg.v2.versions=[proposal('text','旧稿'),proposal('text','新稿'),proposal('image','絵',img),proposal('final','完成',img)];
+ for(const a of pg.v2.versions)recordAdoption(pg,ch,a.type,a.id,'正式採用');
+  pg.dialogue='新稿';z.v2.arcs=[];save();location.hash='project'
+});
+const set67='[data-v2=episodeSize][data-xid]',add67='[data-v2=episodeSize]:not([data-xid])',ok67='dialog button[value=ok]',cancel67='dialog button[value=cancel]';
+const fill67=(n,m)=>p.evaluate((a,b)=>{for(const [k,v] of [['number',a],['pages',b]]){const el=document.querySelector('dialog [name='+k+']');el.value=v;el.dispatchEvent(new Event('input'))}},n,m);
+await p.waitForSelector(set67);await click(set67);await fill67(8,1);assert.equal(await p.$eval(ok67,b=>b.disabled),true);
+await fill67(8,3);await click(ok67);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(set67);assert.equal(await p.evaluate(()=>chapter().pages.length),3);
+await click(set67);await fill67(8,2);assert.equal(await p.$eval('#episodeError',e=>e.textContent),'');await click(ok67);
+await click(add67);await fill67(8,4);assert.match(await p.$eval('#episodeError',e=>e.textContent),/すでに/);await fill67(0,201);assert.equal(await p.$eval(ok67,e=>e.disabled),true);await fill67(0,4);await click(ok67);
+assert.deepEqual(await p.evaluate(()=>project().chapters.map(c=>[c.v2.episodeNumber,c.pages.length])),[[0,4],[8,2]]);
+await p.evaluate(()=>location.hash='settings');
+await p.waitForSelector('[data-v2=nativeMaster]');
+const session67=await p.createCDPSession(),folder67=fs.mkdtempSync(process.env.QA_OUTPUT+'/master-out-');
+await session67.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder67});
+await click('[data-v2=nativeMaster]');await click('dialog button[value=ok]');
+for(let i=0;i<80&&!fs.readdirSync(folder67).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f67=folder67+'/'+fs.readdirSync(folder67).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async encoded=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await readMaster(files),ch=plan.projects[0].chapters[0],pg=ch.pages[0],s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ return plan.projects[0].chapters.map(c=>[c.v2.episodeNumber,c.pages.length,c.pages[0].dialogue])
+},fs.readFileSync(f67).toString('base64')),[[0,4,''],[8,2,'新稿']]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS episode zero, duplicate guard and blank-only page reduction',f67)
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
