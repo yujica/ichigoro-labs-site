@@ -34,6 +34,85 @@ function panelStackTools(){
  const b=page().board,at=stackIndices(b).indexOf(panelIndex),last=b.panels.length-1;
  return '<div><strong>コマの重なり順</strong><p class="muted">奥から '+(at+1)+' / '+(last+1)+' 枚目</p><div class="actions">'+[['back','最背面'],['down','一つ奥へ'],['up','一つ手前へ'],['front','最前面']].map(([k,title])=>vb(title,'panelLayer',xkind(k)+((['down','back'].includes(k)?at===0:at===last)?' disabled':''))).join('')+'</div></div>';
 }
+const compositionGroups=[
+ ['基本',['1コマ','上下2段','左右2列','3段','上1・下2','上2・下1','縦4段','2列×2段','1・2・1','2・1・2','1・2・2','1・2・1・1','2列×3段','3・1・2']],
+ ['導入',['風景から始める','寄りの連続','大枠に小窓','左の縦長と右2段']],
+ ['会話',['4段の対話','全景とアップ','左2段と右の縦長','余白でひと呼吸']],
+ ['動き',['斜めの大枠','斜線と特大枠','横長と斜め2列','傾いた主役枠']],
+ ['見せ場',['縦のぶち抜き','枠を越える人物','集中線','大きなアップ','終わりの黒ベタ']],
+ ['間・情報',['枠を抜く','白と黒の対比','解説と縦長','重ねた小窓','背景でつなぐ']]
+];
+const compositions=compositionGroups.flatMap(([group,labels])=>labels.map(label=>({group,label})));
+function gallery36(){
+ return '<label class="field">コマ割り<select name="composition">'+compositionGroups.map(([g])=>'<optgroup label="'+g+'">'+compositions.map(({label,group},i)=>group===g?'<option value="'+i+'">'+label+'</option>':'').join('')+'</optgroup>').join('')+'</select></label><div class="composition-grid"></div>'
+}
+// Coordinates at square size, plus the measured change over 778 units of extra height.
+const frameMetrics=[[["",60,70,940,70,940,[930,778],60,[930,778]]],[["",60,70,940,70,940,[485,389],60,[485,389]],["",60,[515,389],940,[515,389],940,[930,778],60,[930,778]]],[["",60,70,490,70,490,[930,778],60,[930,778]],["",510,70,940,70,940,[930,778],510,[930,778]]],[["",60,70,940,70,940,[336.6667,259.3333],60,[336.6667,259.3333]],["",60,[366.6667,259.3333],940,[366.6667,259.3333],940,[633.3333,518.6667],60,[633.3333,518.6667]],["",60,[663.3333,518.6667],940,[663.3333,518.6667],940,[930,778],60,[930,778]]],[["",60,70,940,70,940,[522.7273,424.3636],60,[522.7273,424.3636]],["",60,[552.7273,424.3636],490,[552.7273,424.3636],490,[930,778],60,[930,778]],["",510,[552.7273,424.3636],940,[552.7273,424.3636],940,[930,778],510,[930,778]]],[["",60,70,490,70,490,[447.2727,353.6364],60,[447.2727,353.6364]],["",510,70,940,70,940,[447.2727,353.6364],510,[447.2727,353.6364]],["",60,[477.2727,353.6364],940,[477.2727,353.6364],940,[930,778],60,[930,778]]],[["",60,70,940,70,940,[262.5,194.5],60,[262.5,194.5]],["",60,[292.5,194.5],940,[292.5,194.5],940,[485,389],60,[485,389]],["",60,[515,389],940,[515,389],940,[707.5,583.5],60,[707.5,583.5]],["",60,[737.5,583.5],940,[737.5,583.5],940,[930,778],60,[930,778]]],[["",60,70,490,70,490,[485,389],60,[485,389]],["",510,70,940,70,940,[485,389],510,[485,389]],["",60,[515,389],490,[515,389],490,[930,778],60,[930,778]],["",510,[515,389],940,[515,389],940,[930,778],510,[930,778]]],[["",60,70,940,70,940,[336.6667,259.3333],60,[336.6667,259.3333]],["",60,[366.6667,259.3333],490,[366.6667,259.3333],490,[633.3333,518.6667],60,[633.3333,518.6667]],["",510,[366.6667,259.3333],940,[366.6667,259.3333],940,[633.3333,518.6667],510,[633.3333,518.6667]],["",60,[663.3333,518.6667],940,[663.3333,518.6667],940,[930,778],60,[930,778]]],[["",60,70,450.9091,70,450.9091,[345.8621,268.27579999999995],60,[345.8621,268.27579999999995]],["",470.9091,70,940,70,940,[345.8621,268.27579999999995],470.9091,[345.8621,268.27579999999995]],["",60,[375.8621,268.27579999999995],940,[375.8621,268.27579999999995],940,[624.1379,509.7242000000001],60,[624.1379,509.7242000000001]],["",60,[654.1379,509.7242000000001],529.0909,[654.1379,509.7242000000001],529.0909,[930,778],60,[930,778]],["",549.0909,[654.1379,509.7242000000001],940,[654.1379,509.7242000000001],940,[930,778],549.0909,[930,778]]],[["",60,70,940,70,940,[336.6667,259.3333],60,[336.6667,259.3333]],["",60,[366.6667,259.3333],490,[366.6667,259.3333],490,[633.3333,518.6667],60,[633.3333,518.6667]],["",510,[366.6667,259.3333],940,[366.6667,259.3333],940,[633.3333,518.6667],510,[633.3333,518.6667]],["",60,[663.3333,518.6667],490,[663.3333,518.6667],490,[930,778],60,[930,778]],["",510,[663.3333,518.6667],940,[663.3333,518.6667],940,[930,778],510,[930,778]]],[["",60,70,940,70,940,[268.9888,201.05609999999996],60,[268.9888,201.05609999999996]],["",60,[298.9888,201.05609999999996],490,[298.9888,201.05609999999996],490,[472.0225,375.8876000000001],60,[472.0225,375.8876000000001]],["",510,[298.9888,201.05609999999996],940,[298.9888,201.05609999999996],940,[472.0225,375.8876000000001],510,[472.0225,375.8876000000001]],["",60,[502.0225,375.8876000000001],940,[502.0225,375.8876000000001],940,[735.618,611.9100999999999],60,[735.618,611.9100999999999]],["",60,[765.618,611.9100999999999],940,[765.618,611.9100999999999],940,[930,778],60,[930,778]]],[["",60,70,490,70,490,[336.6667,259.3333],60,[336.6667,259.3333]],["",510,70,940,70,940,[336.6667,259.3333],510,[336.6667,259.3333]],["",60,[366.6667,259.3333],490,[366.6667,259.3333],490,[633.3333,518.6667],60,[633.3333,518.6667]],["",510,[366.6667,259.3333],940,[366.6667,259.3333],940,[633.3333,518.6667],510,[633.3333,518.6667]],["",60,[663.3333,518.6667],490,[663.3333,518.6667],490,[930,778],60,[930,778]],["",510,[663.3333,518.6667],940,[663.3333,518.6667],940,[930,778],510,[930,778]]],[["",60,70,340,70,340,[328.0645,250.96779999999995],60,[328.0645,250.96779999999995]],["",360,70,640,70,640,[328.0645,250.96779999999995],360,[328.0645,250.96779999999995]],["",660,70,940,70,940,[328.0645,250.96779999999995],660,[328.0645,250.96779999999995]],["",60,[358.0645,250.96779999999995],940,[358.0645,250.96779999999995],940,[641.9355,527.0321999999999],60,[641.9355,527.0321999999999]],["",60,[671.9355,527.0321999999999],490,[671.9355,527.0321999999999],490,[930,778],60,[930,778]],["",510,[671.9355,527.0321999999999],940,[671.9355,527.0321999999999],940,[930,778],510,[930,778]]],[["",60,70,940,70,940,[580.7692,478.76930000000016],60,[580.7692,478.76930000000016]],["",60,[610.7692,478.76930000000016],490,[610.7692,478.76930000000016],490,[930,778],60,[930,778]],["",510,[610.7692,478.76930000000016],940,[610.7692,478.76930000000016],940,[930,778],510,[930,778]]],[["",60,70,940,70,940,[402,311.20000000000005],60,[402,311.20000000000005]],["",60,[432,311.20000000000005],340,[432,311.20000000000005],340,[930,778],60,[930,778]],["",360,[432,311.20000000000005],640,[432,311.20000000000005],640,[930,778],360,[930,778]],["",660,[432,311.20000000000005],940,[432,311.20000000000005],940,[930,778],660,[930,778]]],[["",60,70,940,70,940,[640.625,534.875],60,[640.625,534.875]],["",60,[670.625,534.875],340,[670.625,534.875],340,[930,778],60,[930,778]],["",360,[670.625,534.875],640,[670.625,534.875],640,[930,778],360,[930,778]],["",660,[670.625,534.875],940,[670.625,534.875],940,[930,778],660,[930,778]],["",640.8,[95.8,23.340000000000003],904.8,[95.8,23.340000000000003],904.8,[285,194.5],640.8,[285,194.5]]],[["",60,70,546.087,70,546.087,[930,778],60,[930,778]],["",566.087,70,940,70,940,[485,389],566.087,[485,389]],["",566.087,[515,389],940,[515,389],940,[930,778],566.087,[930,778]]],[["",60,70,940,70,940,[262.5,194.5],60,[262.5,194.5]],["",60,[292.5,194.5],940,[292.5,194.5],940,[485,389],60,[485,389]],["",60,[515,389],490,[515,389],490,[707.5,583.5],60,[707.5,583.5]],["",510,[515,389],940,[515,389],940,[707.5,583.5],510,[707.5,583.5]],["",60,[737.5,583.5],490,[737.5,583.5],490,[930,778],60,[930,778]],["",510,[737.5,583.5],940,[737.5,583.5],940,[930,778],510,[930,778]]],[["",60,70,940,70,940,[276.4516,200.7742],60,[276.4516,200.7742]],["",60,[306.4516,200.7742],433.913,[306.4516,200.7742],433.913,[564.5161,451.74199999999996],60,[564.5161,451.74199999999996]],["",453.913,[306.4516,200.7742],940,[306.4516,200.7742],940,[564.5161,451.74199999999996],453.913,[564.5161,451.74199999999996]],["",60,[594.5161,451.74199999999996],940,[594.5161,451.74199999999996],940,[930,778],60,[930,778]]],[["",60,70,546.087,70,546.087,[485,389],60,[485,389]],["",60,[515,389],546.087,[515,389],546.087,[930,778],60,[930,778]],["",566.087,70,940,70,940,[930,778],566.087,[930,778]]],[["",60,70,490,70,490,[390,311.20000000000005],60,[390,311.20000000000005]],["",510,70,940,70,940,[390,311.20000000000005],510,[390,311.20000000000005]],["none",60,[420,311.20000000000005],940,[420,311.20000000000005],940,[580,466.79999999999995],60,[580,466.79999999999995]],["",60,[610,466.79999999999995],490,[610,466.79999999999995],490,[930,778],60,[930,778]],["",510,[610,466.79999999999995],940,[610,466.79999999999995],940,[930,778],510,[930,778]]],[["",60,70,940,70,940,[250.6452,175.67740000000003],60,[250.6452,175.67740000000003]],["",60,[280.6452,175.67740000000003],940,[280.6452,175.67740000000003],940,[495.7097,387.7451],60,[581.7097,465.54509999999993]],["",60,[611.7097,465.54509999999993],542.8,[563.5497,421.97709999999995],437.2,[930,778],60,[930,778]],["",562.8,[563.5497,421.97709999999995],940,[525.7097,387.7451],940,[930,778],457.2,[930,778]]],[["",60,70,551.6,70,428.4,[329.375,243.125],60,[329.375,243.125]],["",571.6,70,940,70,940,[329.375,243.125],448.4,[329.375,243.125]],["",60,[359.375,243.125],940,[359.375,243.125],940,[930,778],60,[930,778]]],[["",60,70,940,70,940,[346.6667,259.3333],60,[346.6667,259.3333]],["",60,[376.6667,259.3333],765.5385,[376.6667,259.3333],677.5385,[930,778],60,[930,778]],["",785.5385,[376.6667,259.3333],940,[376.6667,259.3333],940,[930,778],697.5385,[930,778]]],[["",60,70,721.5385,70,721.5385,[238.1021,162.2511],60,[185.6,114.75500000000002]],["",741.5385,70,940,70,940,[254.4,176.99499999999998],741.5385,[238.1021,162.2511]],["",60,[215.6,114.75500000000002],940,[284.4,176.995],940,[615.6,503.755],60,[684.4,565.995]],["",60,[714.4,565.995],534,[676.56,531.7630000000001],446,[930,778],60,[930,778]],["",554,[676.56,531.7630000000001],940,[645.6,503.755],940,[930,778],466,[930,778]]],[["",60,70,537.7778,70,537.7778,[336.6667,259.3333],60,[336.6667,259.3333]],["",60,[366.6667,259.3333],537.7778,[366.6667,259.3333],537.7778,[633.3333,518.6667],60,[633.3333,518.6667]],["",60,[663.3333,518.6667],537.7778,[663.3333,518.6667],537.7778,[930,778],60,[930,778]],["out",557.7778,70,940,70,940,[930,778],557.7778,[930,778]]],[["out",60,70,940,70,940,[580.7692,478.76930000000016],60,[580.7692,478.76930000000016]],["",60,[610.7692,478.76930000000016],418.3333,[610.7692,478.76930000000016],418.3333,[930,778],60,[930,778]],["",438.3333,[610.7692,478.76930000000016],940,[610.7692,478.76930000000016],940,[930,778],438.3333,[930,778]]],[["",60,70,940,70,940,[307.1429,222.28569999999996],60,[307.1429,222.28569999999996]],["speed",60,[337.1429,222.28569999999996],940,[337.1429,222.28569999999996],940,[930,778],60,[930,778]]],[["",60,70,546.087,70,546.087,[263.6667,181.5333],60,[263.6667,181.5333]],["",566.087,70,940,70,940,[263.6667,181.5333],566.087,[263.6667,181.5333]],["",60,[293.6667,181.5333],940,[293.6667,181.5333],940,[930,778],60,[930,778]]],[["",60,70,940,70,940,[623.3333,518.6667],60,[623.3333,518.6667]],["beta",60,[653.3333,518.6667],940,[653.3333,518.6667],940,[930,778],60,[930,778]]],[["",60,70,940,70,940,[355.7143,277.85710000000006],60,[355.7143,277.85710000000006]],["none",60,[385.7143,277.85710000000006],940,[385.7143,277.85710000000006],940,[614.2857,500.14289999999994],60,[614.2857,500.14289999999994]],["",60,[644.2857,500.14289999999994],940,[644.2857,500.14289999999994],940,[930,778],60,[930,778]]],[["",60,70,685.4545,70,685.4545,[336.6667,259.3333],60,[336.6667,259.3333]],["",705.4545,70,940,70,940,[336.6667,259.3333],705.4545,[336.6667,259.3333]],["blank",60,[366.6667,259.3333],940,[366.6667,259.3333],940,[580,466.79999999999995],60,[580,466.79999999999995]],["beta",60,[610,466.79999999999995],228,[610,466.79999999999995],228,[930,778],60,[930,778]],["",248,[610,466.79999999999995],584,[610,466.79999999999995],584,[930,778],248,[930,778]],["",604,[610,466.79999999999995],940,[610,466.79999999999995],940,[930,778],604,[930,778]]],[["",60,70,546.087,70,546.087,[275.7143,200.05710000000005],60,[275.7143,200.05710000000005]],["",566.087,70,940,70,940,[275.7143,200.05710000000005],566.087,[275.7143,200.05710000000005]],["",60,[305.7143,200.05710000000005],940,[305.7143,200.05710000000005],940,[534.2857,422.3429],60,[534.2857,422.3429]],["",60,[564.2857,422.3429],712.4138,[564.2857,422.3429],712.4138,[930,778],60,[930,778]],["",732.4138,[564.2857,422.3429],940,[564.2857,422.3429],940,[930,778],732.4138,[930,778]]],[["",60,70,940,70,940,[320,243.125],60,[320,243.125]],["",60,[350,243.125],940,[350,243.125],940,[550,437.625],60,[550,437.625]],["",60,[580,437.625],534,[580,437.625],446,[930,778],60,[930,778]],["",554,[580,437.625],940,[580,437.625],940,[930,778],466,[930,778]],["",95.2,[113,38.900000000000006],288.8,[113,38.900000000000006],288.8,[267.8,178.94],95.2,[267.8,178.94]],["",658.4,[362.4,264.52],869.6,[362.4,264.52],869.6,[474.2,365.66],658.4,[474.2,365.66]]],[["blank",60,70,940,70,940,[270,194.5],60,[270,194.5]],["",60,[300,194.5],940,[300,194.5],940,[500,389],60,[500,389]],["",60,[530,389],490,[530,389],490,[930,778],60,[930,778]],["",510,[530,389],940,[530,389],940,[930,778],510,[930,778]]]];
+function compositionAt(index,ratio){
+ const {height}=paperSpec({aspectId:ratio});
+ return frameMetrics[index].map(([style,...numbers])=>{
+  const pts=[];for(let k=0;k<numbers.length;k+=2){
+   const at=n=>Array.isArray(n)?n[0]+n[1]*(height-1000)/778:n;
+   pts.push([at(numbers[k]),at(numbers[k+1])])
+  }
+  return {style,pts}
+ })
+}
+function galleryEvents(d){
+ const select=d.querySelector('[name=composition]'),paper=d.querySelector('[name=ratio]'),grid=d.querySelector('.composition-grid');
+ const refresh=()=>{
+  const ratio=paper?.value||paperSpec(page().board.paper).aspectId,h=paperSpec({aspectId:ratio}).height;
+  grid.innerHTML=compositions.map(({group,label},i)=>{
+   if(group!==compositions[+select.value].group)return '';
+   const polys=compositionAt(i,ratio).map(({style,pts})=>'<polygon points="'+pts.join(' ')+'" fill="'+(style==='beta'?'#162338':style==='speed'?'#b9cdf7':'white')+'" stroke="'+(style==='none'?'#aaa':'#263349')+'" stroke-width="14" '+(style==='none'?'stroke-dasharray="30 30"':'')+'/>').join('');
+   return '<button type="button" data-template="'+i+'" aria-pressed="'+(+select.value===i)+'"><svg aria-hidden="true" viewBox="0 0 1000 '+h+'">'+polys+'</svg>'+label+'</button>'
+  }).join('')
+ };
+ grid.onclick=e=>{const b=e.target.closest('[data-template]');if(b){select.value=b.dataset.template;refresh();grid.querySelector('[aria-pressed=true]').focus({preventScroll:true})}};
+ select.onchange=refresh;if(paper)paper.onchange=refresh;refresh()
+}
+function applyComposition(b,index,keep=true){
+ const spec=paperSpec(b.paper),cells=compositionAt(index,spec.aspectId),prior=keep?b.panels:[];
+ const rectangles=[],panels=[];
+ for(const [i,{style,pts}] of cells.entries()){
+  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+  const r=[x/1000,y/spec.height,w/1000,h/spec.height];
+  const pn=prior[i]||makePanel(),v=pn.v2||extraPanel(pn);
+  const corners=pts.map(([a,b])=>[(a-x)/w,(b-y)/h]);
+  if(!validPolygon(corners))throw Error('コマの形状を確認できません');
+  rectangles.push(r);panels.push({...pn,v2:{...v,corners,bleed:[],depth:i,overflow:style==='out',border:style==='none'?0:3,backdrop:({speed:'focus',beta:'black',blank:'white'})[style]||'auto'}})
+ }
+ Object.assign(b,{layout:'single',templateCanvas:true,customRects:rectangles,panels});
+ if(b.layerOrder)b.layerOrder=objectLayers(b).map(o=>o.x.id)
+}
+function reframePage(pg,index){
+ const b=pg.board,src=objectLayers(b),next=clone(b),paper=paperSpec(b.paper);
+ applyComposition(next,index);
+ for(const pn of next.panels){pn.figures=[];pn.v2.parts=[];pn.v2.bubbles=[];pn.v2.effects=[]}
+ const m=pg.v2.nativeCanvas||b.templateCanvas?M:0,sw=PW-2*m,sh=PH-2*m;
+ const nw=PW-2*M,nh=PH-2*M;
+ for(const {kind,x:o,i} of src){
+  const r=rectFor(i,b),x=M+(r.x+r.w*o.x-m)*nw/sw,y=M+(r.y+r.h*o.y-m)*nh/sh;
+  const at=frontPanel(next,x,y),home=at>=0?at:next.panels.map((_,j)=>{
+   const q=rectFor(j,next);return [j,Math.hypot(Math.max(q.x-x,0,x-q.x-q.w),Math.max(q.y-y,0,y-q.y-q.h))]
+  }).sort((a,b)=>a[1]-b[1])[0][0];
+  const q=rectFor(home,next),key=kind+'s',bucket=dragStore(next,home,key);
+  if(bucket.length>=({figures:20,parts:100,bubbles:80,effects:80})[key])return null;
+  const item=clone(o),v=item.v2||item;
+  item.x=(x-q.x)/q.w;item.y=(y-q.y)/q.h;v.owner=at<0?'none':'';
+  if(kind==='figure'||kind==='part'){
+   const size=Math.min(r.w*nw/sw,r.h*nh/sh)/Math.min(q.w,q.h);
+   item.scale=clamp(o.scale*size,.01,60);
+   const ratio=kind==='figure'?Math.min(r.w/sw*paper.width,r.h/sh*paper.height)/Math.min(q.w/nw*paper.width,q.h/nh*paper.height):1;
+   v.exportFactor=(v.exportFactor||1)*o.scale*ratio/item.scale
+  }else if(kind==='bubble'){
+   item.w=o.w*r.w*nw/sw/q.w;item.h=o.h*r.h*nh/sh/q.h
+  }
+  bucket.push(item)
+ }
+ next.layerOrder=src.map(t=>t.x.id);
+ return next
+}
 function boardRects(){return clone(page().board.customRects||layouts[page().board.layout])}
 function setRects(rects){page().board.customRects=rects}
 const oldUndo=pushUndo;
@@ -667,6 +746,7 @@ function enhanceBoard(){const a=$('.board-grid .inspector'),f=figure(),rects=boa
   const spec=paperSpec(pg.board.paper);
   X('paper').style.aspectRatio=spec.width+' / '+spec.height
  }
+ a.querySelector('.layout-options')?.insertAdjacentHTML('beforebegin',vb('コマ割りを選ぶ（36種）','chooseComposition'));
  const tool=(project().v2.lesson?'<div id="practiceHint">'+partHint()+'</div>':'')+section('ネーム制作ツール','<div class="x-pillnav">'+[['objects','要素'],['panels','コマ'],['page','ページ'],['review','検品・出力']].map(([k,n])=>vb(n,'boardTool','data-kind="'+k+'"',boardPanelTab===k?'primary':'secondary')).join('')+'</div>'+(
 boardPanelTab==='objects'?'<div class="stack"><div class="actions">'+vb('＋ 吹き出し','addBubble','','primary')+vb('＋ パーツ','addPart')+vb('＋ 擬音','addEffect')+'</div><div class="figure-list">'+boardObjects().map(o=>vb((o.locked?'固定中・':'')+esc(o.label.slice(0,12)),'selectOverlay',xid(o.id),selectedOverlay===o.id?'primary':'secondary')).join('')+'</div>'+objectInspector()+(f?'<div class="hr"></div>'+headChoices(f)+frameControls(f)+'<h3>人物の向き</h3><label class="field">向き<select data-boardfield="figure.facing">'+['正面','斜め前','横','斜め後ろ','後ろ'].map(k=>'<option '+(k===f.v2.facing?'selected':'')+'>'+k+'</option>').join('')+'</select></label>'+xRange('体幅','figure.body',f.v2.body,.6,1.7,.05)+'<label class="field">このコマの服装<input maxlength="500" data-boardfield="figure.outfit" value="'+esc(f.v2.outfit||'')+'"></label><label class="field">視線<select data-boardfield="figure.lookAt"><option value="">指定なし</option><option value="reader" '+(f.v2.lookAt==='reader'?'selected':'')+'>読者</option>'+charOptions(f.v2.lookAt)+'</select></label>':'')+'</div>':
 boardPanelTab==='panels'?'<div class="stack"><p class="muted">丸で頂点、四角で辺を動かします。隣との連動は凸四角形のみです。</p>'+vb(linkPanels?'隣の辺と連動中':'隣の辺と連動する','linkPanels','aria-pressed="'+linkPanels+'"',linkPanels?'primary':'secondary')+polygonTools(pn)+panelStackTools()+bleedTools(pn)+'<label class="field">カメラ<select data-boardfield="panel.camera">'+Object.entries(cameraOptions).map(([k,t])=>'<option value="'+k+'" '+(k===pn.camera?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+'<label class="field">コマの背景<select data-boardfield="panel.backdrop">'+Object.entries(backdrops).map(([k,n])=>'<option value="'+k+'" '+(pn.backdrop===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="actions">'+vb('長方形に戻す','resetQuad',pn.locked?'disabled':'')+vb(pn.locked?'固定解除':'コマ位置を固定','lockPanel')+vb(pn.overflow?'枠内に収める':'枠外表示を許可','overflowPanel')+vb(pn.border?'枠を消す':'枠を表示','borderPanel')+'</div><div class="actions">'+vb('横に分割','splitHorizontal')+vb('縦に分割','splitVertical')+vb('コマを追加','addFreePanel')+vb('削除','deletePanel','','danger')+vb('統合','mergePanel')+'</div>'+xRange('X位置','rect.0',r[0],0,.95)+xRange('Y位置','rect.1',r[1],0,.95)+xRange('幅','rect.2',r[2],.04,1)+xRange('高さ','rect.3',r[3],.04,1)+xRange('枠線','panel.border',pn.border,0,15,1)+'<div class="actions">'+vb('画像でコマを貼替','replacePanel')+vb('貼替解除','clearPanel')+'</div></div>':
@@ -703,7 +783,7 @@ function dragAcross(d,x,y){
   const factor=Math.min(r.w,r.h)/Math.min(target.w,target.h);
   if(key==='figures'||key==='parts'){
    item.scale=clamp(start.scale*factor,.01,60);
-   const spec=paperSpec(b.paper),m=page().v2.nativeCanvas?M:0;
+   const spec=paperSpec(b.paper),m=(page().v2.nativeCanvas||b.templateCanvas)?M:0;
    const extent=q=>key==='parts'?1:Math.min(q.w*spec.width/(PW-2*m),q.h*spec.height/(PH-2*m));
    (item.v2||item).exportFactor=(start.v2||start).exportFactor||1;
    if(next!==d.origin)(item.v2||item).exportFactor*=start.scale*extent(r)/(item.scale*extent(target))
@@ -867,10 +947,19 @@ case'prevPage':case'nextPage':{const all=project().chapters.flatMap(ch=>ch.pages
 case'setPaper':{
  const aspectId=X('paperChoice')?.value;if(!Object.hasOwn(paperTypes,aspectId))return false;
  pushUndo();b.paper=paperSpec({aspectId});save();render();await flush();return false}
+case'chooseComposition':{
+ if(b.panels.some(p=>p.v2.locked)){toast('固定されたコマがあります');return false}
+ const res=await dialog('コマ割りを変更',gallery36()+'<p class="muted">人物・吹き出しは原稿上の位置を保ち、新しいコマに割り当てます。背景・枠線・重なり順は選んだ構図に合わせます。</p>',galleryEvents);
+ if(!res)return false;
+ const index=+res.composition;
+ if(frameMetrics[index].length<b.panels.length&&!await confirmDelete('後ろのコマのメモと差し替え画像が外れます。配置した人物や吹き出しは残ります。変更しますか？'))return false;
+ const next=reframePage(pg,index);
+ if(!next){toast('1コマの配置上限を超えるため変更できません');return false}
+ pushUndo();pg.board=next;panelIndex=0;selectedOverlay=figureId='';break}
 case'addBoardPage':{
- const result=await dialog('ページ追加','<label class="field">タイトル<input name="title" required maxlength="150" value="ページ '+(chapter().pages.length+1)+'"></label><label class="field">用紙<select name="ratio">'+paperOptions(paperSpec(b.paper).aspectId)+'</select></label>');
+ const result=await dialog('ページ追加','<label class="field">タイトル<input name="title" required maxlength="150" value="ページ '+(chapter().pages.length+1)+'"></label><label class="field">用紙<select name="ratio">'+paperOptions(paperSpec(b.paper).aspectId)+'</select></label>'+gallery36(),galleryEvents);
  if(!result?.title.trim())return false;
- const t=makePage(result.title.trim());t.board.paper=paperSpec({aspectId:result.ratio});chapter().pages.push(t);pageId=t.id;panelIndex=0;undoBoard=[];redoStack=[];break}
+ const t=makePage(result.title.trim());t.board.paper=paperSpec({aspectId:result.ratio});applyComposition(t.board,+result.composition,false);chapter().pages.push(t);pageId=t.id;panelIndex=0;undoBoard=[];redoStack=[];break}
 case'duplicateBoardPage':{const t=clone(pg);t.id=id();t.title+='（複製）';chapter().pages.splice(chapter().pages.findIndex(x=>x.id===pageId)+1,0,t);pageId=t.id;panelIndex=0;undoBoard=[];redoStack=[];break}
 case'movePageUp':case'movePageDown':{const pages=chapter().pages,i=pages.findIndex(x=>x.id===pageId),j=i+(a==='movePageUp'?-1:1);if(j<0||j>=pages.length)return false;[pages[i],pages[j]]=[pages[j],pages[i]];break}
 case'pageBoardExport':download(fileName(pg.title)+'_ネーム.json',JSON.stringify({format:'ichigoro-board-page',page:pg}),'application/json');return false;
@@ -903,7 +992,7 @@ async function renderGuide(index=-1,aspect,pg=page()){
   if(src){replacementImage(src,{},false);await imgCache.get(src).decode()}
  }
  if(!chapter().pages.includes(pg))throw Error('ページが切り替わりました');
- const full=pg.v2.nativeCanvas?{x:M,y:M,w:PW-2*M,h:PH-2*M}:{x:0,y:0,w:PW,h:PH};
+ const full=pg.v2.nativeCanvas||pg.board.templateCanvas?{x:M,y:M,w:PW-2*M,h:PH-2*M}:{x:0,y:0,w:PW,h:PH};
  const rect=index===-1?full:rectFor(index,b);
  const ratio=aspect==='9:16'?9/16:aspect==='manuscript'?1/Math.SQRT2:aspect==='1:1'?1:aspect==='2:3'?2/3:PW/PH;
  const spec=paperSpec(b.paper);

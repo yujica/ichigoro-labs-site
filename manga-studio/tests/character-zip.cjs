@@ -371,6 +371,56 @@ await click('[data-v2=deleteOverlay]');await step35(5);
 await click('[data-action=undoBoard]');await step35(6);
 assert.equal(await p.evaluate(()=>page().board.panels[1].v2.bubbles[0].id),base35[1]);
 await click('[data-v2=leaveParts]');console.log('PASS common practice, six steps, rear selection, front order, delete and exact undo');
+const dir36=path.join(native,'exchange');
+const remap36=await p.evaluate(()=>{
+ const pg=page(),old=pg.board,b=pg.board=makeBoard('two');hydrate();
+ try{
+  const pn=b.panels[1],f=makeFigure(),bubble=makeBubble('テスト','');f.v2=extraFigure(f);
+  pn.figures.push(f);pn.v2.bubbles.push(bubble);pn.v2.parts.push(makePart(PARTS[0],''));
+  const dump=()=>{const z=editableFile().project;return ['figures','bubbles','parts'].flatMap(g=>{const o=Object.values(z[g])[0];return [o.x,o.y,o.scale||o.w,o.h||0]})};
+  const before=dump();pg.board=reframePage(pg,0);
+  const after=dump();pg.board=reframePage(pg,1);
+  return [Math.max(...before.map((v,i)=>Math.abs(v-after[i]))),pg.board.panels[1].figures[0].id===f.id,pg.board.panels[1].v2.bubbles[0].id===bubble.id]
+ }finally{pg.board=old}
+});assert.ok(remap36[0]<.001&&remap36[1]&&remap36[2],JSON.stringify(remap36));
+console.log('PASS same positions, sizes, identity and reassignment on template reduction and expansion');
+const cases36=['layout36','talltall36','square36'].map(folder=>{const base=dir36+'/'+folder;return JSON.parse(fs.readFileSync(base+'/'+fs.readdirSync(base).find(n=>n.endsWith('.json')))).project});
+const count36=await p.evaluate(inputs=>{
+ const prev=state.active;let count=0;
+ try{
+ for(const input of inputs){
+  const dest=makeProject('コマ割りの検証');
+  dest.chapters[0].pages=input.pageOrder.slice(1).map((key,i)=>{
+   const pg=makePage();pg.board.paper=paperSpec(input.pages[key]);applyComposition(pg.board,i,false);return pg
+  });state.projects.push(dest);state.active=dest.id;hydrate();syncSelection();
+  const data=editableFile().project;
+  for(const [i,key] of data.pageOrder.entries()){
+   const orig=input.pages[input.pageOrder[i+1]],copy=data.pages[key];
+   if(orig.panelIds.length!==copy.panelIds.length)throw Error('count '+i);
+   for(const [j,k] of copy.panelIds.entries()){
+    const a=input.panels[orig.panelIds[j]],b=data.panels[k];
+    if(a.points.length!==b.points.length||a.points.some(({x,y},m)=>Math.hypot(x-b.points[m].x,y-b.points[m].y)>.001)||a.frame!==b.frame||a.bg!==b.bg||a.allowOverflow!==b.allowOverflow)throw Error('layout '+i+' '+j+' '+JSON.stringify([a,b]));
+    count++
+   }
+  }
+  state.projects.pop()
+ }
+ }finally{state.active=prev;syncSelection()}
+ return count
+},cases36);assert.equal(count36,417);
+console.log('PASS all 108 original template pages, 417 panel polygons and frame/background/overflow');
+await click('[data-v2=boardTool][data-kind=page]');await click('[data-v2=addBoardPage]');
+await p.select('dialog [name=ratio]','1:1');await p.select('dialog [name=composition]','22');
+await click('[data-template="24"]');await click('dialog button[value=ok]');
+await p.waitForFunction(()=>page().board.templateCanvas&&page().board.panels.length===3,{timeout:4000});
+const verify36=async()=>p.evaluate(()=>[page().board.templateCanvas,page().board.paper.aspectId,panelCorners(page().board.panels[1],rectFor(1))]);
+const saved36=await verify36();assert.equal(saved36[1],'1:1');assert.notEqual(saved36[2][1][0],saved36[2][2][0]);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
+await p.select('#boardPage',await p.evaluate(()=>chapter().id+'|'+chapter().pages.at(-1).id));assert.deepEqual(await verify36(),saved36);
+await click('[data-v2=chooseComposition]');await click('[data-template="7"]');await click('dialog button[value=ok]');
+await p.waitForFunction(()=>page().board.panels.length===4,{timeout:4000});
+await click('[data-action=undoBoard]');assert.deepEqual(await verify36(),saved36);
+console.log('PASS gallery creation, polygon reload, change and undo');
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

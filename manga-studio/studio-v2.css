@@ -11,3 +11,8 @@ button,input,textarea,select,a{scroll-margin-block-start:88px}
 .paper-controls button{min-height:40px;padding:7px 12px}
 .paper-controls output{font-variant-numeric:tabular-nums;min-width:54px;text-align:center}
 .paper-controls [aria-pressed=true]{background:var(--blue);color:white}
+
+.composition-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px;max-height:38vh;overflow:auto;padding:2px}
+.composition-grid button{display:flex;flex-direction:column;align-items:center;justify-content:start;gap:5px;padding:7px 4px;font-size:12px;line-height:1.35;border:1px solid #98a5b7;border-radius:9px;background:transparent;color:inherit}
+.composition-grid svg{display:block;height:82px;width:100%}
+.composition-grid [aria-pressed=true]{outline:2px solid #3765d2;outline-offset:-2px;background:#416ed41c}

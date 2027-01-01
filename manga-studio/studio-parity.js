@@ -606,7 +606,7 @@ function editableFile(){
  for(const [n,pg] of ch.pages.entries()){
   const fixed=[],layerKeys=new Map(),pageId=uid('pg'),q={id:pageId,...paperSpec(pg.board.paper),no:n+1,panelIds:[],layerOrder:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
   for(const [i,pn] of pg.board.panels.entries()){
-   const r=rectFor(i,pg.board),margin=pg.v2.nativeCanvas?M:0;
+   const r=rectFor(i,pg.board),margin=(pg.v2.nativeCanvas||pg.board.templateCanvas)?M:0;
    r.x-=margin;r.y-=margin;
    const sx=q.width/(PW-2*margin),sy=q.height/(PH-2*margin),point=(x,y)=>({x:+((r.x+x*r.w)*sx).toFixed(9),y:+((r.y+y*r.h)*sy).toFixed(9)});
    const panelId=uid('pnl'),v=pn.v2,o={id:panelId,pageId,points:(v.corners||[[0,0],[1,0],[1,1],[0,1]]).map(([x,y])=>({x:+((r.x+x*r.w)*sx).toFixed(6),y:+((r.y+y*r.h)*sy).toFixed(6)})),memberIds:[],allowOverflow:v.overflow,locked:v.locked,textName:pn.scene||'',camera:v.camera||undefined,bg:reverse(draftBgs,v.backdrop),frame:v.border===0?'none':undefined};

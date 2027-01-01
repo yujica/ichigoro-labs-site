@@ -179,3 +179,7 @@ Completed the public figure course without skipping. Placed A, dragged and resiz
 ## Common exercise
 
 Finished all six original common tasks in an isolated session without skipping. Zoomed, selected a figure, held the overlap and selected the rear figure, brought it to front, deleted the lower-panel balloon and restored it. Studio tracks those actions on a separate two-panel project. Desktop and 390px emulation exercise the selection dialog, confirm the targeted figure tops the layer stack and verify that undo restores the same balloon ID.
+
+## Composition gallery
+
+Created 36 pages per size in the original application and exported all three project backups. Derived frame metrics from the measured coordinates of the two endpoint ratios, with independent comparison to the manuscript pages. Tested 108 pages / 417 panel polygons (every vertex within 0.001 page units) with frame, overflow and background flags. Independent labels and previews. Confirmed add-page with a slanted layout, persistence, replacement and undo. Exact geometric checks are for new compositions at each size, not converting a populated page between ratios. Reduction followed by expansion checks original coordinates, sizes, assignment and identity for a figure, balloon and part. The original page exercise also completed all seven tasks including deletion and opening export.
