@@ -183,3 +183,7 @@ Finished all six original common tasks in an isolated session without skipping. 
 ## Composition gallery
 
 Created 36 pages per size in the original application and exported all three project backups. Derived frame metrics from the measured coordinates of the two endpoint ratios, with independent comparison to the manuscript pages. Tested 108 pages / 417 panel polygons (every vertex within 0.001 page units) with frame, overflow and background flags. Independent labels and previews. Confirmed add-page with a slanted layout, persistence, replacement and undo. Exact geometric checks are for new compositions at each size, not converting a populated page between ratios. Reduction followed by expansion checks original coordinates, sizes, assignment and identity for a figure, balloon and part. The original page exercise also completed all seven tasks including deletion and opening export.
+
+## Page practice and undo
+
+Native seven-step exercise completed without skipping. Studio tests add a templated page, change paper ratio, move to the previous page, duplicate it, move the copy, cancel deletion, confirm deletion, undo deletion and open the chapter guide. Assert page identity and order before and after immediate restoration and reload. The immediate undo remembers the last deleted page in the current browser session. Existing trash recovery is available separately.
