@@ -244,8 +244,28 @@ function storySection(title,arr,kind){
 document.addEventListener('change',e=>{
  if(e.target.id==='threadFilter')for(const el of document.querySelectorAll('[data-thread]:not([data-thread="event"])'))el.hidden=e.target.value!=='all'&&e.target.value!==el.dataset.thread
 });
+let outlineArt=false;
+function outlineSection(p){
+ const arcs=p.v2.arcs,eps=p.chapters;
+ const left=p.v2.foreshadow.filter(a=>!['dropped','resolved'].includes(threadCode(a.status))).length;
+ const counts='全'+eps.length+'話 ・ あらすじ '+eps.filter(c=>c.v2.synopsis).length+'件 ・ 山場 '+eps.filter(c=>c.v2.climax).length+'件 ・ 未回収の伏線 '+left+'件';
+ const rows=[...arcs,null].map((arc,i)=>{
+  const key=arc?xid(arc.id):'',buttons=arc?'<div class="actions">'+vb('章名を編集','arcEdit',key)+(i?vb('↑','arcUp',key+' aria-label="前の章へ"'):'')+(i+1<arcs.length?vb('↓','arcDown',key+' aria-label="次の章へ"'):'')+vb('章を削除','arcRemove',key,'danger')+'</div>':'';
+  const list=eps.map((c,j)=>{
+   const v=c.v2;
+   if(arc?v.arcId!==arc.id:arcs.some(a=>a.id===v.arcId))return '';
+   const panels=outlineArt?c.pages.map((pg,n)=>{
+    const a=pg.v2.adopted,item=['final','image'].map(t=>pg.v2.versions.find(x=>x.id===a[t]&&x.image)).find(Boolean);
+    return item?'<img class="asset-preview" loading="lazy" alt="'+(n+1)+'ページ" src="'+safeImage(item.image)+'">':''
+   }).join(''):'';
+   return '<article class="candidate" data-episode="'+esc(c.id)+'"><h4>第'+(j+1)+'話　'+esc(c.title)+(v.climax?' ◆ 山場':'')+'</h4><small>'+c.pages.length+'ページ ・ 物語 '+(v.adopted?'採用済み':'未採用')+'</small><p>'+esc(v.synopsis||'あらすじ未入力')+'</p>'+(outlineArt?panels||'<p>採用済みの画像はありません</p>':'')+'<div class="actions">'+vb('話を開く','outlineOpen',xid(c.id))+vb('章・あらすじ・山場','outlineEdit',xid(c.id))+'</div></article>'
+  }).join('');
+  return !arc&&!list?'':'<div class="stack" data-arc="'+esc(arc?.id||'')+'"><h3>'+esc(arc?.title||'章なし')+'</h3>'+buttons+(list||'<p>まだ話がありません</p>')+'</div>'
+ }).join('');
+ return section('章とあらすじ','<p>'+counts+'</p><div class="stack">'+rows+'</div>','<div class="actions">'+vb('＋ 章','arcEdit')+vb(outlineArt?'文字で見る':'絵で見る','outlineToggle')+'</div>')
+}
 function renderProject(){const p=project(),v=p.v2;const design='<div class="stack">'+xfield('作品名','project.name',p.name,false)+xselect('制作状態','project.phase',v.phase,['構想中','制作中','休止中','完結'])+xfield('次の作業','project.next',v.next)+xfield('あらすじ','project.synopsis',v.synopsis)+xfield('伝えたいテーマ','project.theme',v.theme)+xfield('作品の方向性','project.direction',v.direction)+xfield('全体構成','project.structure',v.structure)+xfield('共通作画指示','project.art',v.art)+'</div>';const characterList=p.characters.map(c=>'<div class="row">'+avatar(c)+'<span>'+esc(c.name)+'</span></div>').join('');
-xPage('story','project','作品設計','伏線、時系列、制作方針、決定事項と話の構成を一元管理。','<div class="two-col"><div class="stack">'+section('登場人物',characterList||'<p class="muted">未登録</p>',vb('人物を追加','go','data-route="cast"'))+section('表紙',v.cover?'<img class="asset-preview" src="'+safeImage(v.cover)+'" alt="表紙">':'<div class="empty">表紙画像なし</div>',vb('表紙を登録','coverUpload'))+section('作品データ','<div class="actions">'+vb('この作品をファイル保存','projectExport')+vb('作品を受け取る','projectImport')+vb('整合性チェック','consistency','', 'primary')+'</div>')+'</div><div class="stack">'+section('作品基本設定',design)+ruleSection(v.rules,'rules')+storySection('伏線',v.foreshadow,'foreshadow')+storySection('時系列',v.timeline,'timeline')+sectionRecords('決定事項',v.decisions,'decisions')+sectionRecords('制作メモ',v.memory,'memory')+'</div></div>')}
+xPage('story','project','作品設計','伏線、時系列、制作方針、決定事項と話の構成を一元管理。','<div class="two-col"><div class="stack">'+section('登場人物',characterList||'<p class="muted">未登録</p>',vb('人物を追加','go','data-route="cast"'))+section('表紙',v.cover?'<img class="asset-preview" src="'+safeImage(v.cover)+'" alt="表紙">':'<div class="empty">表紙画像なし</div>',vb('表紙を登録','coverUpload'))+section('作品データ','<div class="actions">'+vb('この作品をファイル保存','projectExport')+vb('作品を受け取る','projectImport')+vb('整合性チェック','consistency','', 'primary')+'</div>')+'</div><div class="stack">'+section('作品基本設定',design)+outlineSection(p)+ruleSection(v.rules,'rules')+storySection('伏線',v.foreshadow,'foreshadow')+storySection('時系列',v.timeline,'timeline')+sectionRecords('決定事項',v.decisions,'decisions')+sectionRecords('制作メモ',v.memory,'memory')+'</div></div>')}
 function pagePicker(){return '<select id="xPageSelect" aria-label="対象ページ">'+project().chapters.map(ch=>'<optgroup label="'+esc(ch.title)+'">'+ch.pages.map(pg=>'<option value="'+esc(ch.id+'|'+pg.id)+'" '+(pg.id===pageId?'selected':'')+'>'+esc(pg.title)+'</option>').join('')+'</optgroup>').join('')+'</select>'}
 function bindPagePicker(){const p=X('xPageSelect');if(p)p.onchange=e=>{[chapterId,pageId]=e.target.value.split('|');panelIndex=0;figureId='';undoBoard=[];render()}}
 function recordAdoption(pg,ch,type,next,reason){
@@ -514,6 +534,33 @@ case'restoreField':{
  break}
 case'copyCharToProject':{let targets=state.projects.filter(x=>x.id!==p.id);if(!targets.length){toast('先に別作品を作成してください');return}let r=await dialog('別作品へ人物をコピー','<label class="field">コピー先<select name="target">'+targets.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('')+'</select></label>');if(!r)return;const target=state.projects.find(x=>x.id===r.target);const z=clone(c);z.id=id();target.characters.push(z);toast('別作品にコピーしました');break}
 case'charZip':download(fileName(c.name)+'.zip',zipStore({'character.json':JSON.stringify(c),'character.md':castFull(c)}),'application/zip');return;
+case'arcEdit':{
+ const arc=v.arcs.find(x=>x.id===k);
+ if(!arc&&v.arcs.length>=200){toast('章の上限です');return}
+ const r=await dialog(arc?'章名を編集':'章を追加','<label class="field">章の名前<input required maxlength="300" name="title" value="'+esc(arc?.title||'')+'"></label>');
+ if(!r?.title.trim())return;
+ if(arc)arc.title=r.title.trim();else v.arcs.push(createRecord(r.title.trim()));break
+}
+case'arcRemove':{
+ const i=v.arcs.findIndex(x=>x.id===k);
+ if(i<0||!await confirmDelete('章「'+v.arcs[i].title+'」を削除しますか？ 話と原稿は残り、章なしに移ります。'))return;
+ v.arcs.splice(i,1);for(const t of p.chapters)if(t.v2.arcId===k)t.v2.arcId='';break
+}
+case'arcUp':case'arcDown':{
+ const i=v.arcs.findIndex(x=>x.id===k),j=i+(a==='arcUp'?-1:1);
+ if(i<0||!v.arcs[j])return;
+ [v.arcs[i],v.arcs[j]]=[v.arcs[j],v.arcs[i]];break
+}
+case'outlineToggle':outlineArt=!outlineArt;render();return;
+case'outlineOpen':case'outlineEdit':{
+ const target=p.chapters.find(t=>t.id===k);if(!target)return;
+ if(a==='outlineOpen'){
+  chapterId=k;pageId=target.pages[0].id;panelIndex=0;figureId='';undoBoard=[];location.hash='story';return
+ }
+ const z=target.v2,r=await dialog(target.title,'<label class="field">章<select name="arcId"><option value="">章なし</option>'+v.arcs.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===z.arcId?'selected':'')+'>'+esc(x.title)+'</option>').join('')+'</select></label><label class="field">あらすじ<textarea maxlength="30000" name="synopsis">'+esc(z.synopsis)+'</textarea></label><label class="row"><input type="checkbox" id="episodePeak" '+(z.climax?'checked':'')+'>この話は山場</label>');
+ if(!r)return;
+ Object.assign(z,r,{climax:X('episodePeak').checked});break
+}
 case'switchRule':{
  if(!['rules','sharedRules'].includes(kind))return;
  const rule=getRecords(kind).find(x=>x.id===k);if(!rule)return;

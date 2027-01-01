@@ -1118,6 +1118,43 @@ await p.evaluate(()=>{state.v2.sharedRules=[];save()});
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS scoped rules, disabled switch, shared text and archive isolation',f62)
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';const ch=makeChapter('第一夜'),pg=ch.pages[0],q=makePage('2ページ');ch.pages.push(q);z.chapters=[ch];ch.v2=extraChapter(ch);pg.v2=extraPage(pg);q.v2=extraPage(q);q.dialogue='まだ下書き';
+ const proposal=(type,t,image='')=>createRecord(t,t,{type,source:'検証',image});
+ const story=proposal('plot','灯台が光る');ch.v2.plot=[story];ch.v2.adopted=story.id;
+ const img=practiceArt();pg.v2.versions=[proposal('text','旧稿'),proposal('text','新稿'),proposal('image','絵',img),proposal('final','完成',img)];
+ for(const a of pg.v2.versions)recordAdoption(pg,ch,a.type,a.id,'正式採用');
+  pg.dialogue='新稿';z.v2.arcs=[];save();location.hash='project'
+});
+const add63='[data-v2=arcEdit]:not([data-xid])',ok63='dialog button[value=ok]';
+await p.waitForSelector(add63);
+for(const name of ['波の章','港の章']){
+ await click(add63);await p.type('dialog [name=title]',name);await click(ok63)
+}
+await click('[data-v2=arcUp]');await click('[data-v2=outlineEdit]');
+const key63=await p.evaluate(()=>project().v2.arcs[0].id);
+await p.select('dialog [name=arcId]',key63);await p.type('dialog [name=synopsis]','最初の灯り');await click('#episodePeak');await click(ok63);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('[data-v2=outlineToggle]');await click('[data-v2=outlineToggle]');
+await p.waitForSelector('[data-episode] img',{timeout:5000});
+assert.deepEqual(await p.evaluate(()=>{const c=chapter();return [project().v2.arcs[0].title,c.v2.arcId,c.v2.synopsis,c.v2.climax]}),['港の章',key63,'最初の灯り',true]);
+await p.evaluate(()=>location.hash='settings');
+await p.waitForSelector('[data-v2=nativeMaster]');
+const session63=await p.createCDPSession(),folder63=fs.mkdtempSync(process.env.QA_OUTPUT+'/master-out-');
+await session63.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder63});
+await click('[data-v2=nativeMaster]');await click('dialog button[value=ok]');
+for(let i=0;i<80&&!fs.readdirSync(folder63).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f63=folder63+'/'+fs.readdirSync(folder63).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async encoded=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await readMaster(files),ch=plan.projects[0].chapters[0],pg=ch.pages[0],s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ const v=plan.projects[0].v2;return [plan.warnings,v.arcs.map(a=>a.title),v.arcs[0].id===ch.v2.arcId,ch.v2.climax,ch.v2.synopsis]
+},fs.readFileSync(f63).toString('base64')),[0,['港の章','波の章'],true,true,'最初の灯り']);
+await p.evaluate(()=>location.hash='project');await p.waitForSelector('[data-v2=arcRemove]');await click('[data-v2=arcRemove]');await click(ok63);
+assert.deepEqual(await p.evaluate(()=>[chapter().v2.arcId,page().dialogue,page().v2.versions.filter(x=>x.image).length]),['','新稿',2]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS arc order, outline, climax, art and safe removal',f63)
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
