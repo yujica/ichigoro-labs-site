@@ -918,10 +918,40 @@ case'publishPage':if(!pv.publish&&!pv.adopted.final){toast('完成原稿を採�
 case'inboxFilter':inboxFilter=kind;render();return;
 case'reviewOpen':await showReview(v.inbox.find(z=>z.id===k));return;
 case'inboxPaste':{let r=await dialog('AIの回答を受信','<label class="field">タイトル<input name="title" placeholder="AIの回答"></label><label class="field">生成AI・モデル<input name="source"></label><label class="field">原文<textarea name="text" rows="10" required></textarea></label>');if(!r||!r.text.trim())return;v.inbox.unshift(createRecord(r.title||'AI回答',r.text,{source:r.source,status:'pending'}));break}
-case'inboxFiles':case'libraryFiles':{const fs=await filePick('.md,.txt,.json,text/plain,text/markdown,application/json',true);let arr=a==='inboxFiles'?v.inbox:v.library;for(const f of fs.slice(0,100)){if(f.size<=2*1024*1024)arr.unshift(createRecord(f.name,await f.text(),{status:a==='inboxFiles'?'pending':'未整理',source:'ファイル'}))}break}
+case'inboxFiles':case'libraryFiles':{const fs=await filePick('.md,.txt,.json,text/plain,text/markdown,application/json',true);let arr=a==='inboxFiles'?v.inbox:libWork==='_loose'?state.v2.looseDocs:libWork?state.projects.find(x=>x.id===libWork)?.v2.library:v.library;
+ if(!arr||!fs.length)return;
+ if(fs.length>100||arr.length+fs.length>1000)return toast('一度に100件、保存先に合計1000件までです');
+ const incoming=[];
+ for(const f of fs){
+  if(f.size>2*1024*1024)return toast('2MBを超えるファイルがあるため取り込みを中止しました');
+  const body=await f.text();
+  if(body.length>30000)return toast('3万字を超えるファイルがあります。分割して取り込んでください');
+  incoming.push(createRecord(f.name,body,{status:a==='inboxFiles'?'pending':'未整理',source:'ファイル'}))
+ }
+ arr.unshift(...incoming);if(a==='libraryFiles'){libPage=0;libOrder=libraryQuery=libraryFilter=''}break}
 case'inboxTemplate':await copy('以下の作品・話・ページの案を提示してください。\n作品：'+p.name+'\n話：'+ch.title+'\nページ：'+pg.title+'\n種類：ストーリー／テキストネーム／画像ネーム構成／完成原稿\n案は候補として扱い、正式版を自動更新しない。');return;
 case'inboxAssign':{let x=v.inbox.find(x=>x.id===k);if(!x)return;let r=await dialog('候補へ振り分け','<label class="field">対象ページ<select name="pageId">'+p.chapters.flatMap(ch=>ch.pages.map(pg=>'<option value="'+esc(pg.id)+'" '+(pg.id===pageId?'selected':'')+'>'+esc(ch.title+' / '+pg.title)+'</option>')).join('')+'</select></label><label class="field">種類<select name="type">'+Object.entries(VTYPE).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')+'</select></label>');if(!r)return;let t=p.chapters.flatMap(ch=>ch.pages).find(pg=>pg.id===r.pageId);if(!t)return;t.v2.versions.unshift(createRecord(x.title,x.text,{source:x.source,type:r.type}));x.status='registered';x.pageId=t.id;break}
-case'inboxReference':{let x=v.inbox.find(x=>x.id===k);if(!x)return;v.library.unshift(createRecord(x.title,x.text,{source:x.source,status:'未整理'}));x.status='reference';break}
+case'libAdd':case'libEdit':case'libSorted':{
+ const listFor=key=>key==='_loose'?state.v2.looseDocs:state.projects.find(x=>x.id===key)?.v2.library;
+ const arr=listFor(kind),old=arr?.find(x=>x.id===k);if(!arr||a!=='libAdd'&&!old)return;
+ if(a==='libSorted'){old.status=old.status==='整理済み'?'未整理':'整理済み';await flush();render();return}
+ const result=await dialog('資料を整理','<label class="field">題名（省略時は本文の先頭行）<input name="title" maxlength="300" value="'+esc(old?.title)+'"></label><label class="field">作品<select name="owner">'+[{id:'_loose',name:'作品未定'},...state.projects].map(x=>'<option value="'+esc(x.id)+'" '+(kind===x.id?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label><label class="field">作成者・AI名<input name="source" maxlength="300" value="'+esc(old?.source)+'"></label><label class="field">本文<textarea required name="text" maxlength="30000" rows="7">'+esc(old?.text)+'</textarea></label><label class="field">メモ<textarea name="memo" maxlength="30000">'+esc(old?.memo)+'</textarea></label>'+
+ '<label class="field">保存先<select name="status"><option>未整理</option><option '+(old?.status==='整理済み'?'selected':'')+'>整理済み</option><option value="pending">選択した作品の受信箱に戻す</option></select></label>',prepareMerge);
+ if(!result||!result.text.trim())return;
+ const {owner,...fields}=result,target=state.projects.find(x=>x.id===owner);
+ const inbox=fields.status==='pending',dest=inbox?target?.v2.inbox:listFor(owner);
+ if(!dest)return toast('受信箱に入れる作品を選択してください');
+ const existing=inbox&&old?.from&&dest.find(x=>x.id===old.from);
+ if(dest!==arr&&!existing&&dest.length>=1000||!old&&dest.length>=1000)return toast('保存先が上限です');
+ fields.title=fields.title.trim()||fields.text.trim().split(/\r?\n/)[0].slice(0,300);
+ const doc=old||createRecord();Object.assign(doc,fields);
+ if(old&&arr!==dest)arr.splice(arr.indexOf(doc),1);
+ if(existing)Object.assign(existing,fields);
+ else if(!old||arr!==dest)dest.unshift(doc);
+ libWork=owner;libOrder='';libPage=0;libraryFilter='';libraryQuery='';
+ if(await flush()){if(inbox&&target===project()){inboxFilter='pending';location.hash='inbox'}render();toast(inbox?'受信箱に移しました':'資料を保存しました')}else render();return
+}
+case'inboxReference':{let x=v.inbox.find(x=>x.id===k);if(!x)return;if(v.library.some(y=>y.from===x.id))return toast('資料に登録済みです');if(v.library.length>=1000)return toast('資料の上限です');v.library.unshift(createRecord(x.title,x.text,{source:x.source,status:'未整理',from:x.id}));x.status='reference';break}
 case'inboxArchive':{let x=v.inbox.find(x=>x.id===k);if(x)x.status=x.status==='archived'?'pending':'archived';break}
 case'requestNew':return composeBrief();
 case'briefAnswer':return answerBrief(v.requests.find(x=>x.id===k));

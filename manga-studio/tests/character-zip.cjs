@@ -1442,6 +1442,40 @@ await open73();assert.equal(await fill73(msg73),true);assert.equal(await fill73(
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS reply routing, headers, duplicate, wrong work, split, plain, adoption unchanged')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.v2.library=Array.from({length:203},(_,i)=>createRecord('記録'+i,'トウダイ 海図'));chapter().v2.plot=[createRecord('章の下書き','試験小説')];save();location.hash='library'
+});
+await p.waitForSelector('#libraryWork');await p.select('#libraryWork',await p.evaluate(()=>project().id));
+const query74=async s=>p.$eval('#libraryQuery',(x,t)=>{x.value=t;x.dispatchEvent(new Event('input'))},s);
+await query74('試験小説');assert.equal(await p.$$eval('#libraryRows article',xs=>xs.length),1);
+await query74('とうだい 海図');for(let i=0;i<4;i++)await click('[data-shift="1"]');
+assert.equal(await p.$$eval('#libraryRows article',a=>a.length),3);
+await click('[data-v2=libAdd]');await p.select('dialog select[name=owner]','_loose');await p.$eval('dialog textarea[name=text]',x=>x.value='海岸の覚書\n光の強さ');await click('dialog button[value=ok]');await p.waitForSelector('[data-v2=libSorted]');await click('[data-v2=libSorted]');await p.reload();await p.waitForSelector('#libraryWork');await p.select('#libraryWork','_loose');await click('[data-order=done]');assert.deepEqual(await p.evaluate(()=>[state.v2.looseDocs[0].title,state.v2.looseDocs[0].status]),['海岸の覚書','整理済み']);
+await click('[data-v2=libEdit]');await p.select('dialog select[name=owner]',await p.evaluate(()=>project().id));await p.select('dialog select[name=status]','pending');await click('dialog button[value=ok]');await p.waitForSelector('[data-v2=inboxFilter]');
+assert.deepEqual(await p.evaluate(()=>[state.v2.looseDocs.length,project().v2.inbox[0].text]),[0,'海岸の覚書\n光の強さ']);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS library scope, 203 matches, kana, unassigned, sort and inbox')
+}
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';z.v2.library=[createRecord('検証用の海辺','検証用の海辺\nとうだいの記録',{status:'整理済み',memo:'赤い灯台',source:'自分'})];state.v2.looseDocs=[createRecord('作品未定のメモ','海沿い',{status:'未整理',source:'自分'})];save();location.hash='settings'
+});await p.waitForSelector('[data-v2=nativeMaster]');
+assert.deepEqual(await p.evaluate(()=>[[false,false],[false,true],[true,false],[true,true]].map(flags=>masterExchange(project(),false,false,false,...flags).counts.sources)),[0,1,1,2]);
+const session75=await p.createCDPSession(),folder75=fs.mkdtempSync(process.env.QA_OUTPUT+'/master-out-');
+await session75.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder75});
+await click('[data-v2=nativeMaster]');await click('#includeLibrary');await click('#includeLoose');await click('dialog button[value=ok]');
+for(let i=0;i<80&&!fs.readdirSync(folder75).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f75=folder75+'/'+fs.readdirSync(folder75).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async encoded=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await readMaster(files),ch=plan.projects[0].chapters[0],pg=ch.pages[0],s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ const r=plan.projects[0].v2.library[0];return [r.title,r.memo,r.source,r.status,plan.looseDocs[0].text]
+},fs.readFileSync(f75).toString('base64')),['検証用の海辺','赤い灯台','自分','整理済み','海沿い']);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS reference exchange, project and loose scopes, notes and status',f75)
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

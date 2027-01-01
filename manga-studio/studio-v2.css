@@ -2,8 +2,8 @@
 @media(max-width:760px){.tool-tabs{position:relative;margin-bottom:14px}.tool-tabs a{font-size:12px;padding:9px 10px}.x-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.x-fields{grid-template-columns:1fr}.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.asset-image{height:135px}.x-pad{padding:12px}.x-pillnav button{font-size:12px;padding:6px 9px}.asset-card .actions{gap:4px}.asset-card button{font-size:12px;padding:6px 8px}.asset-card .x-pad{padding:9px}}
 
 /* Keep focused navigation and action controls clear of the sticky header. */
-button,input,textarea,select,a{scroll-margin-block-start:88px}
-@media(max-width:760px){button,input,textarea,select,a{scroll-margin-block-start:184px}}
+#libraryRows,button,input,textarea,select,a{scroll-margin-block-start:88px}
+@media(max-width:760px){#libraryRows,button,input,textarea,select,a{scroll-margin-block-start:184px}}
 
 .paper-window{width:min(100%,560px);overflow:hidden;touch-action:none;background:#c7ced9;box-shadow:0 8px 24px #26344c22}
 .board-stage .paper-window canvas{width:100%;box-shadow:none;transform-origin:0 0}
