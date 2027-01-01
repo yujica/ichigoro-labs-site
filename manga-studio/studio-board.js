@@ -1,7 +1,7 @@
 'use strict';
 let redoStack=[],boardMode='normal',selectedOverlay='',overlayDrag=null,boardPanelTab='objects';
 const PARTS=['顔（正面）','顔（斜め前）','顔（横）','顔（斜め後ろ）','顔（後ろ）','目元','口元','顔アイコン','手（開く）','手（握る）','手（指さす）','手（つかむ）','足（横）','足（正面）','スマートフォン','本','机','椅子','カップ','かばん'];
-const SHAPES={round:'丸',rect:'四角',thought:'心の声',burst:'ギザギザ',none:'枠なし'};
+const SHAPES={round:'楕円',soft:'角丸',dotted:'点線',wavy:'波線',flash:'閃光',uni:'ウニ',double:'二重線',electric:'稲妻',rect:'四角',thought:'心の声',burst:'ギザギザ',none:'枠なし'};
 const oldRect=rectFor;
 function unbledRect(i,b=page().board){if(b.customRects?.[i]){const[x,y,w,h]=b.customRects[i];return {x:M+x*(PW-2*M),y:M+y*(PH-2*M),w:w*(PW-2*M),h:h*(PH-2*M)}}return oldRect(i,b)};
 const sides={top:'上',left:'左',right:'右',bottom:'下'};
@@ -155,7 +155,40 @@ function splitContent(first,second,axis,source,targets){
  for(const k of ['backdrop','background','border','overflow','depth'])second.v2[k]=first.v2[k];
 }
 const basePaper=drawPaper;
-function drawBubble(ctx,b,r,editing){const cx=r.x+b.x*r.w,cy=r.y+b.y*r.h,w=b.w*r.w,h=b.h*r.h,x=cx-w/2,y=cy-h/2;ctx.save();ctx.fillStyle='#fff';ctx.strokeStyle='#253041';ctx.lineWidth=2;ctx.beginPath();if(b.shape==='burst'){const m=28;for(let i=0;i<m*2;i++){const a=i*Math.PI/m,k=i%2?.76:1,xx=cx+Math.cos(a)*w/2*k,yy=cy+Math.sin(a)*h/2*k;i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy)}ctx.closePath()}else if(b.shape==='rect')ctx.rect(x,y,w,h);else if(b.shape==='none'){}else if(b.shape==='thought'){for(let i=0;i<14;i++){const a=i*2*Math.PI/14;ctx.ellipse(cx+Math.cos(a)*w*.39,cy+Math.sin(a)*h*.39,w*.18,h*.18,0,0,Math.PI*2)}ctx.ellipse(cx,cy,w*.47,h*.45,0,0,2*Math.PI)}else ctx.ellipse(cx,cy,w*.5,h*.5,0,0,2*Math.PI);if(b.shape!=='none'){ctx.fill();ctx.stroke()}if(b.tail&&b.shape!=='none'){ctx.beginPath();ctx.moveTo(cx+w*(b.flip?.24:-.24),cy+h*.4);ctx.lineTo(cx+w*(b.flip?.47:-.47),cy+h*.72);ctx.lineTo(cx+w*(b.flip?.04:-.04),cy+h*.42);ctx.fill();ctx.stroke()}
+const sourceShapes={ellipse:'round',round:'soft',rect:'rect',jagged:'burst',cloud:'thought',dotted:'dotted',wavy:'wavy',flash:'flash',uni:'uni',double:'double',electric:'electric'};
+const effectStyles={bold:'太字',thin:'細字',slant:'斜体',faded:'かすれ',outline:'白抜き'};
+const voiceOptions={normal:'通常',small:'小声',loud:'大声'};
+function bubbleOutline(ctx,b,cx,cy,w,h){
+ const shape=b.shape;
+ if(shape==='none')return;
+ ctx.save();ctx.translate(cx,cy);ctx.beginPath();
+ ctx.lineWidth=b.voice==='loud'?3:b.voice==='small'?1.2:2;
+ if(shape==='rect')ctx.rect(-w/2,-h/2,w,h);
+ else if(shape==='soft')ctx.roundRect(-w/2,-h/2,w,h,Math.min(w,h)*.18);
+ else if(['thought','wavy','electric','burst','flash','uni'].includes(shape)){
+  const n={thought:12,wavy:9,electric:13,burst:23,flash:17,uni:44}[shape];
+  const steps=shape==='thought'||shape==='wavy'?n*22:n*2;
+  for(let i=0;i<steps;i++){
+   const a=i*Math.PI*2/steps;
+   let k=i%2?.8:1,offset=0;
+   if(shape==='thought')k=.81+.19*Math.pow(Math.abs(Math.sin(n*a/2)),.55);
+   if(shape==='wavy')k=.94+.06*Math.sin(n*a);
+   if(shape==='electric'){k=i%2?.73:.95+.05*Math.cos(i*1.9);offset=i%2?-.19:0}
+   if(shape==='flash')k=i%2?.71:.86+.14*Math.cos(i*2.4);
+   if(shape==='uni')k=i%2?.87:1;
+   const x=Math.cos(a+offset)*w*k/2,y=Math.sin(a+offset)*h*k/2;
+   if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)
+  }
+  ctx.closePath()
+ }else ctx.ellipse(0,0,w/2,h/2,0,0,Math.PI*2);
+ if(shape==='dotted'){ctx.lineCap='round';ctx.setLineDash([1,5])}
+ ctx.fill();ctx.stroke();ctx.setLineDash([]);
+ if(shape==='double'){ctx.beginPath();ctx.ellipse(0,0,w*.44,h*.44,0,0,Math.PI*2);ctx.stroke()}
+ ctx.restore()
+}
+function drawBubble(ctx,b,r,editing){const cx=r.x+b.x*r.w,cy=r.y+b.y*r.h,w=b.w*r.w,h=b.h*r.h,x=cx-w/2,y=cy-h/2;ctx.save();ctx.fillStyle='#fff';ctx.strokeStyle='#253041';ctx.lineWidth=2;bubbleOutline(ctx,b,cx,cy,w,h);if(b.tail&&b.shape==='thought'){
+ for(const t of [0,1,2]){ctx.beginPath();ctx.arc(cx+(b.flip?1:-1)*(.24+t*.1)*w,cy+(.52+t*.1)*h,Math.max(1,Math.min(w,h)*(.062-.016*t)),0,2*Math.PI);ctx.fill();ctx.stroke()}
+ }else if(b.tail&&b.shape!=='none'){ctx.beginPath();ctx.moveTo(cx+w*(b.flip?.24:-.24),cy+h*.4);ctx.lineTo(cx+w*(b.flip?.47:-.47),cy+h*.72);ctx.lineTo(cx+w*(b.flip?.04:-.04),cy+h*.42);ctx.fill();ctx.stroke()}
  ctx.fillStyle='#172133';ctx.textAlign='center';ctx.font=b.size+'px system-ui';if(b.vertical){const lines=[],colCount=Math.max(1,Math.floor((h-14)/(b.size+3)));let chars=[...b.text.replace(/\n/g,'')];while(chars.length)lines.push(chars.splice(0,colCount));const cols=lines.slice(0,Math.max(1,Math.floor(w/(b.size+5))));cols.forEach((line,i)=>line.forEach((ch,j)=>ctx.fillText(ch,cx+(cols.length-1)*(b.size+5)/2-i*(b.size+5),cy-h/2+12+b.size+j*(b.size+3))))}else{const lines=textLines(ctx,b.text,Math.max(20,w-16),Math.max(1,Math.floor(h/(b.size+4))));lines.forEach((line,i)=>ctx.fillText(line,cx,cy-(lines.length-1)*(b.size+4)/2+i*(b.size+4)+b.size*.34))}
  if(editing){ctx.strokeStyle='#2856d9';ctx.setLineDash([4,4]);ctx.strokeRect(x,y,w,h);ctx.setLineDash([]);let name=project().characters.find(c=>c.id===b.speaker)?.name||'語り';ctx.font='bold 12px system-ui';ctx.fillStyle='#2856d9';ctx.fillText(name,cx,y-4)}ctx.restore()}
 function drawPart(ctx,o,r,editing){const x=r.x+o.x*r.w,y=r.y+o.y*r.h,s=Math.min(r.w,r.h)*.19*o.scale;ctx.save();ctx.translate(x,y);ctx.rotate(o.rotation*Math.PI/180);if(o.flip)ctx.scale(-1,1);ctx.fillStyle='#e9edf3';ctx.strokeStyle='#343f50';ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.lineCap='round';const kind=o.kind;
@@ -166,7 +199,25 @@ function drawPart(ctx,o,r,editing){const x=r.x+o.x*r.w,y=r.y+o.y*r.h,s=Math.min(
  else if(kind==='机'||kind==='椅子'){ctx.fillRect(-s*.65,-s*.15,s*1.3,s*.18);ctx.strokeRect(-s*.65,-s*.15,s*1.3,s*.18);ctx.strokeRect(-s*.5,0,s*.1,s*.75);ctx.strokeRect(s*.4,0,s*.1,s*.75);if(kind==='椅子')ctx.strokeRect(-s*.5,-s*.65,s*1.0,s*.48)}
  else {ctx.beginPath();ctx.roundRect(-s*.4,-s*.4,s*.8,s*.8,s*.1);ctx.fill();ctx.stroke();ctx.font=Math.max(9,s*.22)+'px system-ui';ctx.fillStyle='#38475b';ctx.textAlign='center';ctx.fillText(kind,0,3)}
  if(editing){ctx.strokeStyle='#2856d9';ctx.setLineDash([4,3]);ctx.strokeRect(-s*.8,-s*.8,s*1.6,s*1.6)}ctx.restore()}
-function drawEffect(ctx,o,r,editing){const x=r.x+o.x*r.w,y=r.y+o.y*r.h;ctx.save();ctx.translate(x,y);ctx.rotate(o.rotation*Math.PI/180);ctx.font='900 '+o.size+'px system-ui';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.fillStyle='#283041';if(o.vertical){[...o.text].slice(0,24).forEach((t,i)=>{ctx.strokeText(t,0,i*o.size);ctx.fillText(t,0,i*o.size)})}else{ctx.strokeText(o.text,0,0);ctx.fillText(o.text,0,0)}if(editing){ctx.strokeStyle='#2856d9';ctx.strokeRect(-ctx.measureText(o.text).width/2,-o.size,ctx.measureText(o.text).width,o.size+5)}ctx.restore()}
+function drawEffect(ctx,o,r,editing){
+ const x=r.x+o.x*r.w,y=r.y+o.y*r.h,style=o.style||'bold';
+ ctx.save();ctx.translate(x,y);ctx.rotate(o.rotation*Math.PI/180);
+ if(style==='slant')ctx.transform(1,0,-.28,1,0,0);
+ ctx.font=(style==='thin'?'300 ':'900 ')+o.size+'px system-ui';ctx.textAlign='center';
+ ctx.lineWidth=style==='thin'?2:4;ctx.strokeStyle=style==='outline'?'#202733':'#fff';ctx.fillStyle=style==='outline'?'#fff':'#283041';
+ const draw=()=>{if(o.vertical){[...o.text].slice(0,24).forEach((t,i)=>{ctx.strokeText(t,0,i*o.size);ctx.fillText(t,0,i*o.size)})}else{ctx.strokeText(o.text,0,0);ctx.fillText(o.text,0,0)}};
+ const w=o.vertical?o.size:ctx.measureText(o.text).width,h=o.vertical?Math.max(1,[...o.text].slice(0,24).length)*o.size:o.size;
+ if(style==='faded'){
+  ctx.save();ctx.globalAlpha=.62;ctx.beginPath();
+  for(let i=0;i<h+12;i+=3)ctx.rect(-w/2-5,i-o.size-4,w+10,2.2+Math.cos(i*.5)*.75);
+  ctx.clip();draw();ctx.restore()
+ }else draw();
+ if(editing){ctx.strokeStyle='#2856d9';ctx.lineWidth=1;ctx.strokeRect(-w/2,-o.size,w,h+5)}
+ ctx.restore()
+}
+function optionMenu(label,key,value,map){
+ return '<label class="field">'+label+'<select data-boardfield="object.'+key+'">'+Object.entries(map).map(([k,t])=>'<option value="'+k+'" '+(value===k?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
+}
 const imgCache=new Map();
 function replacementImage(src,canvas,editing){let img=imgCache.get(src);if(!img){img=new Image();img.src=src;img.onload=()=>{if(canvas.isConnected)drawPaper(canvas,editing)};imgCache.set(src,img)}return img.complete&&img.naturalWidth?img:null}
 drawPaper=function(canvas,editing=false){if(!canvas)return;const b=page().board;let remembered=[];for(const pn of b.panels){if(boardMode==='text'||boardMode==='art'){remembered.push([pn,pn.figures,pn.scene,pn.caption,pn.bubble]);if(boardMode==='text'){pn.figures=[];pn.scene=''}else{pn.bubble='';pn.caption=''}}}try{basePaper(canvas,editing&&boardMode==='normal')}finally{for(const [pn,figs,s,c,b]of remembered){pn.figures=figs;pn.scene=s;pn.caption=c;pn.bubble=b}}
@@ -176,15 +227,15 @@ drawPaper=function(canvas,editing=false){if(!canvas)return;const b=page().board;
 };
 function drawPanelExtras(ctx,pn,i,r,canvas,editing){
  const v=pn.v2||extraPanel(pn);
- if(v.replacement&&boardMode!=='text'){let im=replacementImage(v.replacement,canvas,editing);if(im){ctx.fillStyle='#fff';ctx.fillRect(r.x,r.y,r.w,r.h);const q=Math.max(r.w/im.width,r.h/im.height);ctx.drawImage(im,r.x+(r.w-im.width*q)/2,r.y+(r.h-im.height*q)/2,im.width*q,im.height*q)}}if(boardMode!=='text'){for(const o of v.parts)drawPart(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);for(const o of v.effects)drawEffect(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id)}if(boardMode!=='art')for(const o of v.bubbles)drawBubble(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);
+ if(v.replacement&&boardMode!=='text'){let im=replacementImage(v.replacement,canvas,editing);if(im){ctx.fillStyle='#fff';ctx.fillRect(r.x,r.y,r.w,r.h);const q=Math.max(r.w/im.width,r.h/im.height);ctx.drawImage(im,r.x+(r.w-im.width*q)/2,r.y+(r.h-im.height*q)/2,im.width*q,im.height*q)}}if(boardMode!=='text'){for(const o of v.parts)drawPart(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);for(const o of v.effects)drawEffect(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id)}if(boardMode!=='art')for(const o of v.bubbles)if(!o.overflow)drawBubble(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);
 }
 function xRange(label,key,value,min,max,step=.01){return '<label class="range-row"><span>'+esc(label)+'</span><input type="range" data-boardfield="'+esc(key)+'" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'"><output>'+Number(value).toFixed(step===1?0:2)+'</output></label>'}
 function boardObjects(){const v=v2pn();return [...v.bubbles.map(x=>({...x,kind:'bubble',label:x.text||'吹き出し'})),...v.parts.map(x=>({...x,kind:'part',label:x.kind})),...v.effects.map(x=>({...x,kind:'effect',label:x.text}))]}
 function findOverlay(){const pn=v2pn();for(const [kind,ar]of [['bubble',pn.bubbles],['part',pn.parts],['effect',pn.effects]]){const x=ar.find(x=>x.id===selectedOverlay);if(x)return {kind,x,ar}}return null}
 function objectInspector(){const found=findOverlay();if(!found)return '<p class="muted">配置した要素を選択すると調整できます。</p>';const{kind,x}=found;let extra='';
-if(kind==='bubble'){extra='<label class="field">文章<textarea data-boardfield="object.text">'+esc(x.text)+'</textarea></label><label class="field">話者<select data-boardfield="object.speaker"><option value="">ナレーション</option>'+charOptions(x.speaker)+'</select></label><label class="field">形<select data-boardfield="object.shape">'+Object.entries(SHAPES).map(([k,n])=>'<option value="'+k+'" '+(x.shape===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+xRange('幅','object.w',x.w,.12,.96)+xRange('高さ','object.h',x.h,.08,.93)+xRange('文字','object.size',x.size,8,44,1)+'<div class="actions">'+vb(x.vertical?'横書き':'縦書き','toggleVertical')+vb(x.tail?'しっぽなし':'しっぽあり','toggleTail')+vb('反転','flipOverlay')+'</div>'}
+if(kind==='bubble'){extra=optionMenu('声量','voice',x.voice,voiceOptions)+'<label class="field">文章<textarea data-boardfield="object.text">'+esc(x.text)+'</textarea></label><label class="field">話者<select data-boardfield="object.speaker"><option value="">ナレーション</option>'+charOptions(x.speaker)+'</select></label><label class="field">形<select data-boardfield="object.shape">'+Object.entries(SHAPES).map(([k,n])=>'<option value="'+k+'" '+(x.shape===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+xRange('幅','object.w',x.w,.12,.96)+xRange('高さ','object.h',x.h,.08,.93)+xRange('文字','object.size',x.size,8,44,1)+'<div class="actions">'+vb(x.vertical?'横書き':'縦書き','toggleVertical')+vb(x.tail?'しっぽなし':'しっぽあり','toggleTail')+vb('反転','flipOverlay')+vb(x.offscreen?'画面外の声':'画面内の声','toggleOutside','aria-pressed="'+!!x.offscreen+'"')+vb(x.overflow?'コマ外にはみ出す':'コマ内に収める','toggleOverflow','aria-pressed="'+!!x.overflow+'"')+'</div>'}
 else if(kind==='part')extra=xRange('大きさ','object.scale',x.scale,.1,3,.05)+xRange('回転','object.rotation',x.rotation,-180,180,1)+vb('左右反転','flipOverlay');
-else extra='<label class="field">描き文字<input data-boardfield="object.text" value="'+esc(x.text)+'"></label>'+xRange('文字','object.size',x.size,10,80,1)+xRange('回転','object.rotation',x.rotation,-180,180,1)+vb(x.vertical?'横書き':'縦書き','toggleVertical');
+else extra=optionMenu('描き文字の表現','style',x.style,effectStyles)+'<label class="field">描き文字<input data-boardfield="object.text" value="'+esc(x.text)+'"></label>'+xRange('文字','object.size',x.size,10,80,1)+xRange('回転','object.rotation',x.rotation,-180,180,1)+vb(x.vertical?'横書き':'縦書き','toggleVertical');
 return '<div class="stack">'+extra+xRange('左右','object.x',x.x,.02,.98)+xRange('上下','object.y',x.y,.02,.98)+'<div class="actions">'+vb('複製','duplicateOverlay')+vb('削除','deleteOverlay','','danger')+'</div></div>'}
 function enhanceBoard(){const a=$('.board-grid .inspector'),f=figure(),rects=boardRects(),r=rects[panelIndex],pn=v2pn(),pg=page();if(!a||!pn)return;const tool=section('ネーム制作ツール','<div class="x-pillnav">'+[['objects','要素'],['panels','コマ'],['page','ページ'],['review','検品・出力']].map(([k,n])=>vb(n,'boardTool','data-kind="'+k+'"',boardPanelTab===k?'primary':'secondary')).join('')+'</div>'+(
 boardPanelTab==='objects'?'<div class="stack"><div class="actions">'+vb('＋ 吹き出し','addBubble','','primary')+vb('＋ パーツ','addPart')+vb('＋ 擬音','addEffect')+'</div><div class="figure-list">'+boardObjects().map(o=>vb(esc(o.label.slice(0,12)),'selectOverlay',xid(o.id),selectedOverlay===o.id?'primary':'secondary')).join('')+'</div>'+objectInspector()+(f?'<div class="hr"></div><h3>人物の向き</h3><label class="field">向き<select data-boardfield="figure.facing">'+['正面','斜め前','横','斜め後ろ','後ろ'].map(k=>'<option '+(k===f.v2.facing?'selected':'')+'>'+k+'</option>').join('')+'</select></label>'+xRange('体幅','figure.body',f.v2.body,.6,1.7,.05)+'<label class="field">このコマの服装<input maxlength="500" data-boardfield="figure.outfit" value="'+esc(f.v2.outfit||'')+'"></label><label class="field">視線<select data-boardfield="figure.lookAt"><option value="">指定なし</option><option value="reader" '+(f.v2.lookAt==='reader'?'selected':'')+'>読者</option>'+charOptions(f.v2.lookAt)+'</select></label>':'')+'</div>':
@@ -194,10 +245,12 @@ boardPanelTab==='page'?'<div class="stack"><div class="actions">'+vb('前のペ�
 if(pg.board.panels.some(x=>x.v2.locked))for(const button of a.querySelectorAll('[data-action="layout"]'))button.disabled=true;
 const bg=a.querySelector('[data-boardfield="panel.backdrop"]');if(bg)bg.addEventListener('input',pushUndo)}
 function attachOverlay(){const cv=X('paper');if(!cv)return;const point=e=>{let r=cv.getBoundingClientRect();return[(e.clientX-r.left)*PW/r.width,(e.clientY-r.top)*PH/r.height]};
-cv.addEventListener('pointerdown',e=>{if(boardMode!=='normal')return;let [x,y]=point(e),b=page().board,i=frontPanel(b,x,y);if(i<0)return;const pn=b.panels[i].v2,r=rectFor(i,b);if(!pn)return;let ox=(x-r.x)/r.w,oy=(y-r.y)/r.h;let found=[...pn.bubbles,...pn.parts,...pn.effects].reverse().find(o=>Math.abs(o.x-ox)<(o.w?o.w*.5:.08)&&Math.abs(o.y-oy)<(o.h?o.h*.5:.10));if(!found||selectedOverlay!==found.id)return;e.stopImmediatePropagation();e.preventDefault();panelIndex=i;pushUndo();overlayDrag={o:found,r,pointer:e.pointerId};cv.setPointerCapture(e.pointerId)},true);
+cv.addEventListener('pointerdown',e=>{if(boardMode!=='normal')return;let [x,y]=point(e),b=page().board,i=frontPanel(b,x,y);
+ const active=findOverlay()?.x;if(active?.overflow){const box=rectFor(panelIndex,b);if(Math.abs((x-box.x)/box.w-active.x)<active.w/2&&Math.abs((y-box.y)/box.h-active.y)<active.h/2)i=panelIndex}
+ if(i<0)return;const pn=b.panels[i].v2,r=rectFor(i,b);if(!pn)return;let ox=(x-r.x)/r.w,oy=(y-r.y)/r.h;let found=[...pn.bubbles,...pn.parts,...pn.effects].reverse().find(o=>o.id===selectedOverlay&&Math.abs(o.x-ox)<(o.w?o.w*.5:.08)&&Math.abs(o.y-oy)<(o.h?o.h*.5:.10));if(!found||selectedOverlay!==found.id)return;e.stopImmediatePropagation();e.preventDefault();panelIndex=i;pushUndo();overlayDrag={o:found,r,pointer:e.pointerId};cv.setPointerCapture(e.pointerId)},true);
 cv.addEventListener('pointermove',e=>{if(!overlayDrag||e.pointerId!==overlayDrag.pointer)return;e.stopImmediatePropagation();let[x,y]=point(e),d=overlayDrag;d.o.x=clamp((x-d.r.x)/d.r.w,.02,.98);d.o.y=clamp((y-d.r.y)/d.r.h,.02,.98);drawPaper(cv,true)},true);
 cv.addEventListener('pointerup',e=>{if(!overlayDrag)return;e.stopImmediatePropagation();overlayDrag=null;done()},true)}
-function makeBubble(text,speaker,shape='round'){return{id:id(),text,speaker,shape,x:.65,y:.24,w:.36,h:.28,size:16,vertical:true,flip:false,tail:shape==='round'}}
+function makeBubble(text,speaker,shape='round'){return{id:id(),text,speaker,shape,voice:'normal',x:.65,y:.24,w:.36,h:.28,size:16,vertical:true,flip:false,tail:shape==='round'}}
 function makePart(kind,characterId){return{id:id(),kind,characterId,x:.5,y:.5,scale:.8,rotation:0,flip:false}}
 function templateName(pg=page()){return '# '+pg.title+'\n場所・時間：\n\n'+pg.board.panels.map((pn,i)=>'## コマ '+(i+1)+'\n状況：'+pn.scene+'\n表情・しぐさ・目線：\n'+(pn.bubble?'セリフ：'+pn.bubble+'\n':'')+(pn.v2?.bubbles||[]).map(b=>'セリフ（'+(project().characters.find(c=>c.id===b.speaker)?.name||'ナレーション')+'）「'+b.text+'」').join('\n')+'\n小道具・音・演出：'+(pn.v2?.effects||[]).map(o=>o.text).join('、')).join('\n\n')}
 const cameraOptions={'':'指定なし',high:'俯瞰',low:'あおり',dutch:'斜め視点',side:'横から',back:'背後から','over-shoulder':'肩越し'};
@@ -205,7 +258,7 @@ function figureNote(f){
  const name=k=>project().characters.find(x=>x.id===k)?.name||'未設定';
  return [name(f.characterId),f.v2?.outfit&&'服装：'+f.v2.outfit,f.v2?.lookAt&&'視線：'+(f.v2.lookAt==='reader'?'読者':name(f.v2.lookAt))].filter(Boolean).join('／')
 }
-function supplement(pg=page()){const p=project();return '# 画像ネーム補助資料\n\nキャラクターID\n'+p.characters.map((c,i)=>String.fromCharCode(65+i%26)+' '+c.name+'：'+(c.v2.fields['維持する特徴']?.value||c.appearance)).join('\n')+'\n\n'+pg.board.panels.map((pn,i)=>'コマ '+(i+1)+'\n背景：'+backdrops[pn.v2?.backdrop||'auto']+'／'+(pn.v2?.border===0?'枠なし':'枠あり')+'\n人物：'+pn.figures.map(figureNote).join('、')+'\nカメラ：'+(cameraOptions[pn.v2?.camera]||'指定なし')+'\n擬音：'+(pn.v2?.effects||[]).map(x=>x.text).join('、')+'\n吹き出し：'+(pn.v2?.bubbles||[]).map(b=>(p.characters.find(c=>c.id===b.speaker)?.name||'語り')+'／位置 '+Math.round(b.x*100)+','+Math.round(b.y*100)+'／'+b.text).join('\n')+'\nパーツ：'+(pn.v2?.parts||[]).map(x=>x.kind).join('、')).join('\n\n')}
+function supplement(pg=page()){const p=project();return '# 画像ネーム補助資料\n\nキャラクターID\n'+p.characters.map((c,i)=>String.fromCharCode(65+i%26)+' '+c.name+'：'+(c.v2.fields['維持する特徴']?.value||c.appearance)).join('\n')+'\n\n'+pg.board.panels.map((pn,i)=>'コマ '+(i+1)+'\n背景：'+backdrops[pn.v2?.backdrop||'auto']+'／'+(pn.v2?.border===0?'枠なし':'枠あり')+'\n人物：'+pn.figures.map(figureNote).join('、')+'\nカメラ：'+(cameraOptions[pn.v2?.camera]||'指定なし')+'\n擬音：'+(pn.v2?.effects||[]).map(x=>x.text+'（'+(effectStyles[x.style]||'太字')+'）').join('、')+'\n吹き出し：'+(pn.v2?.bubbles||[]).map(b=>(p.characters.find(c=>c.id===b.speaker)?.name||'語り')+'／'+(SHAPES[b.shape]||'楕円')+'／'+(voiceOptions[b.voice]||'通常')+(b.offscreen?'・画面外':'')+(b.overflow?'・枠外可':'')+'／位置 '+Math.round(b.x*100)+','+Math.round(b.y*100)+'／'+b.text).join('\n')+'\nパーツ：'+(pn.v2?.parts||[]).map(x=>x.kind).join('、')).join('\n\n')}
 async function makeArtZip(){const old=boardMode;boardMode='normal';const canvas=document.createElement('canvas');canvas.width=PW;canvas.height=PH;drawPaper(canvas,false);const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));boardMode=old;if(!blob){toast('画像書き出しに失敗しました');return}const files={'画像ネーム.png':new Uint8Array(await blob.arrayBuffer()),'テキストネーム.md':templateName(),'補助情報.md':supplement(),'作画指示.md':buildPrompt()+'\n\n'+supplement(),'ページデータ.json':JSON.stringify({format:'ichigoro-board-page',page:page()})};for(const c of project().characters){for(const [i,img]of c.refs.entries()){const raw=img.split(',')[1];if(raw)files['参照_'+fileName(c.name)+'_'+(i+1)+'.'+imageExt(img)]=Uint8Array.from(atob(raw),x=>x.charCodeAt(0))}}download(fileName(project().name)+'_'+fileName(page().title)+'_作画資料.zip',zipStore(files),'application/zip');toast('作画資料ZIPを保存しました')}
 async function boardAction(e){const a=e.dataset.v2,kind=e.dataset.kind,k=e.dataset.xid,pg=page(),b=pg.board,pn=v2pn(),v=pg.v2,found=findOverlay();
 if(['splitHorizontal','splitVertical','deletePanel','mergePanel'].includes(a)&&pn.locked){toast('先にコマの固定を解除してください');return false}
@@ -225,6 +278,7 @@ case'addBubble':{const r=await dialog('吹き出しを配置','<label class="fie
 case'addPart':{const r=await dialog('パーツを配置','<label class="field">パーツ<select name="kind">'+PARTS.map(t=>'<option>'+esc(t)+'</option>').join('')+'</select></label><label class="field">対象人物<select name="characterId">'+charOptions('',true)+'</select></label>');if(!r)return false;pushUndo();const x=makePart(r.kind,r.characterId);pn.parts.push(x);selectedOverlay=x.id;break}
 case'addEffect':{const r=await ask('描き文字を追加','擬音・効果音','ドン');if(!r)return false;pushUndo();const x={id:id(),text:r,x:.45,y:.4,size:34,rotation:0,vertical:false};pn.effects.push(x);selectedOverlay=x.id;break}
 case'selectOverlay':selectedOverlay=k;render();return false;
+case'toggleOutside':case'toggleOverflow':{if(found?.kind!=='bubble')return false;pushUndo();const key=a==='toggleOutside'?'offscreen':'overflow';found.x[key]=!found.x[key];break}
 case'toggleVertical':case'toggleTail':case'flipOverlay':if(!found)return false;pushUndo();const prop=a==='toggleVertical'?'vertical':a==='toggleTail'?'tail':'flip';found.x[prop]=!found.x[prop];break;
 case'duplicateOverlay':if(!found)return false;pushUndo();let z=clone(found.x);z.id=id();z.x=clamp(z.x+.08,.02,.98);found.ar.push(z);selectedOverlay=z.id;break;
 case'deleteOverlay':if(!found)return false;pushUndo();found.ar.splice(found.ar.indexOf(found.x),1);selectedOverlay='';break;

@@ -154,6 +154,28 @@ if(native){
  });
  assert.deepEqual(totals,[54,54]);
  console.log('PASS native AI draft paste, native conversion comparison, reload and 54 distinct rendered poses');
+ await go('settings');
+ const f19=path.join(native,'exchange/draft19'),input19=path.join(f19,fs.readdirSync(f19).find(x=>x.endsWith('.json')));
+ const [fc19]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc19.accept([input19]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
+ await p.reload();await p.waitForSelector('#paper');
+ const actual=await p.evaluate(()=>{
+  const canvas=document.createElement('canvas');canvas.width=260;canvas.height=300;
+  const ctx=canvas.getContext('2d'),r={x:0,y:0,w:260,h:300};
+  const shapes=new Set(),styles=new Set();
+  for(const pn of page().board.panels){
+   ctx.clearRect(0,0,260,300);drawBubble(ctx,{...pn.v2.bubbles[0],x:.5,y:.5,w:.62,h:.55,text:'',tail:false,voice:'normal'},r,false);shapes.add(canvas.toDataURL());
+   if(pn.v2.effects.length){ctx.clearRect(0,0,260,300);drawEffect(ctx,{...pn.v2.effects[0],x:.5,y:.5,text:'ABC'},r,false);styles.add(canvas.toDataURL())}
+  }
+  return [shapes.size,styles.size,editableFile()]
+ });
+ assert.deepEqual(actual.slice(0,2),[11,5]);
+ const signature=data=>Object.values(data.project.bubbles).map(x=>[x.dialogue,x.shape,x.voice,x.tailType,x.offscreen,x.overflow,x.sfxStyle]).sort((a,b)=>a[0].localeCompare(b[0]));
+ assert.deepEqual(signature(actual[2]),signature(JSON.parse(fs.readFileSync(input19,'utf8'))));
+ fs.writeFileSync(path.join(out,'studio-bubbles.json'),JSON.stringify(actual[2]));
+ await click('[data-v2=selectOverlay]');await p.select('[data-boardfield="object.voice"]','small');await click('[data-v2=toggleOutside]');await click('[data-v2=toggleOverflow]');
+ await p.select('[data-boardfield="object.shape"]','wavy');await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
+ assert.ok(await p.evaluate(()=>{const b=panel().v2.bubbles[0];return b.voice==='small'&&b.offscreen&&b.overflow&&b.shape==='wavy'}));
+ console.log('PASS native 11 bubble outlines, five SFX styles, voice, tails, overflow, offscreen, metadata roundtrip and UI persistence');
 }
 assert.ok(await p.evaluate(async()=>{
  const before=JSON.stringify(state);

@@ -192,6 +192,7 @@ function drawPaper(canvas,editing=false){
  if(pn.v2.border||editing){ctx.save();ctx.strokeStyle=editing&&i===panelIndex?'#2856d9':'#1c232d';ctx.lineWidth=editing&&i===panelIndex?5:pn.v2.border||1;if(!pn.v2.border){ctx.setLineDash([5,6]);ctx.globalAlpha=.55}panelPath(ctx,pn,r);ctx.stroke();ctx.restore()}
  if(editing){ctx.fillStyle=i===panelIndex?'#2856d9':'#1d293e';ctx.fillRect(r.x+3,r.y+3,27,23);ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText(i+1,r.x+16,r.y+19)}
  });
+ if(boardMode!=='art')for(const i of stackIndices(b))for(const o of b.panels[i].v2.bubbles)if(o.overflow)drawBubble(ctx,o,rectFor(i,b),editing&&i===panelIndex&&selectedOverlay===o.id)
 }
 function pushUndo(){undoBoard.push(clone(page().board));if(undoBoard.length>35)undoBoard.shift();let e=$('[data-action="undoBoard"]');if(e)e.disabled=false}
 function attachCanvas(){const cv=$('#paper');const coords=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*PW/r.width,(e.clientY-r.top)*PH/r.height]};
