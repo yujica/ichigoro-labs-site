@@ -1566,6 +1566,26 @@ await p.evaluate(()=>location.hash='settings');await p.waitForSelector('[data-v2
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS clipboard permission fallback, plain text, cancel, trash and restore')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=makeProject('同名の作品');project().name=z.name;z.chapters.push(makeChapter('二話目'));state.projects.push(z);hydrate();save();location.hash='home'
+});
+await p.waitForSelector('[data-v2=shelfOpen]');
+const [first82,second82]=await p.evaluate(()=>[project().id,state.projects.at(-1).id]);
+const task82=x=>'[data-v2=shelf'+x+'][data-xid="'+second82+'"]';
+const open82=async()=>{const summary=task82('Open')+' + details summary';await p.waitForSelector(summary);if(!await p.$eval(summary,x=>x.closest('details').open))await click(summary)};
+await open82();await click(task82('Rename'));await p.$eval('dialog input[name=value]',x=>x.value='二番の原稿');await click('dialog button[value=ok]');await p.waitForFunction(()=>state.projects.at(-1).name==='二番の原稿');
+assert.deepEqual(await p.evaluate(()=>[project().id,project().name]),[first82,'同名の作品']);
+const s82=await p.createCDPSession(),out82=fs.mkdtempSync(process.env.QA_OUTPUT+'/shelf-');
+await s82.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:out82});await open82();await click(task82('Backup'));
+for(let i=0;i<80&&!fs.readdirSync(out82).some(x=>x.endsWith('.json'));i++)await new Promise(r=>setTimeout(r,100));
+assert.equal(JSON.parse(fs.readFileSync(out82+'/'+fs.readdirSync(out82).find(x=>x.endsWith('.json')))).project.id,second82);
+await click(task82('Trash'));await click('dialog button[value=cancel]');await click(task82('Art'));await p.select('dialog select[name=chapter]','1');await click('dialog button[value=ok]');await p.waitForSelector('#guideLimit');assert.deepEqual(await p.evaluate(()=>[project().id,chapter().title]),[second82,'二話目']);await click('dialog button[value=cancel]');
+await open82();await click(task82('Trash'));await click('dialog button[value=ok]');await p.waitForFunction(k=>!state.projects.some(z=>z.id===k),{},second82);await p.evaluate(()=>location.hash='settings');await p.waitForSelector('[data-v2=restoreTrash]');await click('[data-v2=restoreTrash]');await p.waitForFunction(k=>state.projects.some(z=>z.id===k),{},second82);assert(await p.evaluate(k=>state.projects.some(z=>z.id===k),first82));
+await p.evaluate(k=>masterSelect(state.projects.find(z=>z.id===k)),first82);await p.waitForSelector('[data-v2=shelfOpen]');await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS shelf menu duplicate names, selected download, chapter export, trash and restore')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

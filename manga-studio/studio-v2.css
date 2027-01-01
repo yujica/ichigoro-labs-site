@@ -48,3 +48,5 @@ dialog.merge-dialog{width:min(820px,94vw)}
 
 #app button[data-v2="fileTargets"]{white-space:normal;overflow-wrap:anywhere;max-width:100%;min-width:0}
 #app .candidate{min-width:0;overflow-wrap:anywhere}
+
+@media(max-width:480px){#app .stack:has([data-v2=openEditable]){grid-template-columns:minmax(0,1fr)}#app .actions:has([data-v2=openEditable]) button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}}

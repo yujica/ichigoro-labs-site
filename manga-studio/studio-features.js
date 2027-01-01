@@ -302,12 +302,17 @@ function outlineSection(p){
  return section('章とあらすじ','<p>'+counts+'</p><div class="stack">'+rows+'</div>','<div class="actions">'+vb('＋ 話','episodeSize')+vb('＋ 章','arcEdit')+vb(outlineArt?'文字で見る':'絵で見る（'+eps.filter(c=>c.v2.outlineImage).length+'/'+eps.length+'）','outlineToggle')+'</div>')
 }
 let workView='image';
+function shelfOptions(z){
+ const attrs=xid(z.id);
+ return '<details style="margin-top:6px"><summary style="cursor:pointer;padding:8px">作品メニュー</summary><div class="stack">'+
+ vb('作画AI用に書き出す','shelfArt',attrs)+vb('作品を保存（JSON）','shelfBackup',attrs)+vb('作品名を変更','shelfRename',attrs)+vb('ごみ箱へ','shelfTrash',attrs,'danger')+'</div></details>'
+}
 function workShelf(){
  const images=workView==='image';
  const items=state.projects.map(z=>{
   const v=z.v2,pages=z.chapters.reduce((n,c)=>n+c.pages.length,0);
   const art=images?(v.cover?'<img style="width:100%;height:170px;object-fit:contain" loading="lazy" src="'+safeImage(v.cover)+'" alt="表紙">':'<span style="display:grid;place-items:center;height:170px;font-size:3rem;background:var(--soft,#8881)">'+esc(Array.from(z.name)[0]||'本')+'</span>'):'';
-  return vb(art+'<strong style="overflow-wrap:anywhere">'+esc(z.name)+'</strong><small>'+esc(v.phase)+' ・ '+z.chapters.length+'話 ・ '+pages+'ページ</small>'+(v.next?'<small style="overflow-wrap:anywhere">次の作業　'+esc(v.next.slice(0,90))+'</small>':''),'shelfOpen',xid(z.id)+' style="display:grid;text-align:left;white-space:normal;gap:6px;height:auto;min-width:0;justify-content:stretch"')
+  return '<div style="display:grid;align-content:start;min-width:0">'+vb(art+'<strong style="overflow-wrap:anywhere">'+esc(z.name)+'</strong><small>'+esc(v.phase)+' ・ '+z.chapters.length+'話 ・ '+pages+'ページ</small>'+(v.next?'<small style="overflow-wrap:anywhere">次の作業　'+esc(v.next.slice(0,90))+'</small>':''),'shelfOpen',xid(z.id)+' style="display:grid;text-align:left;white-space:normal;gap:6px;height:auto;min-width:0;justify-content:stretch"')+shelfOptions(z)+'</div>'
  }).join('');
  return section('作品一覧','<div style="display:grid;gap:12px;grid-template-columns:'+(images?'repeat(auto-fill,minmax(min(100%,170px),1fr))':'minmax(0,1fr)')+'">'+items+'</div>','<div class="actions">'+vb('画像','shelfMode',xkind('image'),images?'primary':'secondary')+vb('リスト','shelfMode',xkind('list'),images?'secondary':'primary')+'</div>')
 }
@@ -1043,6 +1048,34 @@ case'graphPNG':X('xGraph')?.toBlob(b=>{if(b)download(fileName(p.name)+'_人物�
 case'graphAddRel':case'graphEditRel':case'graphReverse':await editDirection(p.relations.find(r=>r.id===k),a==='graphReverse',k);return;
 case'relationHistory':{const h=p.relations.find(x=>x.id===k)?.history||[];await dialog('関係の履歴',h.map(x=>cardRecord(x)).join('')||'<p>履歴はまだありません。</p>');return}
 case'graphDeleteRel':p.relations=p.relations.filter(x=>x.id!==k);break;
+case'shelfBackup':case'shelfRename':case'shelfArt':case'shelfTrash':{
+ const z=state.projects.find(x=>x.id===k);if(!z)return;
+ if(a==='shelfBackup')return download(fileName(z.name)+'.json',JSON.stringify(projectPack(z)),'application/json');
+ if(a==='shelfRename'){
+  const old=z.name,n=await ask('作品名を変更','作品名',old);
+  if(!n||n===old)return;
+  if(n.length>150)return toast('作品名は150字以内で入力してください');
+  z.name=n;
+  if(!await flush()){z.name=old;return toast('保存できず変更を取り消しました')}
+  render();return
+ }
+ if(a==='shelfArt'){
+  const r=await dialog('作画用に書き出す','<p>「'+esc(z.name)+'」の選んだ話を開いて画像を選択します。</p><label class="field">話<select name="chapter">'+z.chapters.map((ch,i)=>'<option value="'+i+'">'+esc(ch.title)+'（'+ch.pages.length+'ページ）</option>').join('')+'</select></label>');
+  if(!r)return;
+  const target=z.chapters[+r.chapter];if(!target)return;
+  if(target.pages.length>40)return toast('一括書き出しは40ページまでです。ページごとに保存してください。');
+  masterSelect(z);chapterId=target.id;pageId=target.pages[0].id;syncSelection();render();return guideExport(true)
+ }
+ if(!await confirmDelete('「'+z.name+'」とその全ページをごみ箱へ移しますか？'))return;
+ const projects=state.projects,active=state.active,trash=state.v2.trash.slice();
+ archive('project',z.name,z,z.id);
+ state.projects=projects.filter(x=>x!==z);
+ if(!state.projects.length){const blank=makeProject();blank.v2=extraProject(blank);state.projects=[blank];hydrate()}
+ if(active===k)state.active=state.projects[0].id;
+ if(!await flush()){Object.assign(state,{projects,active});state.v2.trash=trash;return toast('ごみ箱への移動を取り消しました')}
+ if(active===k)masterSelect(project());else render();
+ return
+}
 case'shelfMode':workView=kind;render();return;
 case'shelfOpen':{
  const z=state.projects.find(t=>t.id===k);if(!z)return;
