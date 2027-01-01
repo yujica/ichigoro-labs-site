@@ -536,7 +536,7 @@ function readEditable(raw){
      const c=cast.get(o.characterId),f=makeFigure(c?.id||'',c?.color||colors[0]);
      f.pose=draftPoses[o.pose?.preset]||'立つ';f.joints=o.pose?.joints?poseAngles(o.pose.joints):clone(poseLibrary[f.pose]);
      Object.assign(f,pos,{flipped:!!o.flipX,rotation:clamp(o.rotation??0,-180,180),scale:clamp((o.scale??1)*380/Math.min(w,h),.2,2.5)});
-     f.v2=extraFigure(f,{locked:!!o.locked,facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing});
+     f.v2=extraFigure(f,{heads:o.body==="sd3"?3:o.body==="sd2"?2:0,locked:!!o.locked,facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing});
      pn.figures.push(f)
     }else if(group==='parts'){
      const kind=PARTS[draftParts.indexOf(o.kind)];if(!kind){warnings++;continue}
@@ -583,7 +583,7 @@ function editableFile(){
    z.panels[panelId]=o;q.panelIds.push(panelId);
    function add(group,kind,item){const id=uid(kind);z[group][id]={id,pageId,panelId,locked:false,...item};o.memberIds.push(id);q.layerOrder.push(id)}
    for(const f of pn.figures){
-    add('figures','fig',{locked:!!f.v2.locked,...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
+    add('figures','fig',{body:f.v2.heads?'sd'+f.v2.heads:undefined,locked:!!f.v2.locked,...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
    }
    for(const a of v.parts){
     const kind=draftParts[PARTS.indexOf(a.kind)];if(!kind)throw Error('対応外のパーツがあります。ページ設定JSONで保存してください。');
@@ -712,7 +712,7 @@ function parseDraftInput(text){
      if(f.shot==='eyes'||f.shot==='part'){add('parts',{...pos(f),characterId,kind:f.shot==='eyes'?'eyes':'hand-open',scale:1.1});continue}
      const size=clamp(f.size??1,.3,2)*({long:.65,knee:1.2,upper:1.4,bust:1.6,face:2,extreme:2.45}[f.shot]||1);
      const flipX=target?pos(target).x<pos(f).x:f.facing==='left';
-     add('figures',{...pos(f),characterId,flipX,view:f.view,framing:f.shot,pose:{preset:f.pose||'stand'},scale:size*Math.min(w,h)/380,outfit:f.outfit,lookAt:f.lookAt==='reader'?'reader':ids.get(f.lookAt)})
+     add('figures',{...pos(f),characterId,body:f.body,flipX,view:f.view,framing:f.shot,pose:{preset:f.pose||'stand'},scale:size*Math.min(w,h)/380,outfit:f.outfit,lookAt:f.lookAt==='reader'?'reader':ids.get(f.lookAt)})
     }
     for(const part of arr(a.parts,100))add('parts',{...pos(part),characterId:ids.get(part.who),kind:part.kind,scale:part.size??1});
     function balloon(b,fx){

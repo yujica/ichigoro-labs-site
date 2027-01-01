@@ -131,3 +131,7 @@ MANGA BLOCKING 1.50.1 created a three-page fixture (9:16 1000x1778, manuscript 1
 ## Independent locks
 
 Tested a page with three figures, one part, a speech balloon and an SFX. Locked the first figure and each overlay, verified another figure remained editable, checked disabled editing controls, saved and reloaded. Checked editable JSON import and export, unlocking and undo. Re-imported into MANGA BLOCKING 1.50.1 and compared the lock flags of all six objects in its new backup. Studio additionally protects locked objects from direct deletion and attribute edits. Changes to the parent frame may still reposition the contents. Layer order and reassignment are separate comparisons.
+
+## Figure proportions
+
+Original MANGA BLOCKING: changed one figure from normal to 3 and 2 heads and back. On the pointing fixture, selection height 459.30 / 336.08 / 276.23 / 459.30, lower edge 705.16 throughout. Head circle radii 24 / 33.6 / 38.4 / 24. Verified reference backup and supplement, then imported a mixed page in Studio and re-exported it. Original backup after re-import preserved sd3, sd2, normal. Studio independently scales the skeleton and head with a foot anchor. Tested rendering differences, undo-safe original joints, lock, labels and anchor on Mac. Separate JS test exercised 6552 joint coordinate conversions. Absolute alignment at panel edges, exact glyphs and silhouettes are not verified.

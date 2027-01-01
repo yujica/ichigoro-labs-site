@@ -160,6 +160,32 @@ if(native){
  await click('[data-v2=lockFigure]');assert.equal(await p.evaluate(()=>figure().v2.locked),false);
  await click('[data-action=undoBoard]');assert.equal(await p.evaluate(()=>figure().v2.locked),true);
  console.log('PASS four independent object locks, unaffected second figure, undo and exchange');
+ await go('settings');
+ const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
+ const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
+ await p.reload();await p.waitForSelector('#paper');
+ assert.deepEqual(await p.evaluate(()=>page().board.panels.flatMap(p=>p.figures.map(f=>f.v2.heads))),[3,2,0]);
+ assert.ok(await p.evaluate(()=>supplement().includes('3頭身')&&supplement().includes('2頭身')));
+ fs.writeFileSync(path.join(out,'studio-mini.json'),JSON.stringify(await p.evaluate(()=>editableFile())));
+ await click('[data-v2=boardTool][data-kind=objects]');
+ const mini24=()=>p.evaluate(()=>{
+  const f=figure(),r=rectFor(panelIndex),cv=document.createElement('canvas');cv.width=PW;cv.height=PH;
+  drawFigure(cv.getContext('2d'),f,r,false);
+  for(const [k,j] of Object.entries(f.joints)){
+   const xy=phys(f,r,j),back=invPhys(f,r,...xy,k);
+   if(Math.hypot(back[0]-j[0],back[1]-j[1])>1e-6)throw Error('joint '+k)
+  }
+  return {bottom:Math.max(...['lf','rf'].map(k=>phys(f,r,f.joints[k])[1])),heads:f.v2.heads,joints:f.joints,image:cv.toDataURL(),x:f.x,y:f.y}
+ });
+ const first24=await mini24(),images24=new Set([first24.image]);
+ for(const n of [2,0,3]){
+  await click('[data-v2=setHeads][data-kind="'+n+'"]');
+  const z=await mini24();images24.add(z.image);
+  assert.equal(z.heads,n);assert.deepEqual(z.joints,first24.joints);assert.ok(Math.abs(z.bottom-first24.bottom)<.001);
+ }
+ assert.equal(images24.size,3);
+ await click('[data-v2=lockFigure]');assert.ok(await p.$eval('[data-v2=setHeads]',b=>b.disabled));
+ console.log('PASS native 3/2 heads, three renderings, foot anchor, joint transformations, reset, lock and supplement');
  await go('inbox');await click('[data-v2=pasteDraft]');await fill('dialog [name=draft]',fs.readFileSync(path.join(folder,'test.md'),'utf8'));
  await click('dialog button[value=ok]');await p.waitForSelector('#draftCounts',{timeout:5000});await confirm();await p.waitForSelector('#paper');
  expected[6]='青い上着';assert.deepEqual(await check17(),expected);

@@ -164,14 +164,14 @@ function rounded(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
 function textLines(ctx,text,maxW,maxLines=4){let list=[],s='';for(const char of String(text)){if(char==='\n'||ctx.measureText(s+char).width>maxW){list.push(s);s=char==='\n'?'':char;if(list.length>=maxLines)return list} else s+=char}if(s)list.push(s);return list.slice(0,maxLines)}
 function phys(f,r,j){const size=Math.min(r.w,r.h)*.37*f.scale,theta=f.rotation*Math.PI/180;const x=j[0]*(f.flipped?-1:1)*size,y=j[1]*size;return [r.x+f.x*r.w+x*Math.cos(theta)-y*Math.sin(theta),r.y+f.y*r.h+x*Math.sin(theta)+y*Math.cos(theta)]}
 function invPhys(f,r,x,y){const size=Math.min(r.w,r.h)*.37*f.scale,theta=f.rotation*Math.PI/180;const tx=x-r.x-f.x*r.w,ty=y-r.y-f.y*r.h;return [clamp((tx*Math.cos(theta)+ty*Math.sin(theta))/size*(f.flipped?-1:1),-2,2),clamp((-tx*Math.sin(theta)+ty*Math.cos(theta))/size,-2,2)]}
-function drawFigure(ctx,f,r,editing){const pp={};for(const k in f.joints)pp[k]=phys(f,r,f.joints[k]);let size=Math.min(r.w,r.h)*.37*f.scale;const w=Math.max(5,size*.12);const tone=hex(f.color);
+function drawFigure(ctx,f,r,editing){const pp={};for(const k in f.joints)pp[k]=phys(f,r,f.joints[k]);let size=Math.min(r.w,r.h)*.37*f.scale;const ratios=figureRatios(f),hr=size*ratios.head;size*=ratios.body;const w=Math.max(f.v2?.heads?3:5,size*.12);const tone=hex(f.color);
  const stroke=(a,b,thick,c)=>{ctx.lineWidth=thick;ctx.strokeStyle=c;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(...pp[a]);ctx.lineTo(...pp[b]);ctx.stroke()};
  const segments=[['neck','ls'],['neck','rs'],['ls','le'],['le','lh'],['rs','re'],['re','rh'],['hip','lk'],['lk','lf'],['hip','rk'],['rk','rf']];
  segments.forEach(([a,b])=>{stroke(a,b,w+2,'#47515e');stroke(a,b,w,'#c5cbd4')});
  ctx.fillStyle='#b8c4d4';ctx.strokeStyle='#465361';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(...pp.ls);ctx.lineTo(...pp.rs);ctx.lineTo(...pp.hip);ctx.closePath();ctx.fill();ctx.stroke();
  ctx.fillStyle='#aab7c8';ctx.beginPath();ctx.ellipse(...pp.hip,size*.20,size*.11,f.rotation*Math.PI/180,0,Math.PI*2);ctx.fill();ctx.stroke();
- ctx.fillStyle='#e3e7ed';ctx.beginPath();ctx.ellipse(...pp.head,size*.15,size*.20,f.rotation*Math.PI/180,0,Math.PI*2);ctx.fill();ctx.stroke();
- ctx.strokeStyle='#9aa5b2';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(pp.head[0]-size*.10,pp.head[1]);ctx.lineTo(pp.head[0]+size*.10,pp.head[1]);ctx.stroke();
+ ctx.fillStyle='#e3e7ed';ctx.beginPath();ctx.ellipse(...pp.head,hr*(f.v2?.heads ? .88 : .75),hr,f.rotation*Math.PI/180,0,Math.PI*2);ctx.fill();ctx.stroke();
+ ctx.strokeStyle='#9aa5b2';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(pp.head[0]-hr*.50,pp.head[1]);ctx.lineTo(pp.head[0]+hr*.50,pp.head[1]);ctx.stroke();
  ctx.fillStyle=tone;ctx.beginPath();ctx.arc(...pp.neck,Math.max(3,size*.045),0,2*Math.PI);ctx.fill();if(editing){ctx.strokeStyle='#2461df';ctx.fillStyle='#fff';ctx.lineWidth=2;for(const k of Object.keys(pp)){ctx.beginPath();ctx.arc(...pp[k],Math.max(5,Math.min(9,size*.043)),0,Math.PI*2);ctx.fill();ctx.stroke()}}
  const name=project().characters.find(c=>c.id===f.characterId)?.name;if(name&&boardMode!=='guide'){ctx.font='bold '+Math.max(10,Math.min(17,size*.12))+'px system-ui';ctx.textAlign='center';const lx=pp.hip[0],ly=pp.hip[1]+size*.17;const tw=ctx.measureText(name).width+10;ctx.fillStyle='rgba(255,255,255,.92)';rounded(ctx,lx-tw/2,ly-12,tw,18,5);ctx.fill();ctx.fillStyle='#28384a';ctx.fillText(name,lx,ly+1)}
 }
@@ -203,7 +203,7 @@ function attachCanvas(){const cv=$('#paper');const coords=e=>{const r=cv.getBoun
  if(!selected){figureId=pn.figures[0]?.id||'';render();return}
  figureId=selected.id;if(selected.v2?.locked){render();return}pushUndo();drag={f:selected,r,joint,sx:x,sy:y,ox:selected.x,oy:selected.y,pointer:e.pointerId};cv.setPointerCapture(e.pointerId);drawPaper(cv,true)
  });
- cv.addEventListener('pointermove',e=>{if(!drag||drag.pointer!==e.pointerId)return;const [x,y]=coords(e),d=drag;if(d.joint)d.f.joints[d.joint]=invPhys(d.f,d.r,x,y);else{d.f.x=clamp(d.ox+(x-d.sx)/d.r.w,.01,.99);d.f.y=clamp(d.oy+(y-d.sy)/d.r.h,.01,.99)}drawPaper(cv,true)});
+ cv.addEventListener('pointermove',e=>{if(!drag||drag.pointer!==e.pointerId)return;const [x,y]=coords(e),d=drag;if(d.joint)d.f.joints[d.joint]=invPhys(d.f,d.r,x,y,d.joint);else{d.f.x=clamp(d.ox+(x-d.sx)/d.r.w,.01,.99);d.f.y=clamp(d.oy+(y-d.sy)/d.r.h,.01,.99)}drawPaper(cv,true)});
  const stop=e=>{if(!drag||drag.pointer!==e.pointerId)return;drag=null;save();render()};
  cv.addEventListener('pointerup',stop);cv.addEventListener('pointercancel',stop);
 }

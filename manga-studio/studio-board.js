@@ -43,8 +43,32 @@ routeRender=function(){redoStack=[];selectedOverlay='';boardMode='normal';oldRou
 const prevAct=act;act=async function(el){if(el.dataset.action==='undoBoard'&&undoBoard.length)redoStack.push(clone(page().board));if(el.dataset.action==='selectPanel'||el.dataset.action==='layout')selectedOverlay='';return prevAct(el)};
 const baseFigure=drawFigure,basePhys=phys,baseInvPhys=invPhys;
 function projectedWidth(f){const v=f.v2||extraFigure(f);return (v.facing==='横'?.5:['斜め前','斜め後ろ'].includes(v.facing)?.76:1)*v.body}
-phys=function(f,r,j){return basePhys(f,r,[j[0]*projectedWidth(f),j[1]])};
-invPhys=function(f,r,x,y){const j=baseInvPhys(f,r,x,y);return [clamp(j[0]/projectedWidth(f),-2,2),j[1]]};
+function figureRatios(f){
+ const heads=f.v2?.heads;
+ if(heads!==2&&heads!==3)return {body:1,head:.2,offset:0};
+ const body=heads===2 ? .34 : .57,head=heads===2 ? .32 : .28;
+ return {body,head,offset:.25*body-head};
+}
+phys=function(f,r,j){
+ const {body,offset}=figureRatios(f);
+ return basePhys(f,r,[j[0]*projectedWidth(f)*body,j[1]*body+(j===f.joints.head?offset:0)])
+};
+invPhys=function(f,r,x,y,key){
+ const {body,offset}=figureRatios(f),j=baseInvPhys(f,r,x,y);
+ return [clamp(j[0]/projectedWidth(f)/body,-2,2),clamp((j[1]-(key==='head'?offset:0))/body,-2,2)]
+};
+function changeHeads(f,heads,r){
+ const feet=()=>[f.joints.lf,f.joints.rf].map(j=>phys(f,r,j));
+ const before=feet();
+ f.v2.heads=heads;
+ const after=feet();
+ const center=pair=>(pair[0][0]+pair[1][0])/2,bottom=pair=>Math.max(pair[0][1],pair[1][1]);
+ f.x=clamp(f.x+(center(before)-center(after))/r.w,.01,.99);
+ f.y=clamp(f.y+(bottom(before)-bottom(after))/r.h,.01,.99)
+}
+function headChoices(f){
+ return '<div class="stack"><span>人物の頭身</span><div class="actions">'+[0,3,2].map(n=>vb(n?n+'頭身':'ふつう','setHeads','data-kind="'+n+'" aria-pressed="'+(f.v2.heads===n)+'"'+(f.v2.locked?' disabled':''),f.v2.heads===n?'primary':'secondary')).join('')+'</div></div>'
+}
 drawFigure=function(ctx,f,r,editing){const v=f.v2||extraFigure(f);baseFigure(ctx,f,r,editing);if(boardMode==='normal'&&v.facing!=='正面'){const [x,y]=phys(f,r,f.joints.head);ctx.fillStyle='rgba(255,255,255,.96)';ctx.font='13px system-ui';ctx.textAlign='center';ctx.fillRect(x-34,y-28,68,16);ctx.fillStyle='#37445a';ctx.fillText(v.facing,x,y-17)}};
 function panelCorners(pn,r){
  const edges=pn.v2.bleed||[];
@@ -275,7 +299,7 @@ function enhanceBoard(){const a=$('.board-grid .inspector'),f=figure(),rects=boa
   X('paper').style.aspectRatio=spec.width+' / '+spec.height
  }
  const tool=section('ネーム制作ツール','<div class="x-pillnav">'+[['objects','要素'],['panels','コマ'],['page','ページ'],['review','検品・出力']].map(([k,n])=>vb(n,'boardTool','data-kind="'+k+'"',boardPanelTab===k?'primary':'secondary')).join('')+'</div>'+(
-boardPanelTab==='objects'?'<div class="stack"><div class="actions">'+vb('＋ 吹き出し','addBubble','','primary')+vb('＋ パーツ','addPart')+vb('＋ 擬音','addEffect')+'</div><div class="figure-list">'+boardObjects().map(o=>vb((o.locked?'固定中・':'')+esc(o.label.slice(0,12)),'selectOverlay',xid(o.id),selectedOverlay===o.id?'primary':'secondary')).join('')+'</div>'+objectInspector()+(f?'<div class="hr"></div><h3>人物の向き</h3><label class="field">向き<select data-boardfield="figure.facing">'+['正面','斜め前','横','斜め後ろ','後ろ'].map(k=>'<option '+(k===f.v2.facing?'selected':'')+'>'+k+'</option>').join('')+'</select></label>'+xRange('体幅','figure.body',f.v2.body,.6,1.7,.05)+'<label class="field">このコマの服装<input maxlength="500" data-boardfield="figure.outfit" value="'+esc(f.v2.outfit||'')+'"></label><label class="field">視線<select data-boardfield="figure.lookAt"><option value="">指定なし</option><option value="reader" '+(f.v2.lookAt==='reader'?'selected':'')+'>読者</option>'+charOptions(f.v2.lookAt)+'</select></label>':'')+'</div>':
+boardPanelTab==='objects'?'<div class="stack"><div class="actions">'+vb('＋ 吹き出し','addBubble','','primary')+vb('＋ パーツ','addPart')+vb('＋ 擬音','addEffect')+'</div><div class="figure-list">'+boardObjects().map(o=>vb((o.locked?'固定中・':'')+esc(o.label.slice(0,12)),'selectOverlay',xid(o.id),selectedOverlay===o.id?'primary':'secondary')).join('')+'</div>'+objectInspector()+(f?'<div class="hr"></div>'+headChoices(f)+'<h3>人物の向き</h3><label class="field">向き<select data-boardfield="figure.facing">'+['正面','斜め前','横','斜め後ろ','後ろ'].map(k=>'<option '+(k===f.v2.facing?'selected':'')+'>'+k+'</option>').join('')+'</select></label>'+xRange('体幅','figure.body',f.v2.body,.6,1.7,.05)+'<label class="field">このコマの服装<input maxlength="500" data-boardfield="figure.outfit" value="'+esc(f.v2.outfit||'')+'"></label><label class="field">視線<select data-boardfield="figure.lookAt"><option value="">指定なし</option><option value="reader" '+(f.v2.lookAt==='reader'?'selected':'')+'>読者</option>'+charOptions(f.v2.lookAt)+'</select></label>':'')+'</div>':
 boardPanelTab==='panels'?'<div class="stack"><p class="muted">丸で頂点、四角で辺を動かします。隣との連動は凸四角形のみです。</p>'+vb(linkPanels?'隣の辺と連動中':'隣の辺と連動する','linkPanels','aria-pressed="'+linkPanels+'"',linkPanels?'primary':'secondary')+polygonTools(pn)+panelStackTools()+bleedTools(pn)+'<label class="field">カメラ<select data-boardfield="panel.camera">'+Object.entries(cameraOptions).map(([k,t])=>'<option value="'+k+'" '+(k===pn.camera?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+'<label class="field">コマの背景<select data-boardfield="panel.backdrop">'+Object.entries(backdrops).map(([k,n])=>'<option value="'+k+'" '+(pn.backdrop===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="actions">'+vb('長方形に戻す','resetQuad',pn.locked?'disabled':'')+vb(pn.locked?'固定解除':'コマ位置を固定','lockPanel')+vb(pn.overflow?'枠内に収める':'枠外表示を許可','overflowPanel')+vb(pn.border?'枠を消す':'枠を表示','borderPanel')+'</div><div class="actions">'+vb('横に分割','splitHorizontal')+vb('縦に分割','splitVertical')+vb('コマを追加','addFreePanel')+vb('削除','deletePanel','','danger')+vb('統合','mergePanel')+'</div>'+xRange('X位置','rect.0',r[0],0,.95)+xRange('Y位置','rect.1',r[1],0,.95)+xRange('幅','rect.2',r[2],.04,1)+xRange('高さ','rect.3',r[3],.04,1)+xRange('枠線','panel.border',pn.border,0,15,1)+'<div class="actions">'+vb('画像でコマを貼替','replacePanel')+vb('貼替解除','clearPanel')+'</div></div>':
 boardPanelTab==='page'?'<div class="stack"><label class="field">このページの用紙<select id="paperChoice">'+paperOptions(paperSpec(pg.board.paper).aspectId)+'</select></label>'+vb('用紙を適用','setPaper')+'<div class="actions">'+vb('前のページ','prevPage')+vb('次のページ','nextPage')+vb('ページ追加','addBoardPage')+vb('ページ複製','duplicateBoardPage')+vb('前へ移動','movePageUp')+vb('後へ移動','movePageDown')+'</div><p class="muted">'+esc(pg.title)+'</p>'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKING用に保存','saveEditable')+vb('ページの設定JSON','pageBoardExport')+vb('ページ設定の取込','pageBoardImport')+'</div>':
 '<div class="stack"><div class="actions">'+[['normal','通常'],['text','セリフだけ'],['art','絵だけ']].map(([k,n])=>vb(n,'reviewMode','data-kind="'+k+'"',boardMode===k?'primary':'secondary')).join('')+'</div>'+vb('縮小ページ一覧','thumbnailReview')+vb('構造チェック','reviewChecks')+vb('テキストネーム雛形','copyNameTemplate')+vb('作画用画像を選ぶ・保存','guideExport','','primary')+vb('この話の作画用画像をまとめて選ぶ','chapterGuide')+vb('作画用ZIP出力','artZip')+vb('採用候補へ登録','sendBoardVersion')+'</div>'),'');a.insertAdjacentHTML('afterbegin',tool);const toolbar=$('.board-toolbar .actions');toolbar?.insertAdjacentHTML('beforeend',vb('やり直し','redoBoard',redoStack.length?'':'disabled'));if(boardMode!=='normal')drawPaper(X('paper'),false);attachShape(X('paper'));attachOverlay();if(pn.locked)for(const input of a.querySelectorAll('[data-boardfield^="rect."]'))input.disabled=true;
@@ -295,7 +319,7 @@ function templateName(pg=page()){return '# '+pg.title+'\n場所・時間：\n\n'
 const cameraOptions={'':'指定なし',high:'俯瞰',low:'あおり',dutch:'斜め視点',side:'横から',back:'背後から','over-shoulder':'肩越し'};
 function figureNote(f){
  const name=k=>project().characters.find(x=>x.id===k)?.name||'未設定';
- return [name(f.characterId),f.v2?.outfit&&'服装：'+f.v2.outfit,f.v2?.lookAt&&'視線：'+(f.v2.lookAt==='reader'?'読者':name(f.v2.lookAt))].filter(Boolean).join('／')
+ return [name(f.characterId)+(f.v2?.heads?'のミニキャラ（'+f.v2.heads+'頭身）':''),f.v2?.outfit&&'服装：'+f.v2.outfit,f.v2?.lookAt&&'視線：'+(f.v2.lookAt==='reader'?'読者':name(f.v2.lookAt))].filter(Boolean).join('／')
 }
 function supplement(pg=page()){const p=project();return '# 画像ネーム補助資料\n\nキャラクターID\n'+p.characters.map((c,i)=>String.fromCharCode(65+i%26)+' '+c.name+'：'+(c.v2.fields['維持する特徴']?.value||c.appearance)).join('\n')+'\n\n'+pg.board.panels.map((pn,i)=>'コマ '+(i+1)+'\n背景：'+backdrops[pn.v2?.backdrop||'auto']+'／'+(pn.v2?.border===0?'枠なし':'枠あり')+'\n人物：'+pn.figures.map(figureNote).join('、')+'\nカメラ：'+(cameraOptions[pn.v2?.camera]||'指定なし')+'\n擬音：'+(pn.v2?.effects||[]).map(x=>x.text+'（'+(effectStyles[x.style]||'太字')+'）').join('、')+'\n吹き出し：'+(pn.v2?.bubbles||[]).map(b=>(p.characters.find(c=>c.id===b.speaker)?.name||'語り')+'／'+(SHAPES[b.shape]||'楕円')+'／'+(voiceOptions[b.voice]||'通常')+(b.offscreen?'・画面外':'')+(b.overflow?'・枠外可':'')+'／位置 '+Math.round(b.x*100)+','+Math.round(b.y*100)+'／'+b.text).join('\n')+'\nパーツ：'+(pn.v2?.parts||[]).map(x=>x.kind).join('、')).join('\n\n')}
 async function makeArtZip(){const old=boardMode;boardMode='normal';const canvas=document.createElement('canvas');canvas.width=PW;canvas.height=PH;drawPaper(canvas,false);const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));boardMode=old;if(!blob){toast('画像書き出しに失敗しました');return}const files={'画像ネーム.png':new Uint8Array(await blob.arrayBuffer()),'テキストネーム.md':templateName(),'補助情報.md':supplement(),'作画指示.md':buildPrompt()+'\n\n'+supplement(),'ページデータ.json':JSON.stringify({format:'ichigoro-board-page',page:page()})};for(const c of project().characters){for(const [i,img]of c.refs.entries()){const raw=img.split(',')[1];if(raw)files['参照_'+fileName(c.name)+'_'+(i+1)+'.'+imageExt(img)]=Uint8Array.from(atob(raw),x=>x.charCodeAt(0))}}download(fileName(project().name)+'_'+fileName(page().title)+'_作画資料.zip',zipStore(files),'application/zip');toast('作画資料ZIPを保存しました')}
@@ -321,6 +345,10 @@ case'insertPoint':case'removePoint':{
  if(!validPolygon(q)){toast('辺が交差するか、面積が小さすぎます');return false}
  pushUndo();pn.corners=q;break}
 case'resetQuad':if(pn.locked)return false;pushUndo();pn.corners=null;break;
+case'setHeads':{
+ const f=figure(),n=Number(kind);
+ if(!f||f.v2.locked||![0,2,3].includes(n)||n===f.v2.heads)return false;
+ pushUndo();changeHeads(f,n,rectFor(panelIndex));break}
 case'lockFigure':{
  const f=figure();if(!f)return false;
  pushUndo();f.v2.locked=!f.v2.locked;break}
