@@ -243,3 +243,7 @@ CHARACTER BASE char46/pr50 and pr50b show 11 purposes, cast and rating filters, 
 ## Prompt checkpoints and results
 
 Observed CHARACTER BASE char46/ver51, ver51c through ver51f. Save body with optional note, edit, open saved versions, confirm return to v1. The editor then shows v3 and retains the overwritten body as v2. Studio uses an explicit confirm dialog for edits including checkpoint and attachment drafts. Tests cover a saved version, paired image files, model search, duplication, text restore with backup of the overwritten revision, and independent removal of one result after reload. Limit 100 saved bodies and 30 combined images per prompt. Native file import, auto-save while editing, OS clipboard behavior and original duplication semantics are not certified.
+
+## Prompt duplication and material selection
+
+Observed CHARACTER BASE char46/dup52, pics52, pics52d. Duplicating a restored prompt starts at version 1. Two existing pictures selected sequentially appeared as separate removable references. Studio offers copies with or without revision history, retains the AI and model fields, and accepts material selections in both reference and output groups. Desktop and mobile tests cover filtering by category, two references, a result, clean copy, preservation of source history and reload. Studio stores image copies; cross-library synchronization after changing the source remains unverified.

@@ -857,6 +857,20 @@ assert.equal(await p.evaluate(()=>project().v2.prompts[1].revisions[1].text),'�
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS prompt checkpoint, image pair, model search, independent copy, restore text and reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{const v=project().v2;v.prompts=[createRecord('駅','本文',{revisions:[{text:'元',note:'朝',created:when()}]})];v.assets=['青','夕','夜'].map((s,i)=>createRecord(s,'',{image:practiceArt(),category:i?'風景':'人物'}));save();location.hash='prompts'});await p.waitForSelector('#promptList');
+await click('#promptList [data-v2=freshPrompt]');await p.waitForFunction(()=>project().v2.prompts.length===2);await click('#promptList [data-v2=editPrompt]');
+assert.equal(await p.$eval('dialog input[name=title]',e=>e.value),'駅（コピー）');assert.equal(await p.$('#prHistory summary'),null);
+await click('#prLibrary0 summary');await p.type('#prLibrary0 input[type=search]','風景');
+assert.equal(await p.$$eval('#prLibrary0 [data-prasset]',xs=>xs.filter(x=>x.offsetWidth).length),2);
+await click('#prLibrary0 [data-prasset="1"]');await click('#prLibrary0 [data-prasset="2"]');await click('#prLibrary0 button');
+await click('#prLibrary1 summary');await click('#prLibrary1 [data-prasset="0"]');await click('#prLibrary1 button');await click('dialog button[value=ok]');
+await p.waitForFunction(()=>project().v2.prompts[1].pictures?.length===3,{timeout:4000});await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#promptList');
+assert.deepEqual(await p.evaluate(()=>{const [a,b]=project().v2.prompts;return [a.revisions.length,b.revisions.length,b.pictures.map(x=>[x.kind,x.name]),project().v2.assets.length]}),[1,0,[[0,'夕'],[0,'夜'],[1,'青']],3]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS clean prompt copy, two filtered references, one generated result, source intact after reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
