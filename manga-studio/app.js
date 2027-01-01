@@ -177,21 +177,25 @@ function drawFigure(ctx,f,r,editing){const pp={};for(const k in f.joints)pp[k]=p
 }
 function drawPaper(canvas,editing=false){
  if(!canvas)return;const ctx=canvas.getContext('2d'),b=page().board;ctx.clearRect(0,0,PW,PH);ctx.fillStyle='#fff';ctx.fillRect(0,0,PW,PH);
- b.panels.forEach((pn,i)=>{const r=rectFor(i,b);ctx.save();ctx.beginPath();ctx.rect(r.x,r.y,r.w,r.h);ctx.clip();ctx.fillStyle='#f7f8fa';ctx.fillRect(r.x,r.y,r.w,r.h);
+ b.panels.forEach((pn,i)=>{const r=rectFor(i,b);ctx.save();ctx.beginPath();panelPath(ctx,pn,r);ctx.clip();paintBackdrop(ctx,r,pn.v2);
  // Faint perspective horizon and camera composition guide, omitted from clean export.
  if(editing){ctx.strokeStyle='#e0e5ec';ctx.lineWidth=1;ctx.setLineDash([4,6]);for(let k=1;k<3;k++){ctx.beginPath();ctx.moveTo(r.x+r.w*k/3,r.y);ctx.lineTo(r.x+r.w*k/3,r.y+r.h);ctx.stroke();ctx.beginPath();ctx.moveTo(r.x,r.y+r.h*k/3);ctx.lineTo(r.x+r.w,r.y+r.h*k/3);ctx.stroke()}ctx.setLineDash([])}
- for(const f of pn.figures)drawFigure(ctx,f,r,editing&&i===panelIndex&&f.id===figureId);
+ if(pn.v2.overflow){ctx.restore();ctx.save()}
+ for(const f of pn.figures){drawFigure(ctx,f,r,editing&&i===panelIndex&&f.id===figureId);
+ if(pn.v2.backdrop==='shadow'){ctx.save();ctx.strokeStyle='#111';ctx.lineWidth=Math.min(r.w,r.h)*.065*f.scale;ctx.lineCap='round';for(const limb of [['lh','le','ls','neck','rs','re','rh'],['lf','lk','hip','rk','rf'],['neck','hip']]){ctx.beginPath();limb.forEach((k,j)=>ctx[j?'lineTo':'moveTo'](...phys(f,r,f.joints[k])));ctx.stroke()}ctx.fillStyle='#111';ctx.beginPath();ctx.ellipse(...phys(f,r,f.joints.head),ctx.lineWidth,ctx.lineWidth*1.25,f.rotation*Math.PI/180,0,2*Math.PI);ctx.fill();ctx.restore()}}
  if(pn.scene){ctx.font='15px system-ui';ctx.textAlign='left';ctx.fillStyle='#526073';const lines=textLines(ctx,pn.scene,r.w-22,2);let y=r.y+r.h-15-lines.length*16;ctx.fillStyle='rgba(255,255,255,.86)';ctx.fillRect(r.x+5,y-15,r.w-10,lines.length*18+8);ctx.fillStyle='#526073';lines.forEach((l,j)=>ctx.fillText(l,r.x+11,y+j*18))}
  if(pn.caption){ctx.font='bold 15px system-ui';ctx.textAlign='left';const lines=textLines(ctx,pn.caption,r.w*.7-16,2);const width=Math.min(r.w*.7,Math.max(...lines.map(l=>ctx.measureText(l).width))+18);const height=lines.length*19+12;ctx.fillStyle='#fff';ctx.strokeStyle='#252d36';ctx.lineWidth=1.5;ctx.fillRect(r.x+9,r.y+9,width,height);ctx.strokeRect(r.x+9,r.y+9,width,height);ctx.fillStyle='#252d36';lines.forEach((l,j)=>ctx.fillText(l,r.x+17,r.y+28+j*19))}
  if(pn.bubble){const fs=Math.max(12,Math.min(18,r.w*.055));ctx.font=fs+'px system-ui';ctx.textAlign='center';const max=Math.max(55,r.w*.50),lines=textLines(ctx,pn.bubble,max-10,6),ww=Math.min(max+24,Math.max(60,...lines.map(l=>ctx.measureText(l).width))+28),hh=lines.length*(fs+5)+24;
  const x=clamp(r.x+pn.bubbleX*r.w-ww/2,r.x+4,r.x+r.w-ww-4),y=clamp(r.y+pn.bubbleY*r.h-hh/2,r.y+4,r.y+r.h-hh-10);ctx.fillStyle='#fff';ctx.strokeStyle='#242b35';ctx.lineWidth=2;rounded(ctx,x,y,ww,hh,Math.min(22,hh*.35));ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(x+ww*.32,y+hh-1);ctx.lineTo(x+ww*.24,y+hh+13);ctx.lineTo(x+ww*.45,y+hh-1);ctx.fill();ctx.stroke();ctx.fillStyle='#222';lines.forEach((l,j)=>ctx.fillText(l,x+ww/2,y+21+j*(fs+5)))}
- ctx.restore();ctx.strokeStyle=editing&&i===panelIndex?'#2856d9':'#1c232d';ctx.lineWidth=editing&&i===panelIndex?5:3;ctx.strokeRect(r.x,r.y,r.w,r.h);
+ ctx.restore();ctx.save();if(!pn.v2.overflow||pn.v2.replacement){ctx.beginPath();panelPath(ctx,pn,r);ctx.clip()}
+ drawPanelExtras(ctx,pn,i,r,canvas,editing);ctx.restore();
+ if(pn.v2.border||editing){ctx.save();ctx.strokeStyle=editing&&i===panelIndex?'#2856d9':'#1c232d';ctx.lineWidth=editing&&i===panelIndex?5:pn.v2.border||1;if(!pn.v2.border){ctx.setLineDash([5,6]);ctx.globalAlpha=.55}panelPath(ctx,pn,r);ctx.stroke();ctx.restore()}
  if(editing){ctx.fillStyle=i===panelIndex?'#2856d9':'#1d293e';ctx.fillRect(r.x+3,r.y+3,27,23);ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText(i+1,r.x+16,r.y+19)}
  });
 }
 function pushUndo(){undoBoard.push(clone(page().board));if(undoBoard.length>35)undoBoard.shift();let e=$('[data-action="undoBoard"]');if(e)e.disabled=false}
 function attachCanvas(){const cv=$('#paper');const coords=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*PW/r.width,(e.clientY-r.top)*PH/r.height]};
- cv.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const [x,y]=coords(e),b=page().board;const i=b.panels.findIndex((_,idx)=>{const r=rectFor(idx,b);return x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h});if(i<0)return;panelIndex=i;const pn=b.panels[i],r=rectFor(i,b);let selected=pn.figures.find(f=>f.id===figureId),joint='';
+ cv.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const [x,y]=coords(e),b=page().board;const i=b.panels.findIndex((_,idx)=>{const r=rectFor(idx,b);return inPanel(b.panels[idx],r,x,y)});if(i<0)return;panelIndex=i;const pn=b.panels[i],r=rectFor(i,b);let selected=pn.figures.find(f=>f.id===figureId),joint='';
  if(selected){let best=17;for(const [k,j] of Object.entries(selected.joints)){let q=phys(selected,r,j),d=Math.hypot(x-q[0],y-q[1]);if(d<best){best=d;joint=k}}}
  if(!joint){selected=[...pn.figures].reverse().find(f=>{const ps=Object.values(f.joints).map(j=>phys(f,r,j));const xx=ps.map(p=>p[0]),yy=ps.map(p=>p[1]);return x>Math.min(...xx)-20&&x<Math.max(...xx)+20&&y>Math.min(...yy)-25&&y<Math.max(...yy)+25})}
  if(!selected){figureId=pn.figures[0]?.id||'';render();return}

@@ -16,6 +16,66 @@ function projectedWidth(f){const v=f.v2||extraFigure(f);return (v.facing==='横'
 phys=function(f,r,j){return basePhys(f,r,[j[0]*projectedWidth(f),j[1]])};
 invPhys=function(f,r,x,y){const j=baseInvPhys(f,r,x,y);return [clamp(j[0]/projectedWidth(f),-2,2),j[1]]};
 drawFigure=function(ctx,f,r,editing){const v=f.v2||extraFigure(f);baseFigure(ctx,f,r,editing);if(boardMode==='normal'&&v.facing!=='正面'){const [x,y]=phys(f,r,f.joints.head);ctx.fillStyle='rgba(255,255,255,.96)';ctx.font='13px system-ui';ctx.textAlign='center';ctx.fillRect(x-34,y-28,68,16);ctx.fillStyle='#37445a';ctx.fillText(v.facing,x,y-17)}};
+function panelCorners(pn,r){
+ return (pn.v2.corners||[[0,0],[1,0],[1,1],[0,1]]).map(([u,v])=>[r.x+r.w*u,r.y+r.h*v]);
+}
+function validQuad(q){
+ return Array.isArray(q)&&q.length===4&&q.every(a=>Array.isArray(a)&&a.length===2&&a.every(x=>Number.isFinite(x)&&x>=0&&x<=1))&&q.every(([x,y],i)=>{
+ const [u,v]=q[(i+1)%4],[w,h]=q[(i+2)%4];return (u-x)*(h-y)-(v-y)*(w-x)>.015});
+}
+function panelPath(ctx,pn,r){
+ ctx.beginPath();panelCorners(pn,r).forEach(([x,y],i)=>ctx[i?'lineTo':'moveTo'](x,y));ctx.closePath();
+}
+function inPanel(pn,r,x,y){
+ const pts=panelCorners(pn,r);return pts.every(([a,b],i)=>{const [c,d]=pts[(i+1)%4];return (c-a)*(y-b)>=(d-b)*(x-a)});
+}
+function shapeHandles(pn,r){
+ const q=panelCorners(pn,r);return q.concat(q.map(([x,y],i)=>[(x+q[(i+1)%4][0])/2,(y+q[(i+1)%4][1])/2]));
+}
+function attachShape(cv){
+ let moving=null;
+ cv.addEventListener('pointerdown',e=>{
+ if(boardPanelTab!=='panels'||boardMode!=='normal'||v2pn().locked)return;
+ const r=rectFor(panelIndex),box=cv.getBoundingClientRect(),x=(e.clientX-box.left)*PW/box.width,y=(e.clientY-box.top)*PH/box.height;
+ const ix=shapeHandles(panel(),r).findIndex(([u,v])=>Math.hypot(x-u,y-v)<14*PW/box.width);
+ if(ix<0)return;
+ e.preventDefault();e.stopImmediatePropagation();cv.setPointerCapture(e.pointerId);
+ moving={id:e.pointerId,ix,r,x:e.clientX,y:e.clientY,box,start:clone(v2pn().corners||[[0,0],[1,0],[1,1],[0,1]])};
+ },true);
+ cv.addEventListener('pointermove',e=>{
+ if(!moving||e.pointerId!==moving.id)return;
+ const {ix,r,x,y,box,start}=moving,q=clone(start);
+ for(const i of ix<4?[ix]:[ix-4,(ix-3)%4]){
+ q[i]=[clamp(start[i][0]+(e.clientX-x)*PW/box.width/r.w,0,1),clamp(start[i][1]+(e.clientY-y)*PH/box.height/r.h,0,1)]}
+ if(validQuad(q)){if(!moving.changed){pushUndo();moving.changed=true}v2pn().corners=q;drawPaper(cv,true)}
+ },true);
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(name,e=>{if(moving&&e.pointerId===moving.id){e.stopImmediatePropagation();moving=null;done()}},true);
+}
+const backdrops={auto:'おまかせ',white:'白',fade:'グラデーション',black:'黒ベタ',focus:'集中線',dots:'ドットトーン',shadow:'シルエット'};
+function paintBackdrop(ctx,r,v){
+ const key=v.backdrop;
+ ctx.fillStyle=key==='white'?'#fff':key==='black'?'#111':key==='shadow'?'#c5d1de':v.background||'#f7f8fa';
+ if(key==='fade'){const g=ctx.createLinearGradient(0,r.y,0,r.y+r.h);g.addColorStop(0,'#43546b');g.addColorStop(1,'#fff');ctx.fillStyle=g}
+ ctx.fillRect(r.x,r.y,r.w,r.h);
+ if(key==='dots'){ctx.fillStyle='#738397';ctx.beginPath();for(let y=4;y<r.h;y+=9)for(let x=4;x<r.w;x+=9){ctx.moveTo(x+r.x+1.6,y+r.y);ctx.arc(x+r.x,y+r.y,1.6,0,Math.PI*2)}ctx.fill()}
+ if(key==='focus'){ctx.save();ctx.translate(r.x+r.w/2,r.y+r.h/2);ctx.scale(r.w,r.h);ctx.fillStyle='#18212e';for(let i=0;i<120;i++){ctx.rotate(Math.PI/60);ctx.beginPath();ctx.moveTo(.18+(i*13%19)*.009,0);ctx.lineTo(.8,-.007);ctx.lineTo(.8,.007);ctx.fill()}ctx.restore()}
+}
+function splitContent(first,second,axis,source,targets){
+ second.v2=extraPanel(second);
+ const dim=axis==='x'?0:1,span=dim+2;
+ const projectPoint=q=>{const pos=source[dim]+q*source[span],idx=axis==='x'?Number(q<.5):Number(q>=.5);return [idx,clamp((pos-targets[idx][dim])/targets[idx][span],.02,.98)]};
+ const scale=i=>Math.min(source[2]*(PW-2*M),source[3]*(PH-2*M))/Math.min(targets[i][2]*(PW-2*M),targets[i][3]*(PH-2*M));
+ for(const key of ['figures','bubbles','parts','effects']){
+  const a=key==='figures'?first:first.v2,b=key==='figures'?second:second.v2,items=a[key];a[key]=[];
+  for(const o of items){const [i,q]=projectPoint(o[axis]);o[axis]=q;
+   if(key==='figures')o.scale=clamp(o.scale*scale(i),.2,2.5);
+   if(key==='parts')o.scale=clamp(o.scale*scale(i),.1,3);
+   if(key==='bubbles'){const k=axis==='x'?'w':'h';o[k]=Math.min(axis==='x'?.96:.93,o[k]*source[span]/targets[i][span])}
+   (i?b:a)[key].push(o)}
+ }
+ if(first.bubble){const key=axis==='x'?'bubbleX':'bubbleY',[i,q]=projectPoint(first[key]);const target=i?second:first;target.bubble=first.bubble;target.bubbleX=first.bubbleX;target.bubbleY=first.bubbleY;target[key]=clamp(q,axis==='x'?.12:.1,axis==='x'?.88:.9);if(i)first.bubble=''}
+ for(const k of ['backdrop','background','border','overflow'])second.v2[k]=first.v2[k];
+}
 const basePaper=drawPaper;
 function drawBubble(ctx,b,r,editing){const cx=r.x+b.x*r.w,cy=r.y+b.y*r.h,w=b.w*r.w,h=b.h*r.h,x=cx-w/2,y=cy-h/2;ctx.save();ctx.fillStyle='#fff';ctx.strokeStyle='#253041';ctx.lineWidth=2;ctx.beginPath();if(b.shape==='burst'){const m=28;for(let i=0;i<m*2;i++){const a=i*Math.PI/m,k=i%2?.76:1,xx=cx+Math.cos(a)*w/2*k,yy=cy+Math.sin(a)*h/2*k;i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy)}ctx.closePath()}else if(b.shape==='rect')ctx.rect(x,y,w,h);else if(b.shape==='none'){}else if(b.shape==='thought'){for(let i=0;i<14;i++){const a=i*2*Math.PI/14;ctx.ellipse(cx+Math.cos(a)*w*.39,cy+Math.sin(a)*h*.39,w*.18,h*.18,0,0,Math.PI*2)}ctx.ellipse(cx,cy,w*.47,h*.45,0,0,2*Math.PI)}else ctx.ellipse(cx,cy,w*.5,h*.5,0,0,2*Math.PI);if(b.shape!=='none'){ctx.fill();ctx.stroke()}if(b.tail&&b.shape!=='none'){ctx.beginPath();ctx.moveTo(cx+w*(b.flip?.24:-.24),cy+h*.4);ctx.lineTo(cx+w*(b.flip?.47:-.47),cy+h*.72);ctx.lineTo(cx+w*(b.flip?.04:-.04),cy+h*.42);ctx.fill();ctx.stroke()}
  ctx.fillStyle='#172133';ctx.textAlign='center';ctx.font=b.size+'px system-ui';if(b.vertical){const lines=[],colCount=Math.max(1,Math.floor((h-14)/(b.size+3)));let chars=[...b.text.replace(/\n/g,'')];while(chars.length)lines.push(chars.splice(0,colCount));const cols=lines.slice(0,Math.max(1,Math.floor(w/(b.size+5))));cols.forEach((line,i)=>line.forEach((ch,j)=>ctx.fillText(ch,cx+(cols.length-1)*(b.size+5)/2-i*(b.size+5),cy-h/2+12+b.size+j*(b.size+3))))}else{const lines=textLines(ctx,b.text,Math.max(20,w-16),Math.max(1,Math.floor(h/(b.size+4))));lines.forEach((line,i)=>ctx.fillText(line,cx,cy-(lines.length-1)*(b.size+4)/2+i*(b.size+4)+b.size*.34))}
@@ -31,7 +91,15 @@ function drawPart(ctx,o,r,editing){const x=r.x+o.x*r.w,y=r.y+o.y*r.h,s=Math.min(
 function drawEffect(ctx,o,r,editing){const x=r.x+o.x*r.w,y=r.y+o.y*r.h;ctx.save();ctx.translate(x,y);ctx.rotate(o.rotation*Math.PI/180);ctx.font='900 '+o.size+'px system-ui';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.fillStyle='#283041';if(o.vertical){[...o.text].slice(0,24).forEach((t,i)=>{ctx.strokeText(t,0,i*o.size);ctx.fillText(t,0,i*o.size)})}else{ctx.strokeText(o.text,0,0);ctx.fillText(o.text,0,0)}if(editing){ctx.strokeStyle='#2856d9';ctx.strokeRect(-ctx.measureText(o.text).width/2,-o.size,ctx.measureText(o.text).width,o.size+5)}ctx.restore()}
 const imgCache=new Map();
 function replacementImage(src,canvas,editing){let img=imgCache.get(src);if(!img){img=new Image();img.src=src;img.onload=()=>{if(canvas.isConnected)drawPaper(canvas,editing)};imgCache.set(src,img)}return img.complete&&img.naturalWidth?img:null}
-drawPaper=function(canvas,editing=false){if(!canvas)return;const b=page().board;let remembered=[];for(const pn of b.panels){if(boardMode==='text'||boardMode==='art'){remembered.push([pn,pn.figures,pn.scene,pn.caption,pn.bubble]);if(boardMode==='text'){pn.figures=[];pn.scene=''}else{pn.bubble='';pn.caption=''}}}try{basePaper(canvas,editing&&boardMode==='normal')}finally{for(const [pn,figs,s,c,b]of remembered){pn.figures=figs;pn.scene=s;pn.caption=c;pn.bubble=b}}const ctx=canvas.getContext('2d');for(const [i,pn]of b.panels.entries()){const v=pn.v2||extraPanel(pn),r=rectFor(i,b);ctx.save();ctx.beginPath();ctx.rect(r.x+2,r.y+2,r.w-4,r.h-4);ctx.clip();if(v.replacement&&boardMode!=='text'){let im=replacementImage(v.replacement,canvas,editing);if(im){ctx.fillStyle='#fff';ctx.fillRect(r.x,r.y,r.w,r.h);const q=Math.max(r.w/im.width,r.h/im.height);ctx.drawImage(im,r.x+(r.w-im.width*q)/2,r.y+(r.h-im.height*q)/2,im.width*q,im.height*q)}}if(boardMode!=='text'){for(const o of v.parts)drawPart(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);for(const o of v.effects)drawEffect(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id)}if(boardMode!=='art')for(const o of v.bubbles)drawBubble(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);ctx.restore();if(v.border!==3){ctx.strokeStyle=v.border===0?'#fff':'#172133';ctx.lineWidth=v.border||4;ctx.strokeRect(r.x,r.y,r.w,r.h)}}};
+drawPaper=function(canvas,editing=false){if(!canvas)return;const b=page().board;let remembered=[];for(const pn of b.panels){if(boardMode==='text'||boardMode==='art'){remembered.push([pn,pn.figures,pn.scene,pn.caption,pn.bubble]);if(boardMode==='text'){pn.figures=[];pn.scene=''}else{pn.bubble='';pn.caption=''}}}try{basePaper(canvas,editing&&boardMode==='normal')}finally{for(const [pn,figs,s,c,b]of remembered){pn.figures=figs;pn.scene=s;pn.caption=c;pn.bubble=b}}
+ if(editing&&boardMode==='normal'&&boardPanelTab==='panels'&&!v2pn().locked){
+ const ctx=canvas.getContext('2d');ctx.save();ctx.lineWidth=3;ctx.strokeStyle='#2454dc';ctx.fillStyle='#fff';
+ shapeHandles(panel(),rectFor(panelIndex)).forEach(([x,y],i)=>{ctx.beginPath();if(i<4)ctx.arc(x,y,10,0,2*Math.PI);else ctx.rect(x-7,y-7,14,14);ctx.fill();ctx.stroke()});ctx.restore()}
+};
+function drawPanelExtras(ctx,pn,i,r,canvas,editing){
+ const v=pn.v2||extraPanel(pn);
+ if(v.replacement&&boardMode!=='text'){let im=replacementImage(v.replacement,canvas,editing);if(im){ctx.fillStyle='#fff';ctx.fillRect(r.x,r.y,r.w,r.h);const q=Math.max(r.w/im.width,r.h/im.height);ctx.drawImage(im,r.x+(r.w-im.width*q)/2,r.y+(r.h-im.height*q)/2,im.width*q,im.height*q)}}if(boardMode!=='text'){for(const o of v.parts)drawPart(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);for(const o of v.effects)drawEffect(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id)}if(boardMode!=='art')for(const o of v.bubbles)drawBubble(ctx,o,r,editing&&i===panelIndex&&selectedOverlay===o.id);
+}
 function xRange(label,key,value,min,max,step=.01){return '<label class="range-row"><span>'+esc(label)+'</span><input type="range" data-boardfield="'+esc(key)+'" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'"><output>'+Number(value).toFixed(step===1?0:2)+'</output></label>'}
 function boardObjects(){const v=v2pn();return [...v.bubbles.map(x=>({...x,kind:'bubble',label:x.text||'吹き出し'})),...v.parts.map(x=>({...x,kind:'part',label:x.kind})),...v.effects.map(x=>({...x,kind:'effect',label:x.text}))]}
 function findOverlay(){const pn=v2pn();for(const [kind,ar]of [['bubble',pn.bubbles],['part',pn.parts],['effect',pn.effects]]){const x=ar.find(x=>x.id===selectedOverlay);if(x)return {kind,x,ar}}return null}
@@ -42,20 +110,27 @@ else extra='<label class="field">描き文字<input data-boardfield="object.text
 return '<div class="stack">'+extra+xRange('左右','object.x',x.x,.02,.98)+xRange('上下','object.y',x.y,.02,.98)+'<div class="actions">'+vb('複製','duplicateOverlay')+vb('削除','deleteOverlay','','danger')+'</div></div>'}
 function enhanceBoard(){const a=$('.board-grid .inspector'),f=figure(),rects=boardRects(),r=rects[panelIndex],pn=v2pn(),pg=page();if(!a||!pn)return;const tool=section('ネーム制作ツール','<div class="x-pillnav">'+[['objects','要素'],['panels','コマ'],['page','ページ'],['review','検品・出力']].map(([k,n])=>vb(n,'boardTool','data-kind="'+k+'"',boardPanelTab===k?'primary':'secondary')).join('')+'</div>'+(
 boardPanelTab==='objects'?'<div class="stack"><div class="actions">'+vb('＋ 吹き出し','addBubble','','primary')+vb('＋ パーツ','addPart')+vb('＋ 擬音','addEffect')+'</div><div class="figure-list">'+boardObjects().map(o=>vb(esc(o.label.slice(0,12)),'selectOverlay',xid(o.id),selectedOverlay===o.id?'primary':'secondary')).join('')+'</div>'+objectInspector()+(f?'<div class="hr"></div><h3>人物の向き</h3><label class="field">向き<select data-boardfield="figure.facing">'+['正面','斜め前','横','斜め後ろ','後ろ'].map(k=>'<option '+(k===f.v2.facing?'selected':'')+'>'+k+'</option>').join('')+'</select></label>'+xRange('体幅','figure.body',f.v2.body,.6,1.7,.05):'')+'</div>':
-boardPanelTab==='panels'?'<div class="stack"><div class="actions">'+vb('横に分割','splitHorizontal')+vb('縦に分割','splitVertical')+vb('コマを追加','addFreePanel')+vb('削除','deletePanel','','danger')+vb('統合','mergePanel')+'</div>'+xRange('X位置','rect.0',r[0],0,.95)+xRange('Y位置','rect.1',r[1],0,.95)+xRange('幅','rect.2',r[2],.04,1)+xRange('高さ','rect.3',r[3],.04,1)+xRange('枠線','panel.border',pn.border,0,15,1)+'<div class="actions">'+vb('画像でコマを貼替','replacePanel')+vb('貼替解除','clearPanel')+'</div></div>':
+boardPanelTab==='panels'?'<div class="stack"><p class="muted">丸をドラッグして角を、四角をドラッグして辺を調整します。</p><label class="field">コマの背景<select data-boardfield="panel.backdrop">'+Object.entries(backdrops).map(([k,n])=>'<option value="'+k+'" '+(pn.backdrop===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="actions">'+vb('長方形に戻す','resetQuad',pn.locked?'disabled':'')+vb(pn.locked?'固定解除':'コマ位置を固定','lockPanel')+vb(pn.overflow?'枠内に収める':'枠外表示を許可','overflowPanel')+vb(pn.border?'枠を消す':'枠を表示','borderPanel')+'</div><div class="actions">'+vb('横に分割','splitHorizontal')+vb('縦に分割','splitVertical')+vb('コマを追加','addFreePanel')+vb('削除','deletePanel','','danger')+vb('統合','mergePanel')+'</div>'+xRange('X位置','rect.0',r[0],0,.95)+xRange('Y位置','rect.1',r[1],0,.95)+xRange('幅','rect.2',r[2],.04,1)+xRange('高さ','rect.3',r[3],.04,1)+xRange('枠線','panel.border',pn.border,0,15,1)+'<div class="actions">'+vb('画像でコマを貼替','replacePanel')+vb('貼替解除','clearPanel')+'</div></div>':
 boardPanelTab==='page'?'<div class="stack"><div class="actions">'+vb('前のページ','prevPage')+vb('次のページ','nextPage')+vb('ページ追加','addBoardPage')+vb('ページ複製','duplicateBoardPage')+vb('前へ移動','movePageUp')+vb('後へ移動','movePageDown')+'</div><p class="muted">'+esc(pg.title)+'</p>'+vb('ページの設定JSON','pageBoardExport')+vb('ページ設定の取込','pageBoardImport')+'</div>':
-'<div class="stack"><div class="actions">'+[['normal','通常'],['text','セリフだけ'],['art','絵だけ']].map(([k,n])=>vb(n,'reviewMode','data-kind="'+k+'"',boardMode===k?'primary':'secondary')).join('')+'</div>'+vb('縮小ページ一覧','thumbnailReview')+vb('構造チェック','reviewChecks')+vb('テキストネーム雛形','copyNameTemplate')+vb('作画用ZIP出力','artZip','','primary')+vb('採用候補へ登録','sendBoardVersion')+'</div>'),'');a.insertAdjacentHTML('afterbegin',tool);const toolbar=$('.board-toolbar .actions');toolbar?.insertAdjacentHTML('beforeend',vb('やり直し','redoBoard',redoStack.length?'':'disabled'));if(boardMode!=='normal')drawPaper(X('paper'),false);attachOverlay();}
+'<div class="stack"><div class="actions">'+[['normal','通常'],['text','セリフだけ'],['art','絵だけ']].map(([k,n])=>vb(n,'reviewMode','data-kind="'+k+'"',boardMode===k?'primary':'secondary')).join('')+'</div>'+vb('縮小ページ一覧','thumbnailReview')+vb('構造チェック','reviewChecks')+vb('テキストネーム雛形','copyNameTemplate')+vb('作画用ZIP出力','artZip','','primary')+vb('採用候補へ登録','sendBoardVersion')+'</div>'),'');a.insertAdjacentHTML('afterbegin',tool);const toolbar=$('.board-toolbar .actions');toolbar?.insertAdjacentHTML('beforeend',vb('やり直し','redoBoard',redoStack.length?'':'disabled'));if(boardMode!=='normal')drawPaper(X('paper'),false);attachShape(X('paper'));attachOverlay();if(pn.locked)for(const input of a.querySelectorAll('[data-boardfield^="rect."]'))input.disabled=true;
+if(pg.board.panels.some(x=>x.v2.locked))for(const button of a.querySelectorAll('[data-action="layout"]'))button.disabled=true;
+const bg=a.querySelector('[data-boardfield="panel.backdrop"]');if(bg)bg.addEventListener('input',pushUndo)}
 function attachOverlay(){const cv=X('paper');if(!cv)return;const point=e=>{let r=cv.getBoundingClientRect();return[(e.clientX-r.left)*PW/r.width,(e.clientY-r.top)*PH/r.height]};
-cv.addEventListener('pointerdown',e=>{if(boardMode!=='normal')return;let [x,y]=point(e),b=page().board,i=b.panels.findIndex((_,i)=>{let r=rectFor(i,b);return x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h});if(i<0)return;const pn=b.panels[i].v2,r=rectFor(i,b);if(!pn)return;let ox=(x-r.x)/r.w,oy=(y-r.y)/r.h;let found=[...pn.bubbles,...pn.parts,...pn.effects].reverse().find(o=>Math.abs(o.x-ox)<(o.w?o.w*.5:.08)&&Math.abs(o.y-oy)<(o.h?o.h*.5:.10));if(!found||selectedOverlay!==found.id)return;e.stopImmediatePropagation();e.preventDefault();panelIndex=i;pushUndo();overlayDrag={o:found,r,pointer:e.pointerId};cv.setPointerCapture(e.pointerId)},true);
+cv.addEventListener('pointerdown',e=>{if(boardMode!=='normal')return;let [x,y]=point(e),b=page().board,i=b.panels.findIndex((_,i)=>{let r=rectFor(i,b);return inPanel(b.panels[i],r,x,y)});if(i<0)return;const pn=b.panels[i].v2,r=rectFor(i,b);if(!pn)return;let ox=(x-r.x)/r.w,oy=(y-r.y)/r.h;let found=[...pn.bubbles,...pn.parts,...pn.effects].reverse().find(o=>Math.abs(o.x-ox)<(o.w?o.w*.5:.08)&&Math.abs(o.y-oy)<(o.h?o.h*.5:.10));if(!found||selectedOverlay!==found.id)return;e.stopImmediatePropagation();e.preventDefault();panelIndex=i;pushUndo();overlayDrag={o:found,r,pointer:e.pointerId};cv.setPointerCapture(e.pointerId)},true);
 cv.addEventListener('pointermove',e=>{if(!overlayDrag||e.pointerId!==overlayDrag.pointer)return;e.stopImmediatePropagation();let[x,y]=point(e),d=overlayDrag;d.o.x=clamp((x-d.r.x)/d.r.w,.02,.98);d.o.y=clamp((y-d.r.y)/d.r.h,.02,.98);drawPaper(cv,true)},true);
 cv.addEventListener('pointerup',e=>{if(!overlayDrag)return;e.stopImmediatePropagation();overlayDrag=null;done()},true)}
 function makeBubble(text,speaker,shape='round'){return{id:id(),text,speaker,shape,x:.65,y:.24,w:.36,h:.28,size:16,vertical:true,flip:false,tail:shape==='round'}}
 function makePart(kind,characterId){return{id:id(),kind,characterId,x:.5,y:.5,scale:.8,rotation:0,flip:false}}
 function templateName(pg=page()){return '# '+pg.title+'\n場所・時間：\n\n'+pg.board.panels.map((pn,i)=>'## コマ '+(i+1)+'\n状況：'+pn.scene+'\n表情・しぐさ・目線：\n'+(pn.bubble?'セリフ：'+pn.bubble+'\n':'')+(pn.v2?.bubbles||[]).map(b=>'セリフ（'+(project().characters.find(c=>c.id===b.speaker)?.name||'ナレーション')+'）「'+b.text+'」').join('\n')+'\n小道具・音・演出：'+(pn.v2?.effects||[]).map(o=>o.text).join('、')).join('\n\n')}
-function supplement(pg=page()){const p=project();return '# 画像ネーム補助資料\n\nキャラクターID\n'+p.characters.map((c,i)=>String.fromCharCode(65+i%26)+' '+c.name+'：'+(c.v2.fields['維持する特徴']?.value||c.appearance)).join('\n')+'\n\n'+pg.board.panels.map((pn,i)=>'コマ '+(i+1)+'\n人物：'+pn.figures.map(f=>p.characters.find(c=>c.id===f.characterId)?.name||'未設定').join('、')+'\n吹き出し：'+(pn.v2?.bubbles||[]).map(b=>(p.characters.find(c=>c.id===b.speaker)?.name||'語り')+'／位置 '+Math.round(b.x*100)+','+Math.round(b.y*100)+'／'+b.text).join('\n')+'\nパーツ：'+(pn.v2?.parts||[]).map(x=>x.kind).join('、')).join('\n\n')}
+function supplement(pg=page()){const p=project();return '# 画像ネーム補助資料\n\nキャラクターID\n'+p.characters.map((c,i)=>String.fromCharCode(65+i%26)+' '+c.name+'：'+(c.v2.fields['維持する特徴']?.value||c.appearance)).join('\n')+'\n\n'+pg.board.panels.map((pn,i)=>'コマ '+(i+1)+'\n背景：'+backdrops[pn.v2?.backdrop||'auto']+'／'+(pn.v2?.border===0?'枠なし':'枠あり')+'\n人物：'+pn.figures.map(f=>p.characters.find(c=>c.id===f.characterId)?.name||'未設定').join('、')+'\n吹き出し：'+(pn.v2?.bubbles||[]).map(b=>(p.characters.find(c=>c.id===b.speaker)?.name||'語り')+'／位置 '+Math.round(b.x*100)+','+Math.round(b.y*100)+'／'+b.text).join('\n')+'\nパーツ：'+(pn.v2?.parts||[]).map(x=>x.kind).join('、')).join('\n\n')}
 async function makeArtZip(){const old=boardMode;boardMode='normal';const canvas=document.createElement('canvas');canvas.width=PW;canvas.height=PH;drawPaper(canvas,false);const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));boardMode=old;if(!blob){toast('画像書き出しに失敗しました');return}const files={'画像ネーム.png':new Uint8Array(await blob.arrayBuffer()),'テキストネーム.md':templateName(),'補助情報.md':supplement(),'作画指示.md':buildPrompt()+'\n\n'+supplement(),'ページデータ.json':JSON.stringify({format:'ichigoro-board-page',page:page()})};for(const c of project().characters){for(const [i,img]of c.refs.entries()){const raw=img.split(',')[1];if(raw)files['参照_'+fileName(c.name)+'_'+(i+1)+'.'+imageExt(img)]=Uint8Array.from(atob(raw),x=>x.charCodeAt(0))}}download(fileName(project().name)+'_'+fileName(page().title)+'_作画資料.zip',zipStore(files),'application/zip');toast('作画資料ZIPを保存しました')}
 async function boardAction(e){const a=e.dataset.v2,kind=e.dataset.kind,k=e.dataset.xid,pg=page(),b=pg.board,pn=v2pn(),v=pg.v2,found=findOverlay();
+if(['splitHorizontal','splitVertical','deletePanel','mergePanel'].includes(a)&&pn.locked){toast('先にコマの固定を解除してください');return false}
 switch(a){
+case'resetQuad':if(pn.locked)return false;pushUndo();pn.corners=null;break;
+case'lockPanel':pushUndo();pn.locked=!pn.locked;break;
+case'overflowPanel':pushUndo();pn.overflow=!pn.overflow;break;
+case'borderPanel':pushUndo();pn.border=pn.border?0:3;break;
 case'boardTool':boardPanelTab=kind;render();return false;
 case'reviewMode':boardMode=kind;render();return false;
 case'addBubble':{const r=await dialog('吹き出しを配置','<label class="field">文字<textarea name="text" required></textarea></label><label class="field">話者<select name="speaker"><option value="">語り</option>'+charOptions('')+'</select></label><label class="field">形<select name="shape">'+Object.entries(SHAPES).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')+'</select></label>');if(!r)return false;pushUndo();const x=makeBubble(r.text,r.speaker,r.shape);pn.bubbles.push(x);selectedOverlay=x.id;break}
@@ -65,10 +140,10 @@ case'selectOverlay':selectedOverlay=k;render();return false;
 case'toggleVertical':case'toggleTail':case'flipOverlay':if(!found)return false;pushUndo();const prop=a==='toggleVertical'?'vertical':a==='toggleTail'?'tail':'flip';found.x[prop]=!found.x[prop];break;
 case'duplicateOverlay':if(!found)return false;pushUndo();let z=clone(found.x);z.id=id();z.x=clamp(z.x+.08,.02,.98);found.ar.push(z);selectedOverlay=z.id;break;
 case'deleteOverlay':if(!found)return false;pushUndo();found.ar.splice(found.ar.indexOf(found.x),1);selectedOverlay='';break;
-case'splitHorizontal':case'splitVertical':{let rs=boardRects(),r=rs[panelIndex];if(rs.length>=40)return false;const horizontal=a==='splitHorizontal';if((horizontal?r[2]:r[3])<.13){toast('分割にはコマが小さすぎます');return false}pushUndo();let a1=r.slice(),b1=r.slice();if(horizontal){a1[2]=(r[2]-.012)/2;b1[0]=r[0]+a1[2]+.012;b1[2]=a1[2]}else{a1[3]=(r[3]-.012)/2;b1[1]=r[1]+a1[3]+.012;b1[3]=a1[3]}rs.splice(panelIndex,1,...(horizontal?[b1,a1]:[a1,b1]));b.panels.splice(panelIndex+1,0,makePanel());setRects(rs);selectedOverlay='';break}
+case'splitHorizontal':case'splitVertical':{let rs=boardRects(),r=rs[panelIndex];if(rs.length>=40)return false;const horizontal=a==='splitHorizontal';if((horizontal?r[2]:r[3])<.13){toast('分割にはコマが小さすぎます');return false}pushUndo();let a1=r.slice(),b1=r.slice();if(horizontal){a1[2]=(r[2]-.012)/2;b1[0]=r[0]+a1[2]+.012;b1[2]=a1[2]}else{a1[3]=(r[3]-.012)/2;b1[1]=r[1]+a1[3]+.012;b1[3]=a1[3]}rs.splice(panelIndex,1,...(horizontal?[b1,a1]:[a1,b1]));const next=makePanel();splitContent(b.panels[panelIndex],next,horizontal?'x':'y',r,rs.slice(panelIndex,panelIndex+2));b.panels.splice(panelIndex+1,0,next);setRects(rs);selectedOverlay='';break}
 case'addFreePanel':{let rs=boardRects();if(rs.length>=40)return false;pushUndo();rs.push([.10,.10,.36,.30]);b.panels.push(makePanel());setRects(rs);panelIndex=rs.length-1;selectedOverlay='';break}
 case'deletePanel':{if(b.panels.length<2)return false;if(!await confirmDelete('コマを削除しますか？'))return false;pushUndo();let rs=boardRects();rs.splice(panelIndex,1);b.panels.splice(panelIndex,1);setRects(rs);panelIndex=clamp(panelIndex,0,rs.length-1);break}
-case'mergePanel':{if(b.panels.length<2)return false;let rs=boardRects(),i=panelIndex,j=i+1<rs.length?i+1:i-1;if(!await confirmDelete('隣のコマと統合しますか？ 取り消しできます。'))return false;pushUndo();const aa=rs[i],bb=rs[j],x=Math.min(aa[0],bb[0]),y=Math.min(aa[1],bb[1]),rr=Math.max(aa[0]+aa[2],bb[0]+bb[2]),bot=Math.max(aa[1]+aa[3],bb[1]+bb[3]);const pa=b.panels[i],pb=b.panels[j];pa.figures.push(...pb.figures);pa.scene=[pa.scene,pb.scene].filter(Boolean).join(' / ');for(const key of ['bubbles','parts','effects'])pa.v2[key].push(...pb.v2[key]);rs[i]=[x,y,rr-x,bot-y];rs.splice(j,1);b.panels.splice(j,1);setRects(rs);panelIndex=i>j?i-1:i;break}
+case'mergePanel':{if(b.panels.length<2)return false;let rs=boardRects(),i=panelIndex,j=i+1<rs.length?i+1:i-1;if(b.panels[j].v2.locked){toast('隣のコマが固定されています');return false}if(!await confirmDelete('隣のコマと統合しますか？ 取り消しできます。'))return false;pushUndo();const aa=rs[i],bb=rs[j],x=Math.min(aa[0],bb[0]),y=Math.min(aa[1],bb[1]),rr=Math.max(aa[0]+aa[2],bb[0]+bb[2]),bot=Math.max(aa[1]+aa[3],bb[1]+bb[3]);const pa=b.panels[i],pb=b.panels[j];pa.figures.push(...pb.figures);pa.scene=[pa.scene,pb.scene].filter(Boolean).join(' / ');for(const key of ['bubbles','parts','effects'])pa.v2[key].push(...pb.v2[key]);rs[i]=[x,y,rr-x,bot-y];rs.splice(j,1);b.panels.splice(j,1);setRects(rs);panelIndex=i>j?i-1:i;break}
 case'replacePanel':{const [f]=await filePick('image/jpeg,image/png,image/webp');if(!f)return false;pushUndo();pn.replacement=await resizeImage(f);break}
 case'clearPanel':pushUndo();pn.replacement='';break;
 case'redoBoard':if(!redoStack.length)return false;undoBoard.push(clone(b));pg.board=redoStack.pop();panelIndex=clamp(panelIndex,0,pg.board.panels.length-1);selectedOverlay='';break;
