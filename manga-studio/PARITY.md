@@ -329,3 +329,11 @@ Original new71, assemble71 and build71b showed work/episode/page validation, des
 
 ## Production request text exchange
 Using save71 and save72 in the original settings showed a draft instruction, and separate editedText and sentText with status sent after clipboard write. Clipboard was simulated, no external AI contacted. Added optional export for supported ordinary briefs, off by default. Copy from history records the latest successful copy separately from edits. Original listed the Studio item under the expected episode, page, type and AI (round72). Returned file retained first copied text and distinct second revision, also verified after Studio import and reload (reverse72). Full original history with per-source toggles, refVersions and reply linkage not transferred. Instructions without full text remain marked as such. Review requests stay Studio-local.
+
+
+
+
+
+
+## Reply routing from production history
+Pasted plain synthetic text directly into original (paste73) and two blocks marked pages 1 and 2 (paste73b). Original export73 showed both candidate texts in consideration on page 1 with declared source Gemini, and two filed source records. Studio verifies request/work/episode/type and page range, previews destinations, warns on changed bases and supports either matching this behavior (direct73) or splitting by explicit page (stage73). Wrong work, duplicate submission, plain input, original adoption and reload were exercised. Stores a combined inbox record. Direct registration covers story, text and image prompt, not arbitrary AI schemas. Native source IDs, per-block decision extraction, external clipboard reading and migrated request header reconciliation remain outside this test. Full regression ran on a separate copy; app and test files matched byte-for-byte before release.

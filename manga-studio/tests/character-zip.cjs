@@ -1418,6 +1418,30 @@ assert.deepEqual(await p.evaluate(async encoded=>{
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS brief exchange, opt-in, copied text and independent revision',f72)
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';const ch=makeChapter('第一夜'),pg=ch.pages[0],q=makePage('2ページ');ch.pages.push(q);z.chapters=[ch];ch.v2=extraChapter(ch);pg.v2=extraPage(pg);q.v2=extraPage(q);q.dialogue='まだ下書き';
+ const proposal=(type,t,image='')=>createRecord(t,t,{type,source:'検証',image});
+ const story=proposal('plot','灯台が光る');ch.v2.plot=[story];ch.v2.adopted=story.id;
+ const img=practiceArt();pg.v2.versions=[proposal('text','旧稿'),proposal('text','新稿'),proposal('image','絵',img),proposal('final','完成',img)];
+ for(const a of pg.v2.versions)recordAdoption(pg,ch,a.type,a.id,'正式採用');
+ pg.dialogue='編集中の台詞';z.v2.memory=[createRecord('未承認','非公開メモ')];save();location.hash='requests'
+});
+await p.waitForSelector('[data-v2=requestNew]');await click('[data-v2=requestNew]');await p.select('#briefType','textname');await p.select('dialog select[name=source]','ChatGPT');await click('dialog button[value=ok]');await p.waitForSelector('#briefBody');
+assert.deepEqual(await p.$eval('#briefBody',x=>['新稿','灯台が光る','kind: textname','page: 1','sourceAI: ChatGPT','baseVersionId: ms_','非公開メモ','編集中の台詞','まだ下書き','旧稿'].map(t=>x.value.includes(t))),[true,true,true,true,true,true,false,false,false,false]);
+await click('dialog button[value=ok]');await p.waitForSelector('[data-v2=briefAnswer]');
+const open73=async()=>{await click('[data-v2=briefAnswer]');await p.waitForSelector('#briefAnswer')};
+const fill73=async s=>p.$eval('#briefAnswer',(x,t)=>{x.value=t;x.dispatchEvent(new Event('input'));return x.closest('dialog').querySelector('button[value=ok]').disabled},s);
+const hdr73=await p.evaluate(()=>{const r=project().v2.requests[0];return briefHeader(project(),chapter(),page(),r.type,'Gemini',r.id)});
+const msg73=hdr73+'\n候補Aの台詞\n'+hdr73.replace('page: 1','page: 2')+'\n候補Bの台詞';
+await open73();assert.equal(await fill73(msg73.replace('workId: work_','workId: wrong_')),true);assert.equal(await fill73(msg73),false);await click('dialog button[value=ok]');await p.select('dialog select[name=route]','each');await click('dialog button[value=ok]');await click('dialog button[value=ok]');
+await p.waitForFunction(()=>project().v2.requests[0].status==='回答あり');await p.reload();await p.waitForSelector('[data-v2=briefAnswer]');
+assert.deepEqual(await p.evaluate(()=>[...chapter().pages.map(x=>x.v2.versions[0].text),page().v2.versions.find(x=>x.id===page().v2.adopted.text).text,project().v2.inbox[0].status]),['候補Aの台詞','候補Bの台詞','新稿','registered']);
+await open73();assert.equal(await fill73(msg73),true);assert.equal(await fill73('見出しなしの案'),false);await click('dialog button[value=ok]');await click('dialog button[value=ok]');assert.equal(await p.evaluate(()=>page().v2.versions[0].text),'見出しなしの案');
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS reply routing, headers, duplicate, wrong work, split, plain, adoption unchanged')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

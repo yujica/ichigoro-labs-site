@@ -423,7 +423,65 @@ async function composeBrief(old){
  else p.v2.requests.unshift(createRecord(title,r.text,{...r,id:key,type:kind,chapterId:ch?.id||'',pageId:pg?.id||'',status:'下書き'}));
  if(await flush()){render();toast(p.name+'に依頼を保存しました')}else render()
 }
-function renderRequests(){let a=v2p().requests;xPage('story','requests','AI制作依頼','正式版・人物設定・制作ルール・伏線・決定事項をまとめた依頼資料を準備します。',section('依頼の履歴','<div class="stack">'+(a.map(x=>cardRecord(x,(x.sentText?vb('前回の受け渡し文','briefSent',xid(x.id)):'')+(Object.hasOwn(briefTypes,x.type)&&!Object.values(reviewKinds).includes(x.type)?vb('依頼を編集','briefEdit',xid(x.id)):'')+vb('全文をコピー','copyRecord',xkind('requests')+' '+xid(x.id),'primary')+vb('Markdownで保存','requestMD',xid(x.id))+vb('ごみ箱','trashRecord',xkind('requests')+' '+xid(x.id),'danger'))).join('')||'<div class="empty">まだ依頼はありません。</div>')+'</div>',vb('＋ 新しい依頼','requestNew','','primary')+vb('現在の編集内容で依頼','requestLegacy')))}
+
+function parseBriefAnswers(p,r,raw,source,force=false){
+ const ch=p.chapters.find(x=>x.id===r.chapterId),type=({story:'plot',textname:'text',imagename:'image'})[r.type];
+ if(!type||!ch)throw Error('対象の話を確認してください');
+ const input=raw.trim().replace(/\r\n?/g,'\n'),out=[];
+ if(!input||input.length>30000)throw Error('回答は1〜30,000字で入力してください');
+ const blocks=input.split(/\n(?=---[ \t]*\n(?:schemaVersion|requestId|workId):)/);
+ for(const block of blocks){
+  let text=block.trim(),meta=Object.create(null);
+  if(text.startsWith('---')){
+   const h=text.match(/^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/);
+   if(!h)throw Error('回答の見出しが不完全です');
+   for(const line of h[1].split('\n')){
+    const n=line.indexOf(':'),key=line.slice(0,n).trim();
+    if(n<1||Object.hasOwn(meta,key))throw Error('見出しの項目を確認してください');
+    meta[key]=line.slice(n+1).trim()
+   }
+   if(meta.schemaVersion!=='1'||meta.requestId!=='req_'+r.id||meta.workId!=='work_'+p.id||meta.episodeId!=='ep_'+ch.id||meta.kind!==r.type)throw Error('依頼・作品・話・種類が一致しません。受信箱で確認してください');
+   text=text.slice(h[0].length).trim()
+  }
+
+  const pg=type==='plot'?null:!force&&meta.page!==undefined?ch.pages[Number(meta.page)-1]:ch.pages.find(x=>x.id===r.pageId);
+  if(type!=='plot'&&(!pg||meta.page!==undefined&&!/^[1-9]\d*$/.test(meta.page)))throw Error('対象ページが見つかりません');
+  if(!text||/^---[ \t]*\n(?:schemaVersion|requestId|workId):/m.test(text))throw Error('回答の本文と見出しを確認してください');
+  const list=pg?pg.v2.versions:ch.v2.plot,current=pg?pg.v2.adopted[type]:ch.v2.adopted;
+  if(list.some(x=>x.text===text&&(!pg||x.type===type))||out.some(x=>x.list===list&&x.text===text))throw Error('同じ候補があるため追加を中止しました');
+  if(list.length+out.filter(x=>x.list===list).length>=(pg?1000:300))throw Error('候補の上限に達しています');
+  const author=textLimit(meta.sourceAI||source||r.source||'その他',100);
+  const target=ch.title+(pg?' / '+(ch.pages.indexOf(pg)+1)+'ページ':'')+' / '+VTYPE[type];
+  out.push({list,pg,text,type,target,author,base:current,changed:!!meta.baseVersionId&&meta.baseVersionId!=='ms_'+current,other:!!pg&&r.pageId!==pg.id})
+ }
+ return out
+}
+
+async function answerBrief(r){
+ if(!r)return;
+ const p=project(),ch=p.chapters.find(x=>x.id===r.chapterId);
+ const r1=await dialog('回答を候補にする','<p>'+esc(r.title)+'</p><label class="field">回答元<input name="source" maxlength="100" value="'+esc(r.source)+'" list="briefSources"></label><datalist id="briefSources">'+['ChatGPT','Gemini','Claude','Codex','Claude Code','その他'].map(m=>'<option value="'+m+'"></option>').join('')+'</datalist><label class="field">回答を貼り付け<textarea id="briefAnswer" name="text" rows="10" required maxlength="30000"></textarea></label><p>見出しのない回答は依頼した場所に追加します。複数ページの場合はページごとに見出しを付けてください。</p><small id="answerError" role="alert"></small>',d=>{
+  prepareMerge(d);const ok=d.querySelector('button[value=ok]'),body=X('briefAnswer');
+  ok.textContent='追加先を確認';
+  body.oninput=()=>{try{parseBriefAnswers(p,r,body.value,'');ok.disabled=false;X('answerError').textContent=''}catch(e){ok.disabled=true;X('answerError').textContent=e.message}};ok.disabled=true
+ });
+ if(!r1)return;
+ let rows=parseBriefAnswers(p,r,r1.text,r1.source);
+ if(rows.some(x=>x.other)&&ch.pages.some(x=>x.id===r.pageId)){
+  const where=await dialog('複数の追加先','<p>回答のページ指定が依頼先と異なります。</p><label class="field">追加する場所<select name="route"><option value="target">すべて依頼したページの候補にする</option><option value="each">回答に書かれたページごとに分ける</option></select></label>',prepareMerge);
+  if(!where)return;
+  if(where.route==='target')try{rows=parseBriefAnswers(p,r,r1.text,r1.source,true)}catch(e){return toast(e.message)}
+ }
+
+ if(p.v2.inbox.length>=1000)return toast('受信箱の上限に達しています');
+ if(!await dialog('候補を追加（'+rows.length+'件）','<p>正式版は変わりません。</p>'+rows.map(z=>'<article class="candidate"><strong>'+esc(z.target)+' ・ '+esc(z.author)+'</strong>'+(z.other?'<p>依頼したページとは別のページです。</p>':'')+(z.changed?'<p>現在の採用版と参照版が違います。</p>':'')+'<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(z.text)+'</p></article>').join(''),prepareMerge))return;
+ const record=createRecord(r.title,r1.text,{source:r1.source,chapterId:ch.id,pageId:r.pageId,status:'registered',from:r.id});
+ for(const z of rows)z.list.unshift(createRecord(z.target,z.text,{source:z.author,type:z.type,from:record.id}));
+ p.v2.inbox.unshift(record);const prior=r.status;r.status='回答あり';
+ if(!await flush()){r.status=prior;p.v2.inbox=p.v2.inbox.filter(z=>z!==record);for(const z of rows){const i=z.list.findIndex(x=>x.from===record.id);if(i>=0)z.list.splice(i,1)}return toast('保存できなかったため取り消しました')}
+ render();toast(rows.length+'件の候補を登録しました')
+}
+function renderRequests(){let a=v2p().requests;xPage('story','requests','AI制作依頼','正式版・人物設定・制作ルール・伏線・決定事項をまとめた依頼資料を準備します。',section('依頼の履歴','<div class="stack">'+(a.map(x=>cardRecord(x,(['story','textname','imagename'].includes(x.type)&&x.chapterId?vb('回答を登録','briefAnswer',xid(x.id)):'')+(x.sentText?vb('前回の受け渡し文','briefSent',xid(x.id)):'')+(Object.hasOwn(briefTypes,x.type)&&!Object.values(reviewKinds).includes(x.type)?vb('依頼を編集','briefEdit',xid(x.id)):'')+vb('全文をコピー','copyRecord',xkind('requests')+' '+xid(x.id),'primary')+vb('Markdownで保存','requestMD',xid(x.id))+vb('ごみ箱','trashRecord',xkind('requests')+' '+xid(x.id),'danger'))).join('')||'<div class="empty">まだ依頼はありません。</div>')+'</div>',vb('＋ 新しい依頼','requestNew','','primary')+vb('現在の編集内容で依頼','requestLegacy')))}
 function renderSettings(){const v=state.v2;xPage('cast','settings','設定・バックアップ','作品データは端末内に保存します。ZIPで画像・版・履歴をまとめて保管してください。','<div class="stack">'+section('データの保護','<p>最終バックアップ：'+dateLabel(v.backupAt)+'</p><div class="actions">'+vb('画像込みZIPを保存','zipBackup','','primary')+vb('ZIP／JSONから復元','zipRestore')+vb('保存領域を点検','storageCheck')+vb('永続保存を依頼','persistStorage')+'</div>')+section('設定データの交換','<div class="actions">'+vb('横型CSV（1人1行）','wideCsv')+vb('縦型CSV（状態付き）','csvCast')+vb('人物設定をテキスト出力','textCast')+vb('CSV/TXTを取り込む','importCast')+vb('人物ZIPを追加（CHARACTER BASE対応）','importCharZip')+vb('作品の人物資料をCHARACTER BASE用に書き出す','nativeProject')+vb('コマ割りJSONを開く（MANGA BLOCKING対応）','openEditable')+vb('作品ZIPを追加（MANGA MASTER BASE対応）','importMaster')+vb('原稿ZIPから人物設定の写しを追加','pickMasterSnapshot')+vb('原稿ZIPを書き出す（MANGA MASTER BASE対応）','nativeMaster')+vb('作品単位の保存','projectExport')+vb('作品を受け取る','projectImport')+'</div>')+section('表示・制作ルール','<div class="stack">'+xselect('配色','settings.theme',v.theme,['system','light','dark'])+xfield('全作品共通の制作ルール','settings.commonRules',v.commonRules)+'</div>')+ruleSection(v.sharedRules,'sharedRules')+section('カテゴリー・独自項目','<div class="actions">'+vb('素材カテゴリーを追加','addCategory')+vb('独自項目を追加','addField')+'</div><div class="row" style="margin-top:10px">'+v.customCategories.map(c=>'<span class="pill">'+esc(c)+'</span>').join('')+'</div>')+section('ごみ箱・一時保管','<div class="stack">'+(v.trash.map(x=>cardRecord({title:x.title,text:x.kind,created:x.created},vb('元に戻す','restoreTrash',xid(x.id),'primary')+vb('完全に削除','deleteTrash',xid(x.id),'danger'))).join('')||'<div class="empty">一時保管は空です。</div>')+'</div>')+section('使い方','<div class="x-guide"><ol><li>キャラクター：詳細設定と参照資料を登録。</li><li>ストーリー：AI案を取り込み、候補を比較して正式版を採用。</li><li>ネーム：コマ・人物・セリフ・擬音を配置し、作画用ZIPを出力。</li><li>外部の作画AIへ渡した後は、完成原稿を候補として読み込み検収・採用。</li></ol></div>'+vb('サンプル作品を追加','addSample'))+'</div>')}
 function getRecords(kind){if(kind==='sharedRules')return state.v2.sharedRules;if(['life','variants','worlds','history','appearances'].includes(kind))return character()?.v2[kind];return v2p()[kind]}
 function findMat(el){const own=el.dataset.owner,k=el.dataset.xid;return materialRecords().find(a=>a.owner===own&&a.id===k)}
@@ -866,6 +924,7 @@ case'inboxAssign':{let x=v.inbox.find(x=>x.id===k);if(!x)return;let r=await dial
 case'inboxReference':{let x=v.inbox.find(x=>x.id===k);if(!x)return;v.library.unshift(createRecord(x.title,x.text,{source:x.source,status:'未整理'}));x.status='reference';break}
 case'inboxArchive':{let x=v.inbox.find(x=>x.id===k);if(x)x.status=x.status==='archived'?'pending':'archived';break}
 case'requestNew':return composeBrief();
+case'briefAnswer':return answerBrief(v.requests.find(x=>x.id===k));
 case'briefSent':{const r=v.requests.find(x=>x.id===k);if(r?.sentText)await dialog('前回の受け渡し文','<p>'+esc(dateLabel(r.sentAt))+' ・ 外部への送信を示すものではありません。</p><textarea readonly rows="14">'+esc(r.sentText)+'</textarea>');return}
 case'briefEdit':{const old=v.requests.find(x=>x.id===k);if(old&&Object.hasOwn(briefTypes,old.type))return composeBrief(old);return}
 case'requestLegacy':{let r=await dialog('新規AI制作依頼','<label class="field">依頼内容<select name="kind"><option>ストーリー案</option><option>テキストネーム</option><option>画像ネームのプロンプト</option><option>コマ割り案</option><option>作画依頼</option><option>整合性レビュー</option><option>修正指示</option></select></label><label class="field">追加の指示<textarea name="task" rows="5"></textarea></label>');if(!r)return;const body=requestText(r.kind,r.task);const ok=await dialog('依頼の全文を確認','<textarea readonly rows="14">'+esc(body)+'</textarea>');if(!ok)return;v.requests.unshift(createRecord(r.kind,body,{type:r.kind,status:'作成済み'}));break}
