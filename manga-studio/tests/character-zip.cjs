@@ -137,6 +137,43 @@ if(native){
  fs.writeFileSync(path.join(out,'studio-editable.json'),JSON.stringify(edited));
  assert.ok(await p.evaluate(()=>{const r=editableFile(),z=readEditable(r);if(z.p.chapters[0].pages[0].board.panels[0].figures[0].v2.outfit!=='緑の上着')return false;r.project.pageOrder.push(r.project.pageOrder[0]);try{readEditable(r);return false}catch{return true}}));
  console.log('PASS editable draft: native import, right-to-left panels, pose, dialogue, speaker, SFX, parts, gaze, outfit, camera, export, reload and malformed file rejection');
+const session28=await p.createCDPSession();
+const show28=async()=>{await p.$eval('#paper',el=>window.scrollBy(0,el.getBoundingClientRect().top-180));await new Promise(r=>setTimeout(r,330))};
+await show28();
+const [x28,y28]=await p.evaluate(()=>{const r=X('paper').getBoundingClientRect();return [r.x+r.width*.52,r.y+r.height*.33]});
+const state28=await p.evaluate(()=>JSON.stringify(page().board));
+const scale28=async()=>p.evaluate(()=>paperView.z);
+await session28.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:x28,y:y28,deltaX:0,deltaY:-80,modifiers:2});
+await p.waitForFunction(()=>paperView.z>1.5,{timeout:3000});
+await click('[data-v2=zoomAll]');assert.equal(await scale28(),1);
+await click('[data-v2=zoomPanel]');assert.ok(await scale28()>1);
+await click('[data-v2=zoomAll]');
+await p.setViewport({width:390,height:844,hasTouch:true,isMobile:true});await p.waitForSelector('#paper');await show28();
+const touch28=(type,coords)=>session28.send('Input.dispatchTouchEvent',{type,touchPoints:coords.map(([x,y],idx)=>({x,y,id:idx+1}))});
+const [cx28,cy28]=await p.evaluate(()=>{const r=X('paper').getBoundingClientRect();return [r.x+r.width*.5,r.y+r.height*.30]});
+await touch28('touchStart',[[cx28-25,cy28],[cx28+25,cy28]]);
+await touch28('touchMove',[[cx28-68,cy28],[cx28+68,cy28]]);
+await touch28('touchEnd',[]);await p.waitForFunction(()=>paperView.z>1.8,{timeout:3500});
+assert.equal(await p.evaluate(()=>JSON.stringify(page().board)),state28);
+assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
+await p.$eval('[data-v2=zoomAll]',e=>e.scrollIntoView({block:'center'}));await delay(300);
+await p.tap('[data-v2=zoomAll]');await delay(180);assert.equal(await scale28(),1);
+await show28();
+const [hx28,hy28,old28]=await p.evaluate(()=>{
+ const f=panel().figures[0],z=clone(f);z.id=id();panel().figures.push(z);drawPaper(X('paper'),true);
+ const r=rectFor(0),box=X('paper').getBoundingClientRect();
+ return [box.x+(r.x+f.x*r.w)*box.width/PW,box.y+(r.y+f.y*r.h)*box.height/PH,f.id]
+});
+await touch28('touchStart',[[hx28,hy28]]);
+await new Promise(r=>setTimeout(r,650));await touch28('touchEnd',[]);
+await p.waitForSelector('dialog[open] [data-v2=layerPick]',{timeout:3000});
+await p.evaluate(()=>[...document.querySelectorAll('[data-v2=layerPick]')].at(-1).click());
+await p.waitForFunction(k=>figureId===k,{timeout:3000},old28);
+assert.equal(await p.evaluate(()=>undoBoard.length),0);
+console.log('PASS zoom Ctrl-wheel, panel fit, 390px pinch, long-press overlapping back selection, board unchanged');
+
+await p.setViewport({width:1440,height:900,hasTouch:false,isMobile:false});await p.waitForSelector('#paper');await p.reload();await p.waitForSelector('#paper');
+
 const move27=async overlay=>{
  await p.$eval('#paper',el=>window.scrollBy(0,el.getBoundingClientRect().top-180));await new Promise(r=>setTimeout(r,320));
  const [sx,sy,tx,ty]=await p.evaluate(overlay=>{

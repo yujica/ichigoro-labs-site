@@ -4,3 +4,10 @@
 /* Keep focused navigation and action controls clear of the sticky header. */
 button,input,textarea,select,a{scroll-margin-block-start:88px}
 @media(max-width:760px){button,input,textarea,select,a{scroll-margin-block-start:184px}}
+
+.paper-window{width:min(100%,560px);overflow:hidden;touch-action:none;background:#c7ced9;box-shadow:0 8px 24px #26344c22}
+.board-stage .paper-window canvas{width:100%;box-shadow:none;transform-origin:0 0}
+.paper-controls{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;width:100%}
+.paper-controls button{min-height:40px;padding:7px 12px}
+.paper-controls output{font-variant-numeric:tabular-nums;min-width:54px;text-align:center}
+.paper-controls [aria-pressed=true]{background:var(--blue);color:white}

@@ -147,3 +147,7 @@ Original: three separate backups for automatic, fixed to left panel, and no pane
 ## Cross-panel dragging
 
 Dragged the pointing figure from upper right to upper left in MANGA BLOCKING 1.50.1. The automatic fixture moved membership, while the pinned fixture retained the right panel. Both ended at (236.738629,574.067176) at scale 1.500333. In Studio, pointer tests repeated the transfer, checked layer count, native and visual scale, undo, redo, reload, and speech balloon movement. Original reopened Studio pinned output, then exported the figure at (236.738658,574.067147), scale 1.500333, still pinned to the right panel. The six-unit coordinate tolerance accommodates rounding of pointer coordinates. Exact placement in gutters and outside the page, and all rotated and overlapping cases remain unverified.
+
+## Zoom and overlapping selection
+
+Inspected the six practice courses by stepping through the public guide (40 steps, not a completion test). Observed the original zoom using Ctrl+wheel, including clamping at 0.05 and 8 canvas units and resetting with the full-page control. Studio uses a viewport transform, pinch/pan, wheel, individual panel fit and long-press selection. Desktop and emulated 390px tests exercise wheel, reset, pinch, overlap selection and verify that view gestures leave page data unchanged. The existing layer commands remain independent. Testing on physical touch hardware and guided practice tracking remain outstanding.
