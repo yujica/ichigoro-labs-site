@@ -199,14 +199,14 @@ async function prepareCharacterArchive(files){
   state.v2.customFields.push(...extra.map(name=>({name,group:'profile'})));p.characters.push(...chosen);hydrate();return chosen.length
  }}
 }
-async function importCharacterArchive(){
- const [f]=await filePick('.zip');if(!f)return;
+async function importCharacterArchive(packet){
+ const [f]=packet?[]:await filePick('.zip');if(!packet&&!f)return;
  try{
-  const plan=await prepareCharacterArchive(await zipRead(f));
+  const plan=await prepareCharacterArchive(packet||await zipRead(f));
   const summary=plan.items.map((c,i)=>'<label class="field">'+esc(c.name)+' ・ 設定 '+Object.keys(c.v2.fields).length+' 件 ・ 派生 '+c.v2.variants.length+' 件 ・ 世界線の差分 '+c.v2.worlds.length+' 件 ・ 年表 '+c.v2.life.length+' 件 ・ 履歴 '+c.v2.history.length+' 件 ・ 画像 '+(c.refs.length+c.v2.materials.length)+' 枚<select name="row'+i+'"><option value="add">新しい人物として追加</option><option value="skip">取り込まない</option></select></label>').join('');
-  const answer=await dialog('人物ZIPの取り込み','<p>選んだ人物を現在の作品に追加します。同名の場合は別名を付けます。既存の人物は変更しません。</p>'+(plan.worldCount?'<p>共通の世界線 '+plan.worldCount+' 件を追加します。同名でも別の世界線になります。</p>':'')+(plan.works?'<label class="field">出演作品 '+plan.works+' 件<select name="includeWorks"><option value="no">出演メモのみ</option><option value="yes">独立した作品も作成（人物はコピー後に同期しません）</option></select></label>':'')+'<p>関係 '+plan.edges+' 件、相関図 '+plan.maps+' 件のうち選択した人物に該当する分を追加します。配置は再計算します。</p>'+summary+(plan.warnings?'<p>対象外の記録・素材が '+plan.warnings+' 件あります。対象外の履歴や関連素材などは移行されません。</p>':'')+(plan.scaled?'<p>大きな画像 '+plan.scaled+' 枚を端末用に圧縮します。</p>':''));
+  const answer=await dialog(packet?'人物設定の取り込み':'人物ZIPの取り込み','<p>選んだ人物を現在の作品に追加します。同名の場合は別名を付けます。既存の人物は変更しません。</p>'+(plan.worldCount?'<p>共通の世界線 '+plan.worldCount+' 件を追加します。同名でも別の世界線になります。</p>':'')+(plan.works?'<label class="field">出演作品 '+plan.works+' 件<select name="includeWorks"><option value="no">出演メモのみ</option><option value="yes">独立した作品も作成（人物はコピー後に同期しません）</option></select></label>':'')+'<p>関係 '+plan.edges+' 件、相関図 '+plan.maps+' 件のうち選択した人物に該当する分を追加します。配置は再計算します。</p>'+summary+(plan.warnings?'<p>対象外の記録・素材が '+plan.warnings+' 件あります。対象外の履歴や関連素材などは移行されません。</p>':'')+(plan.scaled?'<p>大きな画像 '+plan.scaled+' 枚を端末用に圧縮します。</p>':''));
   if(!answer)return;
-  if(await commitCastPlan(plan,answer)){cid=plan.items.find((_,i)=>answer['row'+i]!=='skip').id;render();toast('人物と画像を追加しました')}
+  if(await commitCastPlan(plan,answer)){cid=plan.items.find((_,i)=>answer['row'+i]!=='skip').id;render();toast(packet?'人物設定を追加しました':'人物と画像を追加しました')}
  }catch(err){toast('取り込みを中止しました。'+err.message,5500)}
 }
 
@@ -319,6 +319,12 @@ case'sendNames':{
  try{download(fileName(ch.title)+'_画像ネーム.json',JSON.stringify(makeNameReturn()))}catch(e){toast(e.message)}
  return}
 case'importMaster':await importMaster();return;
+case'receiveCast':await receiveTransfer();return;
+case'transferAll':case'transferOne':{
+ const selected=a==='transferOne'?chosenDossier():p.characters;
+ if(a==='transferOne'&&!X('dossierTarget')?.value){toast('対象から人物を1人選んでください');return}
+ try{await copy(characterTransfer(selected))}catch(err){toast(err.message)}return
+}
 case'importCharZip':await importCharacterArchive();return;
 case'restoreTrash':{const t=state.v2.trash.find(x=>x.id===k);if(!t)return;if(!['project','chapter','character'].includes(t.kind))return priorXact(e);const dest=state.projects.find(x=>x.id===t.projectId);if(t.kind==='project'){const z=normalize({projects:[t.payload],active:t.payload.id}).projects[0];if(state.projects.some(x=>x.id===z.id)){toast('同じIDの作品が存在します');return}state.projects.push(z);state.active=z.id;cid='';chapterId='';pageId=''}else if(!dest){toast('先に元の作品を復元してください');return}else if(t.kind==='chapter'){const z=normalize({projects:[{...dest,chapters:[t.payload]}],active:dest.id}).projects[0].chapters[0];if(dest.chapters.some(x=>x.id===z.id)){toast('同じIDの話が存在します');return}dest.chapters.push(z)}else{const raw=t.payload.character||t.payload,z=normalize({projects:[{...dest,characters:[raw]}],active:dest.id}).projects[0].characters[0];if(dest.characters.some(x=>x.id===z.id)){toast('同じIDの人物が存在します');return}dest.characters.push(z);const ids=new Set(dest.characters.map(x=>x.id));for(const r of t.payload.relations||[])if(ids.has(r.from)&&ids.has(r.to)&&!dest.relations.some(x=>x.id===r.id))dest.relations.push(r)}state.v2.trash=state.v2.trash.filter(x=>x.id!==k);break}
 default:return priorXact(e)
@@ -764,4 +770,48 @@ function parseDraftInput(text){
   }
  }
  return {project:z}
+}
+
+
+function characterTransfer(chars){
+ if(!chars.length)throw Error('渡す人物を選んでください');
+ const p=project(),now=Date.now(),keys=new Map([...archiveKeys].map(([a,b])=>[b,a]));
+ const stores={characters:[],character_variants:[],worlds:[],works:[{id:p.id,title:p.name,fields:{world:p.setting,synopsis:p.v2.synopsis,theme:p.v2.theme,status:p.v2.phase}}],work_characters:[],character_settings:[],app_settings:[]};
+ const worlds=new Set();
+ for(const c of chars){
+  stores.characters.push({id:c.id,name:c.name,favorite:!!c.v2.favorite,isSample:false,updatedAt:now});
+  stores.work_characters.push({id:p.id+'_'+c.id,workId:p.id,characterId:c.id,role:c.role||''});
+  function settings(fields,variantId=null,worldId=null){
+   for(const [key,f] of Object.entries(fields)){
+    const fieldKey=keys.get(key);if(!fieldKey||!f.value)continue;
+    let value=f.value;
+    if(fieldKey==='imageColors'){
+     const palette=!variantId&&!worldId&&c.v2.palette?.length?c.v2.palette:/^#[0-9a-f]{6}$/i.test(value)?[{hex:value,name:''}]:[];
+     if(!palette.length)continue;value=JSON.stringify(palette)
+    }
+    stores.character_settings.push({id:[c.id,variantId||'',worldId||'',fieldKey].join('_'),characterId:c.id,variantId,worldId,fieldKey,value,status:f.status==='draft'?'draft':'confirmed',locked:f.status==='locked'})
+   }
+  }
+  settings(c.v2.fields);
+  for(const a of c.v2.variants){stores.character_variants.push({id:a.id,characterId:c.id,name:a.title,memo:a.text,prompt:a.memo||''});settings(a.fields||{},a.id)}
+  for(const a of c.v2.worlds){
+   if(!worlds.has(a.id)){worlds.add(a.id);stores.worlds.push({id:a.id,name:a.title,memo:a.text})}
+   settings(a.fields||{},null,a.id)
+  }
+ }
+ const packet={app:'CHARACTER BASE',kind:'handoff',handoffVersion:1,formatVersion:2,appVersion:'ichigoro',exportedAt:now,stores};
+ return 'いちごろ漫画工房 ・ 人物設定 '+chars.length+'人\n<<<CHARACTER-BASE-HANDOFF v1>>>\n'+JSON.stringify(packet)+'\n<<<END CHARACTER-BASE-HANDOFF>>>\n'
+}
+
+async function receiveTransfer(){
+ const input=await dialog('人物設定の受け取り','<label class="field">CHARACTER BASE のコピーを貼り付け<textarea name="packet" id="castTransfer" rows="9" required maxlength="16000000"></textarea></label>');
+ if(!input)return;
+ try{
+  const lines=input.packet.trim().split(/\r?\n/),start=lines.indexOf('<<<CHARACTER-BASE-HANDOFF v1>>>');
+  if(start<0||lines.at(-1)!=='<<<END CHARACTER-BASE-HANDOFF>>>')throw Error('人物設定の開始・終了行を確認してください');
+  const data=JSON.parse(lines.slice(start+1,-1).join('\n')),s=data.stores;
+  if(data.app!=='CHARACTER BASE'||data.kind!=='handoff'||data.handoffVersion!==1||data.formatVersion!==2||!s||!Array.isArray(s.characters)||!Array.isArray(s.character_settings)||s.character_settings.length>50000)throw Error('対応する人物設定ではありません');
+  const manifest={app:data.app,formatVersion:2,files:[]};
+  await importCharacterArchive({'manifest.json':utf8.encode(JSON.stringify(manifest)),'data.json':utf8.encode(JSON.stringify(data))})
+ }catch(e){toast('受け取りを中止しました。'+e.message)}
 }

@@ -707,6 +707,32 @@ for(const kind of ['image','final']){
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS joint text and prompt adoption, preserved artwork, separate manual board and art decisions after reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const pr=project();pr.name='雨の橋';pr.characters=['青野澪','青野陸'].map((name,i)=>{const c=makeChar(name);c.v2=extraCharacter(c);c.v2.fields.一人称={value:i?'ぼく':'私',status:'locked'};c.v2.fields.髪型={value:i?'短髪':'三つ編み',status:'confirmed'};return c});
+ cid=pr.characters[0].id;save();location.hash='dossier';
+ Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>window.handoff46=t}})
+});await p.waitForSelector('#dossierTarget');await click('[data-v2=transferAll]');
+const all46=await p.evaluate(()=>window.handoff46);
+await p.select('#dossierTarget',await p.evaluate(()=>project().characters[1].id));await click('[data-v2=transferOne]');const one46=await p.evaluate(()=>window.handoff46);
+const parse46=t=>JSON.parse(t.split('\n')[2]).stores;
+assert.deepEqual(parse46(all46).characters.map(c=>c.name),['青野澪','青野陸']);assert.deepEqual(parse46(one46).characters.map(c=>c.name),['青野陸']);assert.equal(parse46(one46).character_settings.length,2);
+assert.equal(parse46(one46).character_settings.find(x=>x.fieldKey==='firstPerson').locked,true);assert.ok(!one46.includes('青野澪'));
+const original46=fs.readFileSync((process.env.CHAR_ZIP_ROOT||'audit3')+'/exchange/char46/all.txt','utf8');
+const accept46=async(t,ok=true)=>{
+ await click('[data-v2=receiveCast]');await p.waitForSelector('#castTransfer');
+ await p.$eval('#castTransfer',(e,s)=>e.value=s,t);await click('dialog button[value=ok]');await p.waitForSelector('dialog[open] [name=row0]');
+ await click(ok?'dialog button[value=ok]':'dialog button[value=cancel]');await p.waitForFunction(()=>!X('dialog').open)
+};
+await accept46(original46,false);assert.equal(await p.evaluate(()=>project().characters.length),2);
+await accept46(original46);await p.waitForFunction(()=>project().characters.length===4);
+await accept46(one46);await p.waitForFunction(()=>project().characters.length===5);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#dossierTarget');
+assert.deepEqual(await p.evaluate(()=>{const cs=project().characters;return [cs.length,cs.slice(2,4).reduce((n,c)=>n+Object.keys(c.v2.fields).length,0),cs[4].name,cs[4].v2.fields.一人称.status,cs[1].id!==cs[4].id]}),[5,24,'青野陸（取込 1）','locked',true]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS native transfer, preview, cancellation, all and single, duplicate isolation, locked field and reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
