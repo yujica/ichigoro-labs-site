@@ -513,7 +513,7 @@ function readEditable(raw){
  for(const key of z.pageOrder){
   const src=get(z.pages,key),pg=makePage(String(Number(src.no)||ch.pages.length+1)+'ページ');
   check(!pages.has(key)&&Number.isFinite(src.width)&&src.width>0&&Number.isFinite(src.height)&&src.height>0&&Array.isArray(src.panelIds)&&src.panelIds.length&&src.panelIds.length<=40);pages.add(key);
-  const layerIds=new Map(),b=pg.board;b.panels=[];b.customRects=[];pg.v2=extraPage(pg);pg.v2.nativeCanvas=true;b.paper=paperSpec(src);pg.v2.notes='原稿サイズ '+src.width+' × '+src.height;
+  const layerIds=new Map(),b=pg.board;b.panels=[];b.customRects=[];pg.v2=extraPage(pg);pg.v2.nativeCanvas=true;b.templateCanvas=true;b.paper=paperSpec(src);pg.v2.notes='原稿サイズ '+src.width+' × '+src.height;
   const keys=new Map(),boxes=new Map(),byHome=new Map(),assigned=new Set();
   for(const pid of src.panelIds){
    const p=get(z.panels,pid);
@@ -607,9 +607,9 @@ function editableFile(){
   const fixed=[],layerKeys=new Map(),pageId=uid('pg'),q={id:pageId,...paperSpec(pg.board.paper),no:n+1,panelIds:[],layerOrder:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
   for(const [i,pn] of pg.board.panels.entries()){
    const r=rectFor(i,pg.board),margin=(pg.v2.nativeCanvas||pg.board.templateCanvas)?M:0;
-   r.x-=margin;r.y-=margin;
+   const vertices=panelCorners(pn,r);r.x-=margin;r.y-=margin;
    const sx=q.width/(PW-2*margin),sy=q.height/(PH-2*margin),point=(x,y)=>({x:+((r.x+x*r.w)*sx).toFixed(9),y:+((r.y+y*r.h)*sy).toFixed(9)});
-   const panelId=uid('pnl'),v=pn.v2,o={id:panelId,pageId,points:(v.corners||[[0,0],[1,0],[1,1],[0,1]]).map(([x,y])=>({x:+((r.x+x*r.w)*sx).toFixed(6),y:+((r.y+y*r.h)*sy).toFixed(6)})),memberIds:[],allowOverflow:v.overflow,locked:v.locked,textName:pn.scene||'',camera:v.camera||undefined,bg:reverse(draftBgs,v.backdrop),frame:v.border===0?'none':undefined};
+   const panelId=uid('pnl'),v=pn.v2,o={id:panelId,pageId,points:vertices.map(([x,y])=>({x:+((x-margin)*sx).toFixed(6),y:+((y-margin)*sy).toFixed(6)})),memberIds:[],allowOverflow:v.overflow,locked:v.locked,textName:pn.scene||'',camera:v.camera||undefined,bg:reverse(draftBgs,v.backdrop),frame:v.border===0?'none':undefined};
    z.panels[panelId]=o;q.panelIds.push(panelId);
    function add(group,kind,source,item){const id=uid(kind);layerKeys.set(id,source);z[group][id]={id,pageId,panelId,locked:false,...item};if((source.v2||source).owner)fixed.push([z[group][id],assignedIndex(pg.board,source,i)]);else o.memberIds.push(id);q.layerOrder.push(id)}
    for(const f of pn.figures){

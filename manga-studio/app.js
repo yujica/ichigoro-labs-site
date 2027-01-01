@@ -196,7 +196,8 @@ function drawPaper(canvas,editing=false,indices=stackIndices(page().board),b=pag
  ctx.restore();ctx.save();if(!pn.v2.overflow||pn.v2.replacement){ctx.beginPath();panelPath(ctx,pn,r);ctx.clip()}
  drawPanelExtras(ctx,pn,i,r,canvas,editing,ordered);ctx.restore();
  if(pn.v2.border||editing){ctx.save();ctx.strokeStyle=editing&&i===panelIndex?'#2856d9':'#1c232d';ctx.lineWidth=editing&&i===panelIndex?5:pn.v2.border||1;if(!pn.v2.border){ctx.setLineDash([5,6]);ctx.globalAlpha=.55}panelPath(ctx,pn,r);ctx.stroke();ctx.restore()}
- if(editing){ctx.fillStyle=i===panelIndex?'#2856d9':'#1d293e';ctx.fillRect(r.x+3,r.y+3,27,23);ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText(i+1,r.x+16,r.y+19)}
+ if(editing){ctx.fillStyle=i===panelIndex?'#2856d9':'#1d293e';ctx.fillRect(r.x+3,r.y+3,27,23);ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText(i+1,r.x+16,r.y+19);
+ if(pn.v2.camera&&Object.hasOwn(cameraOptions,pn.v2.camera)){const label=cameraOptions[pn.v2.camera];ctx.fillStyle='#1d293e';ctx.fillRect(r.x+32,r.y+3,ctx.measureText(label).width+12,23);ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(label,r.x+38,r.y+19)}}
  });
  if(ordered)paintObjectLayers(ctx,b,indices,editing);
  else if(boardMode!=='art')for(const i of indices)for(const o of b.panels[i].v2.bubbles)if(o.overflow)drawBubble(ctx,o,rectFor(i,b),editing&&i===panelIndex&&selectedOverlay===o.id)
@@ -279,7 +280,7 @@ let rangeUndo=null;
 $('#app').addEventListener('click',e=>{const el=e.target.closest('[data-action]');if(el&&!el.disabled){act(el).catch(err=>{console.error(err);toast('処理に失敗しました。')})}});
 $('#app').addEventListener('pointerdown',e=>{if(e.target.matches('input[type=range][data-fig],input[type=range][data-panel]')){pushUndo();rangeUndo=e.target}});
 $('#app').addEventListener('input',e=>{const el=e.target;if(el.matches('[data-field]'))updateField(el);
- else if(el.matches('[data-panel]')){const k=el.dataset.panel;if(el.type==='range'){panel()[k]=+el.value;drawPaper($('#paper'),true);save()}else{panel()[k]=el.value;drawPaper($('#paper'),true);save()}}
+ else if(el.matches('[data-panel]')){const k=el.dataset.panel;if(el.type==='range'){panel()[k]=+el.value;drawPaper($('#paper'),true);save()}else{panel()[k]=el.value;if(k==='scene'&&el.value.trim())panelStep('memo');drawPaper($('#paper'),true);save()}}
  else if(el.matches('input[type=range][data-fig]')&&figure()&&!figure().v2?.locked){let k=el.dataset.fig;if(rangeUndo!==el){pushUndo();rangeUndo=el}if(k==='scale'&&figure().scale!==+el.value)stepPart('scale',figure(),null,'figures');figure()[k]=+el.value;const out=$('[data-out="'+k+'"]');if(out)out.textContent=(+el.value).toFixed(k==='rotation'?0:2);drawPaper($('#paper'),true);save()}
 });
 $('#app').addEventListener('change',e=>{const el=e.target;if(el.matches('select[data-fig]')&&figure()&&!figure().v2?.locked){const k=el.dataset.fig;pushUndo();const f=figure();if(f[k]!==el.value&&el.value)stepPart(k,f,null,'figures');if(k==='characterId'){f.characterId=el.value;f.color=project().characters.find(c=>c.id===el.value)?.color||colors[0]}else if(k==='pose'){f.pose=el.value;f.joints=clone(poseLibrary[f.pose])}save();render()}else if(el.matches('input[type=range]'))rangeUndo=null;else if(el.matches('select[data-panel]')){panel()[el.dataset.panel]=el.value;save()}});

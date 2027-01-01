@@ -351,7 +351,7 @@ await p.select('[data-fig=characterId]',await p.evaluate(()=>project().character
 await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practiceHint');await stage34(8);
 await click('[data-v2=leaveParts]');console.log('PASS all eight figure actions and reload');
 await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startCommon]');await click('[data-v2=startCommon]');
-const step35=async n=>assert.equal(await p.evaluate(()=>project().v2.lesson.step),n);
+const step35=async n=>await p.waitForFunction(n=>project().v2.lesson.step===n,{timeout:3000},n);
 const wait35=ms=>new Promise(r=>setTimeout(r,ms));
 const point35=async(i,x,y)=>{
  await p.$eval('#paper',(e,k)=>window.scrollBy(0,e.getBoundingClientRect().y+e.getBoundingClientRect().height*k-innerHeight/2),i===0?.25:.7);
@@ -435,6 +435,20 @@ await click('[data-v2=undoDropPage]');assert.deepEqual(await pages37(),expected3
 await click('[data-v2=chapterGuide]');await p.waitForSelector('#guideCount');await step37(7);await click('dialog button[value=cancel]');
 await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practiceHint');await step37(7);assert.deepEqual(await pages37(),expected37);
 await click('[data-v2=leaveParts]');console.log('PASS seven page tasks, cancel, deletion, immediate restoration to original index and reload');
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');
+const step38=async n=>await p.waitForFunction(n=>project().v2.lesson?.step===n,{timeout:3500},n);
+await click('[data-v2=chooseComposition]');await click('[data-template="1"]');await click('dialog button[value=ok]');await step38(1);
+await p.$eval('#paper',e=>window.scrollBy(0,e.getBoundingClientRect().y-208));await new Promise(r=>setTimeout(r,390));
+const [x38,y38]=await p.evaluate(()=>{const box=X('paper').getBoundingClientRect(),r=rectFor(0);return [box.x+r.x*box.width/PW,box.y+r.y*box.height/PH]});
+await p.mouse.move(x38,y38);await p.mouse.down();await p.mouse.move(x38+34,y38+38,{steps:9});await p.mouse.up();await step38(2);
+await click('[data-v2=addFreePanel]');await step38(3);await click('[data-v2=deletePanel]');await click('dialog button[value=ok]');await step38(4);
+await click('[data-action=selectPanel][data-index="0"]');await click('[data-v2=zoomPanel]');await step38(5);
+await p.select('[data-boardfield="panel.camera"]','high');await step38(6);await click('[data-v2=bleedSide][data-kind=top]');await step38(7);
+await p.type('[data-panel=scene]','Aが窓を開ける');await step38(8);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practiceHint');await step38(8);
+const check38=await p.evaluate(()=>{const q=Object.values(editableFile().project.panels)[0];return [q.points[0].y,q.points[1].y,q.camera,q.textName,supplement().includes('テキストネーム：Aが窓を開ける'),supplement().includes('カメラ：俯瞰')]});
+assert.deepEqual(check38,[0,0,'high','Aが窓を開ける',true,true]);
+await click('[data-v2=leaveParts]');console.log('PASS 8 panel tasks, actual shape drag, bleed coordinates, camera, notes and supplement after reload');
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

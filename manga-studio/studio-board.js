@@ -6,11 +6,11 @@ const oldRect=rectFor;
 function unbledRect(i,b=page().board){if(b.customRects?.[i]){const[x,y,w,h]=b.customRects[i];return {x:M+x*(PW-2*M),y:M+y*(PH-2*M),w:w*(PW-2*M),h:h*(PH-2*M)}}return oldRect(i,b)};
 const sides={top:'上',left:'左',right:'右',bottom:'下'};
 rectFor=function(i,b=page().board){
- const r=unbledRect(i,b),edges=b.panels[i]?.v2?.bleed||[];
- if(edges.includes('left')){r.w+=r.x;r.x=0}
- if(edges.includes('top')){r.h+=r.y;r.y=0}
- if(edges.includes('right'))r.w=PW-r.x;
- if(edges.includes('bottom'))r.h=PH-r.y;
+ const m=b.templateCanvas?M:0,r=unbledRect(i,b),edges=b.panels[i]?.v2?.bleed||[];
+ if(edges.includes('left')){r.w+=r.x-m;r.x=m}
+ if(edges.includes('top')){r.h+=r.y-m;r.y=m}
+ if(edges.includes('right'))r.w=PW-m-r.x;
+ if(edges.includes('bottom'))r.h=PH-m-r.y;
  return r;
 };
 function bleedTools(v){
@@ -222,12 +222,9 @@ drawFigure=function(ctx,f,r,editing){const v=f.v2||extraFigure(f);baseFigure(ctx
 function panelCorners(pn,r){
  const edges=pn.v2.bleed||[];
  return (pn.v2.corners||[[0,0],[1,0],[1,1],[0,1]]).map(([u,v],i)=>{
- if(pn.v2.corners&&!validQuad(pn.v2.corners)){
-  const x=edges.includes('left')?0:r.x,y=edges.includes('top')?0:r.y;
-  return [x+u*((edges.includes('right')?PW:r.x+r.w)-x),y+v*((edges.includes('bottom')?PH:r.y+r.h)-y)]
- }
+ if(pn.v2.corners&&!validQuad(pn.v2.corners))return [r.x+u*r.w,r.y+v*r.h];
  const left=i===0||i===3,top=i<2;
- return [edges.includes(left?'left':'right')?(left?0:PW):r.x+r.w*u,edges.includes(top?'top':'bottom')?(top?0:PH):r.y+r.h*v]});
+ return [r.x+(edges.includes(left?'left':'right')?(left?0:1):u)*r.w,r.y+(edges.includes(top?'top':'bottom')?(top?0:1):v)*r.h]});
 }
 function validQuad(q){
  return Array.isArray(q)&&q.length===4&&q.every(a=>Array.isArray(a)&&a.length===2&&a.every(x=>Number.isFinite(x)&&x>=0&&x<=1))&&q.every(([x,y],i)=>{
@@ -328,7 +325,11 @@ function attachShape(cv){
  if(changes.length){const rects=boardRects();for(const {j,corners,rect} of changes){rects[j]=rect;page().board.panels[j].v2.corners=corners}setRects(rects)}
  v2pn().corners=q;drawPaper(cv,true)}
  },true);
- for(const name of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(name,e=>{if(moving&&e.pointerId===moving.id){e.stopImmediatePropagation();moving=null;done()}},true);
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(name,e=>{if(moving&&e.pointerId===moving.id){
+ e.stopImmediatePropagation();
+ if(name==='pointercancel'){cv.abortShape();done();return}
+ if(moving.changed&&JSON.stringify(moving.start)!==JSON.stringify(v2pn().corners))panelStep('reshape');
+ moving=null;done()}},true);
 }
 const backdrops={auto:'おまかせ',white:'白',fade:'グラデーション',black:'黒ベタ',focus:'集中線',dots:'ドットトーン',shadow:'シルエット'};
 function paintBackdrop(ctx,r,v){
@@ -572,8 +573,8 @@ function layerPicker(list){
  dialog('重なった要素を選択',labels.join(''),d=>{
   const ok=d.querySelector('[value=ok]');ok.hidden=true;
   let selected;
-  d.addEventListener('close',()=>{ok.hidden=false;if(selected)chooseLayer(selected)},{once:true});
-  for(const button of d.querySelectorAll('[data-v2=layerPick]'))button.onclick=()=>{selected=list[+button.dataset.index];if(+button.dataset.index>0&&selected.kind==='figure')commonStep('pick',selected.x);d.close('cancel')}
+  d.addEventListener('close',()=>{ok.hidden=false;if(selected){chooseLayer(selected);if(list.indexOf(selected)>0&&selected.kind==='figure')commonStep('pick',selected.x)}},{once:true});
+  for(const button of d.querySelectorAll('[data-v2=layerPick]'))button.onclick=()=>{selected=list[+button.dataset.index];d.close('cancel')}
  })
 }
 function attachPaperView(cv){
@@ -600,7 +601,7 @@ function attachPaperView(cv){
   if(key==='zoomAll')Object.assign(view,{u:0,v:0,z:1,pan:false});
   if(key==='panView')view.pan=!view.pan;
   if(key==='zoomIn'||key==='zoomOut')at(view.z*(key==='zoomIn'?1.3:1/1.3));
-  if(key==='zoomPanel'){
+  if(key==='zoomPanel'){panelStep('focus');
    const r=rectFor(panelIndex),x=(r.x+r.w/2)/PW,y=(r.y+r.h/2)/PH;
    at(.95*Math.min(PW/r.w,PH/r.h),[view.u+x*view.z,view.v+y*view.z],[.5,.5])
   }
@@ -734,16 +735,41 @@ function pageActions(){
 function switchBoardPage(id){
  pageId=id;panelIndex=0;figureId=selectedOverlay='';undoBoard=[];redoStack=[];
 }
-const tasksFor=l=>l.course==='pages'?pageTasks:l.course==='common'?commonTasks:l.course==='figures'?figureTasks:l.course==='parts'?partTasks:bubbleTasks;
+const panelTasks=[
+ '「コマ割りを選ぶ」で2段などの構図を選びます。',
+ '原稿上の角の丸を内側へ引いて形を変えます。',
+ '「コマを追加」で重なるコマを追加します。',
+ '今のコマを削除してみましょう。',
+ '原稿の上の「コマに合わせる」で拡大します。',
+ '「カメラ」で視点を指定します。',
+ '「断ち切り」でページ端まで伸ばす辺を選びます。',
+ '「演出・セリフ」の「場面・背景」にメモを書きます。'
+];
+function panelStep(action){
+ const l=project().v2.lesson;
+ if(l?.course!=='panels'||l.paused||['template','reshape','add','delete','focus','camera','bleed','memo'][l.step]!==action)return;
+ l.step++;l.target=v2pn().frameKey;save();if(X('practiceHint'))X('practiceHint').innerHTML=partHint()
+}
+const courses={
+ common:['共通操作','startCommon',commonTasks],
+ figures:['人物','startFigures',figureTasks],
+ parts:['パーツ','startParts',partTasks],
+ bubbles:['吹き出し','startBubbles',bubbleTasks],
+ panels:['コマ','startPanels',panelTasks],
+ pages:['ページ','startPages',pageTasks]
+};
+const tasksFor=l=>courses[l.course][2];
 function practiceMenu(){
  const active=state.projects.filter(p=>p.v2?.lesson&&p.v2.lesson.step<tasksFor(p.v2.lesson).length);
- return section('画像ネームの練習','<p>練習専用の作品で、人物・パーツ・吹き出しの操作を試せます。</p><div class="actions">'+active.map(p=>vb(esc(p.name)+' を再開（'+(p.v2.lesson.step+1)+'/'+tasksFor(p.v2.lesson).length+'）','resumeParts',xid(p.id))).join('')+vb('ページ練習を始める','startPages')+vb('共通の操作を練習','startCommon')+vb('人物練習を始める','startFigures')+vb('パーツ練習を始める','startParts','','primary')+vb('吹き出し練習を始める','startBubbles')+'</div>')
+ return section('画像ネームの練習','<p>練習専用の作品で、6つのコースから操作を選べます。</p><div class="actions">'+active.map(p=>vb(esc(p.name)+' を再開（'+(p.v2.lesson.step+1)+'/'+tasksFor(p.v2.lesson).length+'）','resumeParts',xid(p.id))).join('')+Object.values(courses).map(([title,action])=>vb(title+'を練習',action)).join('')+'</div>')
 }
 function openPractice(z){
  state.active=z.id;cid=chapterId=pageId=figureId=selectedOverlay='';panelIndex=0;undoBoard=[];redoStack=[];boardMode='normal';boardPanelTab='objects';
  hydrate();syncSelection();
  const l=z.v2.lesson;
- if(l?.course==='pages'){
+ if(l?.course==='panels'){
+  l.paused=false;boardPanelTab='panels';panelIndex=Math.max(0,page().board.panels.findIndex(p=>p.v2.frameKey===l.target))
+ }else if(l?.course==='pages'){
   l.paused=false;boardPanelTab='page';
   if(chapter().pages.some(pg=>pg.id===l.target))pageId=l.target
  }else if(l){l.paused=false;const i=page().board.panels.findIndex(p=>(l.course==='figures'||l.course==='common'?p.figures:p.v2[l.course]).some(o=>o.id===l.target));if(i>=0){panelIndex=i;if(l.course==='figures'||l.course==='common')figureId=l.target;else selectedOverlay=l.target}}
@@ -753,8 +779,8 @@ function partHint(){
  const l=project().v2.lesson;if(!l)return '';
  const tasks=tasksFor(l),n=tasks.length,over=l.step===n;
  const msg=over?(l.skips?'最後まで進みました。スキップ '+l.skips+' 件':n+'つの操作をすべて完了しました。'):tasks[l.step];
- return '<div role="status" class="stack"><strong>'+(l.course==='pages'?'ページ':l.course==='common'?'共通操作':l.course==='figures'?'人物':l.course==='parts'?'パーツ':'吹き出し')+'練習 '+Math.min(l.step+1,n)+' / '+n+'</strong><progress style="width:100%" max="'+n+'" value="'+l.step+'"></progress><span>'+msg+'</span><div class="actions">'+
- (over?vb('もう一度練習',l.course==='pages'?'startPages':l.course==='common'?'startCommon':l.course==='figures'?'startFigures':l.course==='parts'?'startParts':'startBubbles'):l.paused?vb('再開','resumeParts',xid(project().id)):vb('スキップ','skipPartTask')+vb('中断','pauseParts'))+vb('元の作品へ','leaveParts')+'</div></div>'
+ return '<div role="status" class="stack"><strong>'+courses[l.course][0]+'練習 '+Math.min(l.step+1,n)+' / '+n+'</strong><progress style="width:100%" max="'+n+'" value="'+l.step+'"></progress><span>'+msg+'</span><div class="actions">'+
+ (over?vb('もう一度練習',courses[l.course][1]):l.paused?vb('再開','resumeParts',xid(project().id)):vb('スキップ','skipPartTask')+vb('中断','pauseParts'))+vb('元の作品へ','leaveParts')+'</div></div>'
 }
 function stepPart(action,o,old,course='parts'){
  const l=project().v2.lesson;if(!l||l.paused||l.step>=tasksFor(l).length||(action!=='skip'&&course!==l.course))return;
@@ -880,7 +906,7 @@ function figureNote(f){
  const name=k=>project().characters.find(x=>x.id===k)?.name||'未設定';
  return [name(f.characterId)+(f.v2?.heads?'のミニキャラ（'+f.v2.heads+'頭身）':''),figureCut(f)&&'表示範囲：'+(figureRanges[f.v2.framing]||'部分'),f.v2?.outfit&&'服装：'+f.v2.outfit,f.v2?.lookAt&&'視線：'+(f.v2.lookAt==='reader'?'読者':name(f.v2.lookAt))].filter(Boolean).join('／')
 }
-function supplement(pg=page()){const p=project();return '# 画像ネーム補助資料\n\nキャラクターID\n'+p.characters.map((c,i)=>String.fromCharCode(65+i%26)+' '+c.name+'：'+(c.v2.fields['維持する特徴']?.value||c.appearance)).join('\n')+'\n\n'+groupedPanels(pg).map((pn,i)=>(pn.scene===undefined?'所属なし':'コマ '+(i+1))+'\n背景：'+backdrops[pn.v2?.backdrop||'auto']+'／'+(pn.v2?.border===0?'枠なし':'枠あり')+'\n人物：'+pn.figures.map(figureNote).join('、')+'\nカメラ：'+(cameraOptions[pn.v2?.camera]||'指定なし')+'\n擬音：'+(pn.v2?.effects||[]).map(x=>x.text+'（'+(effectStyles[x.style]||'太字')+'）').join('、')+'\n吹き出し：'+(pn.v2?.bubbles||[]).map(b=>(p.characters.find(c=>c.id===b.speaker)?.name||'語り')+'／'+(SHAPES[b.shape]||'楕円')+'／'+(voiceOptions[b.voice]||'通常')+(b.offscreen?'・画面外':'')+(b.overflow?'・枠外可':'')+'／位置 '+Math.round(b.x*100)+','+Math.round(b.y*100)+'／'+b.text).join('\n')+'\nパーツ：'+(pn.v2?.parts||[]).map(x=>x.kind+'／'+(p.characters.find(c=>c.id===x.characterId)?.name||'汎用人物')+(x.flip?'・左右反転':'')+'／位置 '+Math.round(x.x*100)+','+Math.round(x.y*100)).join('、')).join('\n\n')}
+function supplement(pg=page()){const p=project();return '# 画像ネーム補助資料\n\nキャラクターID\n'+p.characters.map((c,i)=>String.fromCharCode(65+i%26)+' '+c.name+'：'+(c.v2.fields['維持する特徴']?.value||c.appearance)).join('\n')+'\n\n'+groupedPanels(pg).map((pn,i)=>(pn.scene===undefined?'所属なし':'コマ '+(i+1))+'\nテキストネーム：'+(pn.scene||'')+'\n背景：'+backdrops[pn.v2?.backdrop||'auto']+'／'+(pn.v2?.border===0?'枠なし':'枠あり')+'\n人物：'+pn.figures.map(figureNote).join('、')+'\nカメラ：'+(cameraOptions[pn.v2?.camera]||'指定なし')+'\n擬音：'+(pn.v2?.effects||[]).map(x=>x.text+'（'+(effectStyles[x.style]||'太字')+'）').join('、')+'\n吹き出し：'+(pn.v2?.bubbles||[]).map(b=>(p.characters.find(c=>c.id===b.speaker)?.name||'語り')+'／'+(SHAPES[b.shape]||'楕円')+'／'+(voiceOptions[b.voice]||'通常')+(b.offscreen?'・画面外':'')+(b.overflow?'・枠外可':'')+'／位置 '+Math.round(b.x*100)+','+Math.round(b.y*100)+'／'+b.text).join('\n')+'\nパーツ：'+(pn.v2?.parts||[]).map(x=>x.kind+'／'+(p.characters.find(c=>c.id===x.characterId)?.name||'汎用人物')+(x.flip?'・左右反転':'')+'／位置 '+Math.round(x.x*100)+','+Math.round(x.y*100)).join('、')).join('\n\n')}
 async function makeArtZip(){const old=boardMode;boardMode='normal';const canvas=document.createElement('canvas');canvas.width=PW;canvas.height=PH;drawPaper(canvas,false);const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));boardMode=old;if(!blob){toast('画像書き出しに失敗しました');return}const files={'画像ネーム.png':new Uint8Array(await blob.arrayBuffer()),'テキストネーム.md':templateName(),'補助情報.md':supplement(),'作画指示.md':buildPrompt()+'\n\n'+supplement(),'ページデータ.json':JSON.stringify({format:'ichigoro-board-page',page:page()})};for(const c of project().characters){for(const [i,img]of c.refs.entries()){const raw=img.split(',')[1];if(raw)files['参照_'+fileName(c.name)+'_'+(i+1)+'.'+imageExt(img)]=Uint8Array.from(atob(raw),x=>x.charCodeAt(0))}}download(fileName(project().name)+'_'+fileName(page().title)+'_作画資料.zip',zipStore(files),'application/zip');toast('作画資料ZIPを保存しました')}
 function polygonTools(pn){
  const n=pn.corners?.length||4;
@@ -890,9 +916,9 @@ async function boardAction(e){const a=e.dataset.v2,kind=e.dataset.kind,k=e.datas
 if(found?.x.locked&&['toggleOutside','toggleOverflow','toggleVertical','toggleTail','flipOverlay','deleteOverlay'].includes(a))return false;
 if(['splitHorizontal','splitVertical','deletePanel','mergePanel'].includes(a)&&pn.locked){toast('先にコマの固定を解除してください');return false}
 switch(a){
-case'startPages':case'startCommon':case'startFigures':case'startBubbles':case'startParts':{
+case'startPanels':case'startPages':case'startCommon':case'startFigures':case'startBubbles':case'startParts':{
  if(state.projects.length>=100){toast('作品数が上限に達しました');return false}
- const course=a==='startPages'?'pages':a==='startCommon'?'common':a==='startFigures'?'figures':a==='startParts'?'parts':'bubbles';const z=makeProject('練習・'+(course==='pages'?'ページ ':course==='common'?'共通操作 ':course==='figures'?'人物 ':course==='parts'?'パーツ ':'吹き出し ')+(state.projects.filter(p=>p.v2.lesson).length+1));
+ const course=Object.keys(courses).find(k=>courses[k][1]===a);const z=makeProject('練習・'+courses[course][0]+' '+(state.projects.filter(p=>p.v2.lesson).length+1));
  z.characters=[makeChar('ミナ'),makeChar('蓮','',colors[2])];z.chapters[0].pages[0].board=makeBoard('single');
  if(course==='pages')z.chapters[0].pages[0].board.paper=paperSpec({aspectId:'manuscript'});
  if(course==='common'){
@@ -912,7 +938,7 @@ case'leaveParts':{const l=project().v2.lesson;if(!l)return false;l.paused=true;
 case'linkPanels':linkPanels=!linkPanels;render();return false;
 case'bleedSide':{
  if(pn.locked||!Object.hasOwn(sides,kind))return false;
- pushUndo();pn.bleed=pn.bleed.includes(kind)?pn.bleed.filter(k=>k!==kind):[...pn.bleed,kind];break}
+ pushUndo();pn.bleed=pn.bleed.includes(kind)?pn.bleed.filter(k=>k!==kind):[...pn.bleed,kind];if(pn.bleed.includes(kind))panelStep('bleed');break}
 case'panelLayer':return movePanelLayer(b,panelIndex,kind);
 case'insertPoint':case'removePoint':{
  if(pn.locked)return false;
@@ -963,8 +989,8 @@ case'toggleVertical':case'toggleTail':case'flipOverlay':if(!found)return false;p
 case'duplicateOverlay':if(!found)return false;pushUndo();let z=clone(found.x);z.id=id();z.locked=false;z.x=clamp(z.x+.08,.02,.98);found.ar.push(z);selectedOverlay=z.id;break;
 case'deleteOverlay':if(!found)return false;pushUndo();found.ar.splice(found.ar.indexOf(found.x),1);if(found.kind==='bubble')commonStep('delete',found.x);selectedOverlay='';break;
 case'splitHorizontal':case'splitVertical':{let rs=boardRects(),r=rs[panelIndex];if(rs.length>=40)return false;const horizontal=a==='splitHorizontal';if((horizontal?r[2]:r[3])<.13){toast('分割にはコマが小さすぎます');return false}pushUndo();let a1=r.slice(),b1=r.slice();if(horizontal){a1[2]=(r[2]-.012)/2;b1[0]=r[0]+a1[2]+.012;b1[2]=a1[2]}else{a1[3]=(r[3]-.012)/2;b1[1]=r[1]+a1[3]+.012;b1[3]=a1[3]}rs.splice(panelIndex,1,...(horizontal?[b1,a1]:[a1,b1]));const next=makePanel();splitContent(b.panels[panelIndex],next,horizontal?'x':'y',r,rs.slice(panelIndex,panelIndex+2));b.panels.splice(panelIndex+1,0,next);setRects(rs);selectedOverlay='';break}
-case'addFreePanel':{let rs=boardRects();if(rs.length>=40)return false;pushUndo();rs.push([.10,.10,.36,.30]);const added=makePanel();added.v2=extraPanel(added);added.v2.depth=1+Math.max(...b.panels.map(x=>x.v2.depth));b.panels.push(added);setRects(rs);panelIndex=rs.length-1;selectedOverlay='';break}
-case'deletePanel':{if(b.panels.length<2)return false;if(!await confirmDelete('コマを削除しますか？'))return false;pushUndo();let rs=boardRects();rs.splice(panelIndex,1);b.panels.splice(panelIndex,1);setRects(rs);panelIndex=clamp(panelIndex,0,rs.length-1);break}
+case'addFreePanel':{let rs=boardRects();if(rs.length>=40)return false;pushUndo();rs.push([.10,.10,.36,.30]);const added=makePanel();added.v2=extraPanel(added);added.v2.depth=1+Math.max(...b.panels.map(x=>x.v2.depth));b.panels.push(added);setRects(rs);panelIndex=rs.length-1;selectedOverlay='';panelStep('add');break}
+case'deletePanel':{if(b.panels.length<2)return false;if(!await confirmDelete('コマを削除しますか？'))return false;pushUndo();let rs=boardRects();rs.splice(panelIndex,1);b.panels.splice(panelIndex,1);setRects(rs);panelIndex=clamp(panelIndex,0,rs.length-1);panelStep('delete');break}
 case'mergePanel':{if(b.panels.length<2)return false;let rs=boardRects(),i=panelIndex,j=i+1<rs.length?i+1:i-1;if(b.panels[j].v2.locked){toast('隣のコマが固定されています');return false}if(!await confirmDelete('隣のコマと統合しますか？ 取り消しできます。'))return false;pushUndo();const aa=rs[i],bb=rs[j],x=Math.min(aa[0],bb[0]),y=Math.min(aa[1],bb[1]),rr=Math.max(aa[0]+aa[2],bb[0]+bb[2]),bot=Math.max(aa[1]+aa[3],bb[1]+bb[3]);const pa=b.panels[i],pb=b.panels[j];pa.figures.push(...pb.figures);pa.scene=[pa.scene,pb.scene].filter(Boolean).join(' / ');for(const key of ['bubbles','parts','effects'])pa.v2[key].push(...pb.v2[key]);rs[i]=[x,y,rr-x,bot-y];rs.splice(j,1);b.panels.splice(j,1);setRects(rs);panelIndex=i>j?i-1:i;break}
 case'replacePanel':{const [f]=await filePick('image/jpeg,image/png,image/webp');if(!f)return false;pushUndo();pn.replacement=await resizeImage(f);break}
 case'clearPanel':pushUndo();pn.replacement='';break;
@@ -991,7 +1017,7 @@ case'chooseComposition':{
  if(frameMetrics[index].length<b.panels.length&&!await confirmDelete('後ろのコマのメモと差し替え画像が外れます。配置した人物や吹き出しは残ります。変更しますか？'))return false;
  const next=reframePage(pg,index);
  if(!next){toast('1コマの配置上限を超えるため変更できません');return false}
- pushUndo();pg.board=next;panelIndex=0;selectedOverlay=figureId='';break}
+ pushUndo();pg.board=next;panelIndex=0;selectedOverlay=figureId='';panelStep('template');break}
 case'addBoardPage':{
  const result=await dialog('ページ追加','<label class="field">タイトル<input name="title" required maxlength="150" value="ページ '+(chapter().pages.length+1)+'"></label><label class="field">用紙<select name="ratio">'+paperOptions(paperSpec(b.paper).aspectId)+'</select></label>'+gallery36(),galleryEvents);
  if(!result?.title.trim())return false;
@@ -1017,7 +1043,10 @@ $('#app').addEventListener('input',e=>{let el=e.target,key=el.dataset.boardfield
   if(k==='cropTop')c.top=value===2?null:Math.max(value,(c.bottom??-2)+.01);
   else c.bottom=value===-2?null:Math.min(value,(c.top??2)-.01);
   v.crop=c;value=k==='cropTop'?c.top??2:c.bottom??-2;el.value=value
- }else v[k]=value}else if(scope==='panel')v2pn()[k]=value;else if(scope==='rect'){let rs=boardRects();rs[panelIndex][Number(k)]=value;rs[panelIndex]=safeRect(rs[panelIndex]);setRects(rs)}if(el.nextElementSibling?.tagName==='OUTPUT')el.nextElementSibling.textContent=Number(value).toFixed(el.step==='1'?0:2);drawPaper(X('paper'),boardMode==='normal');save()});
+ }else v[k]=value}else if(scope==='panel'){
+ if(k==='camera'&&v2pn()[k]!==value){pushUndo();if(value)panelStep('camera')}
+ v2pn()[k]=value
+ }else if(scope==='rect'){let rs=boardRects();rs[panelIndex][Number(k)]=value;rs[panelIndex]=safeRect(rs[panelIndex]);setRects(rs)}if(el.nextElementSibling?.tagName==='OUTPUT')el.nextElementSibling.textContent=Number(value).toFixed(el.step==='1'?0:2);drawPaper(X('paper'),boardMode==='normal');save()});
 $('#app').addEventListener('change',e=>{if(e.target.dataset.boardfield){boardInputUndo=null;save();if(e.target.dataset.boardfield==='object.kind')render()}});
 
 async function renderGuide(index=-1,aspect,pg=page()){

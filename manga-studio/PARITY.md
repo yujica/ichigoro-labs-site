@@ -187,3 +187,7 @@ Created 36 pages per size in the original application and exported all three pro
 ## Page practice and undo
 
 Native seven-step exercise completed without skipping. Studio tests add a templated page, change paper ratio, move to the previous page, duplicate it, move the copy, cancel deletion, confirm deletion, undo deletion and open the chapter guide. Assert page identity and order before and after immediate restoration and reload. The immediate undo remembers the last deleted page in the current browser session. Existing trash recovery is available separately.
+
+## Panel exercises and edge coordinates
+
+Completed all eight panel tasks without skipping in the public application, including high camera, top bleed and panel notes. Added the sixth Studio course, a visible camera label in edit mode only and panel scene text in the supplement. Derive editable panel points from actual drawn vertices after bleed. Tests reshape a two-tier layout, insert/delete a panel, focus, set camera, bleed and write a note, then verify exported top y=0 at both corners after reload, camera and supplemental text. Desktop and 390px emulated touch checks. This covers all 40 tasks across six courses, not the independent introduction or all user workflows.
