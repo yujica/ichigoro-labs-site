@@ -309,6 +309,11 @@ case'editPalette':{
  if(!r)return;const rows=r.colors.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(rows.length>100||rows.some(x=>!/^#[a-f0-9]{6}(?:\s.{0,100})?$/i.test(x))){toast('6桁のカラーコードと任意の色名を100行以内で入力してください');return}
  c.v2.palette=rows.map(x=>({hex:x.slice(0,7),name:x.slice(7).trim()}));break}
+case'receiveNames':await receiveNames();return;
+case'sendNames':{
+ if(!await confirmDelete('この話の全ページを、編集中のコマ割りから画像と作画指示に変換します。人物設定を含むため共有前に内容を確認してください。'))return;
+ try{download(fileName(ch.title)+'_画像ネーム.json',JSON.stringify(makeNameReturn()))}catch(e){toast(e.message)}
+ return}
 case'importMaster':await importMaster();return;
 case'importCharZip':await importCharacterArchive();return;
 case'restoreTrash':{const t=state.v2.trash.find(x=>x.id===k);if(!t)return;if(!['project','chapter','character'].includes(t.kind))return priorXact(e);const dest=state.projects.find(x=>x.id===t.projectId);if(t.kind==='project'){const z=normalize({projects:[t.payload],active:t.payload.id}).projects[0];if(state.projects.some(x=>x.id===z.id)){toast('同じIDの作品が存在します');return}state.projects.push(z);state.active=z.id;cid='';chapterId='';pageId=''}else if(!dest){toast('先に元の作品を復元してください');return}else if(t.kind==='chapter'){const z=normalize({projects:[{...dest,chapters:[t.payload]}],active:dest.id}).projects[0].chapters[0];if(dest.chapters.some(x=>x.id===z.id)){toast('同じIDの話が存在します');return}dest.chapters.push(z)}else{const raw=t.payload.character||t.payload,z=normalize({projects:[{...dest,characters:[raw]}],active:dest.id}).projects[0].characters[0];if(dest.characters.some(x=>x.id===z.id)){toast('同じIDの人物が存在します');return}dest.characters.push(z);const ids=new Set(dest.characters.map(x=>x.id));for(const r of t.payload.relations||[])if(ids.has(r.from)&&ids.has(r.to)&&!dest.relations.some(x=>x.id===r.id))dest.relations.push(r)}state.v2.trash=state.v2.trash.filter(x=>x.id!==k);break}
@@ -412,4 +417,59 @@ async function importMaster(){
   finally{busy.removeEventListener('cancel',prevent);buttons.forEach(b=>b.disabled=false);busy.close('cancel')}
   render();toast(added.length+' 作品を追加しました。上部の作品一覧から選べます。')
  }catch(e){toast('作品の取り込みを中止しました。'+e.message,6000)}
+}
+
+function makeNameReturn(){
+ const ch=chapter(),saved=pageId,mode=boardMode,pages=[];
+ const canvas=document.createElement('canvas');canvas.width=PW;canvas.height=PH;
+ let size=0;
+ try{
+  boardMode='normal';
+  for(const [i,pg] of ch.pages.entries()){
+   pageId=pg.id;drawPaper(canvas,false);
+   const image=canvas.toDataURL('image/png'),text=buildPrompt()+'\n\n'+supplement(pg);
+   size+=image.length+text.length*3;
+   if(size>79000000||text.length>30000||image.length>16000000)throw Error('画像または作画指示が大きすぎます');
+   pages.push({page:i+1,image,text})
+  }
+ }finally{pageId=saved;boardMode=mode}
+ return {format:'mmb-name-return',version:1,app:'ichigoro-manga-studio',appVersion:'2',exportedAt:when(),project:{id:ch.id,name:project().name+' '+ch.title},pages}
+}
+async function readNameReturn(raw){
+ const check=x=>{if(!x)throw Error('ページ番号、画像、文章またはファイルの形式が正しくありません')};
+ check(raw?.format==='mmb-name-return'&&raw.version===1&&Array.isArray(raw.pages)&&raw.pages.length>0&&raw.pages.length<=300);
+ const seen=new Set(),rows=[];
+ for(const x of raw.pages){
+  check(Number.isInteger(x.page)&&x.page>=1&&x.page<=300&&!seen.has(x.page)&&typeof x.text==='string'&&x.text.length<=30000);
+  seen.add(x.page);
+  check(typeof x.image==='string'&&x.image.length<=16000000&&/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(x.image));
+  const bytes=Uint8Array.from(atob(x.image.split(',')[1]),c=>c.charCodeAt(0));
+  const image=await resizeImage(new File([bytes],'board',{type:x.image.slice(5,x.image.indexOf(';'))}));
+  rows.push({n:x.page,version:createRecord('画像ネーム '+x.page+'ページ',x.text,{type:'image',image,source:textLimit(raw.app,200)||'画像ネーム'})})
+ }
+ return rows
+}
+async function receiveNames(){
+ const [f]=await filePick('.json,application/json');if(!f)return;
+ try{
+  if(f.size>80000000||storageBlocked)throw Error('容量と保存状態を確認してください');
+  const raw=JSON.parse(await f.text()),all=await readNameReturn(raw),ch=chapter();
+
+  const ans=await dialog('画像ネームを受け取る','<p>'+esc(textLimit(raw.project?.name,300))+' から「'+esc(ch.title)+'」へ '+all.length+' 件の画像と作画指示を追加します。現在の正式版と編集用のコマは変わりません。</p><p>現在の話は '+ch.pages.length+' ページです。範囲外のページを選ぶと、その番号まで空白ページを補います。画像は端末用に圧縮することがあります。</p><div class="stack">'+all.map(x=>'<label class="field">'+x.n+' ページ目<select name="take'+x.n+'">'+(x.n<=ch.pages.length?'<option value="yes">候補に追加</option><option value="skip">除外</option>':'<option value="skip">対象外（除外）</option><option value="yes">ページを増やして追加</option>')+'</select></label><details><summary>画像と作画指示の確認</summary><img class="asset-preview" src="'+x.version.image+'" alt="画像ネーム"><p>'+esc(x.version.text)+'</p></details>').join('')+'</div>');
+  if(!ans)return;
+  const rows=all.filter(x=>ans['take'+x.n]==='yes');if(!rows.length){toast('追加対象はありません');return}
+  const end=Math.max(...rows.map(x=>x.n));
+  const original=ch.pages,next=ch.pages.slice();
+  while(next.length<end){const pg=makePage((next.length+1)+'ページ');pg.v2=extraPage(pg);next.push(pg)}
+  for(const {n,version} of rows){
+   const pg=next[n-1];if(pg.v2.versions.length>=1000)throw Error('候補の上限です');
+   next[n-1]={...pg,v2:{...pg.v2,versions:[version,...pg.v2.versions]}}
+  }
+  const busy=X('dialog'),prevent=e=>e.preventDefault(),buttons=[...busy.querySelectorAll('button')];
+  X('dialogContent').textContent='画像ネームを保存しています…';buttons.forEach(b=>b.disabled=true);busy.addEventListener('cancel',prevent);busy.showModal();
+  try{ch.pages=next;hydrate();if(!await flush())throw Error('保存に失敗しました')}
+  catch(e){ch.pages=original;throw e}
+  finally{busy.removeEventListener('cancel',prevent);buttons.forEach(b=>b.disabled=false);busy.close('cancel')}
+  pageId=next[rows[0].n-1].id;verType='image';location.hash='versions';render();toast('画像ネームの候補に追加しました')
+ }catch(e){toast('取り込み中止　'+e.message,5500)}
 }

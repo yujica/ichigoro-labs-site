@@ -91,6 +91,35 @@ if(native){
   return [state.projects.length,w.chapters.length,ch.pages.length,ch.v2.plot.length,ch.v2.plot[0].id===ch.v2.adopted,v.versions.length,v.adoptions.length,a[0].text===pg.dialogue&&!!pg.dialogue,a[1].image!==a[2].image,pg.status]
  }),[count+1,1,1,1,true,3,4,true,true,'作画完了']);
  console.log('PASS MANGA MASTER BASE 16 ZIP, cancel, adopted story, text, image, final, history and reload');
+ await go('versions');
+ const pathIn=path.join(native,'exchange/board'),beforeBoard=await p.evaluate(()=>JSON.stringify([page().board,page().v2.adopted]));
+ const [pick]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=receiveNames]')]);
+ await pick.accept([path.join(pathIn,fs.readdirSync(pathIn).find(x=>x.endsWith('.json')))]);
+ await p.waitForSelector('dialog[open] details',{timeout:5000});await confirm();await p.reload();await p.waitForSelector('[data-v2=sendNames]');
+ assert.equal(await p.evaluate(()=>JSON.stringify([page().board,page().v2.adopted])),beforeBoard);
+ assert.ok(await p.evaluate(async()=>{
+  const v=page().v2.versions[0],im=new Image();im.src=v.image;await im.decode();
+  return v.type==='image'&&v.text&&im.width>0
+ }));
+ const outbound=await p.evaluate(()=>makeNameReturn());fs.writeFileSync(path.join(out,'studio-return.json'),JSON.stringify(outbound));
+ assert.ok(await p.evaluate(async()=>{
+  const prev=pageId,ch=chapter(),old=ch.pages;
+  try{
+   ch.pages=[old[0],makePage('追加')];hydrate();ch.pages[1].board.panels[0].caption='different';
+   const data=makeNameReturn(),result=await readNameReturn(data);
+   if(result.length!==2||result[0].version.image===result[1].version.image||prev!==pageId)return false;
+   data.pages[1].page=1;try{await readNameReturn(data);return false}catch{return true}
+  }finally{ch.pages=old}
+ }));
+ const selectFile=async()=>{
+  const [fc]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=receiveNames]')]);await fc.accept([path.join(out,'studio-return.json')]);await p.waitForSelector('dialog[open] [name=take2]',{timeout:4500})
+ };
+ await p.evaluate(()=>{chapter().pages=chapter().pages.slice(0,1);render()});
+ await selectFile();assert.equal(await p.$eval('[name=take2]',e=>e.value),'skip');await p.select('[name=take1]','skip');await confirm();
+ assert.equal(await p.evaluate(()=>chapter().pages.length),1);
+ await selectFile();await p.select('[name=take1]','skip');await p.select('[name=take2]','yes');await confirm();
+ assert.ok(await p.evaluate(()=>chapter().pages.length===2&&chapter().pages[1].v2.versions[0].type==='image'&&!chapter().pages[1].v2.adopted.image));
+ console.log('PASS Blocking handoff, no official overwrite, preserved board, two-page return and duplicate rejection');
 }
 assert.ok(await p.evaluate(async()=>{
  const before=JSON.stringify(state);
