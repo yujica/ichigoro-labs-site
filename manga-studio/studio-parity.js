@@ -461,7 +461,7 @@ case'pickMasterSnapshot':await pickMasterSnapshot();return;
 case'nativeMaster':{
  try{
   const z=project(),a=masterExchange(z);
-  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.counts.chapters+'章・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、代表画像を含む画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件、伏線 '+a.counts.foreshadows+'件、時系列 '+a.counts.timeline+'件、作品のルール '+a.counts.rules+'件を保存します。全作品共通のルールは含みません。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、伏線の自由入力日付、独自の状態、その他の制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'+(z.characters.length?'<label class="row"><input type="checkbox" id="includeMasterCast">人物 '+z.characters.length+'人の名前・外見・過去の経験・先頭の参照画像・作品と話の役どころ・伏線と時系列の人物リンクも含める</label><label class="row"><input type="checkbox" id="includeSnapshot">全人物の標準設定・派生・世界線を画像なしの写しとして含める（別途取り込み用）</label>':'')))download(fileName(z.name)+'-master-base.zip',X('includeMasterCast')?.checked||X('includeSnapshot')?.checked?masterExchange(z,X('includeMasterCast').checked,X('includeSnapshot').checked).blob:a.blob)
+  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.counts.chapters+'章・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、表紙・代表画像を含む画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件、伏線 '+a.counts.foreshadows+'件、時系列 '+a.counts.timeline+'件、作品のルール '+a.counts.rules+'件を保存します。全作品共通のルールは含みません。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、伏線の自由入力日付、独自の状態、その他の制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'+(z.characters.length?'<label class="row"><input type="checkbox" id="includeMasterCast">人物 '+z.characters.length+'人の名前・外見・過去の経験・先頭の参照画像・作品と話の役どころ・伏線と時系列の人物リンクも含める</label><label class="row"><input type="checkbox" id="includeSnapshot">全人物の標準設定・派生・世界線を画像なしの写しとして含める（別途取り込み用）</label>':'')))download(fileName(z.name)+'-master-base.zip',X('includeMasterCast')?.checked||X('includeSnapshot')?.checked?masterExchange(z,X('includeMasterCast').checked,X('includeSnapshot').checked).blob:a.blob)
  }catch(err){toast('書き出しを中止しました。'+err.message)}
  return
 }
@@ -517,7 +517,7 @@ async function pickMasterSnapshot(){
 }
 function masterExchange(p,withCast=false,withSnapshot=false){
  const exportedAt=when(),v=extraProject(p),workId='work_'+p.id,dates={createdAt:exportedAt,updatedAt:exportedAt};
- const files={},s={works:[{id:workId,title:p.name,theme:v.theme,nextAction:v.next,direction:v.direction,structure:v.structure,synopsis:v.synopsis,status:({'構想中':'planning','休止中':'paused','完結':'completed'})[v.phase]||'active',isSample:false,...dates}],chapters:[],episodes:[],manuscripts:[],sources:[],candidates:[],adoptions:[],decisions:[],memories:[],foreshadows:[],timeline:[],requests:[],rules:[],charSnapshots:[],ownChars:[],charRefs:[],pageRefs:[],aiPermissions:[],trash:[],meta:[{key:'formatVersion',value:16}]};
+ const files={},s={works:[{id:workId,title:p.name,theme:v.theme,nextAction:v.next,direction:v.direction,longPlan:v.structure,drawingGuide:v.art,synopsis:v.synopsis,status:({'構想中':'planning','休止中':'paused','完結':'completed'})[v.phase]||'active',isSample:false,...dates}],chapters:[],episodes:[],manuscripts:[],sources:[],candidates:[],adoptions:[],decisions:[],memories:[],foreshadows:[],timeline:[],requests:[],rules:[],charSnapshots:[],ownChars:[],charRefs:[],pageRefs:[],aiPermissions:[],trash:[],meta:[{key:'formatVersion',value:16}]};
  let images=0,size=0,pages=0,skipped=0;
  function storePicture(image){
      const m=/^data:(image\/(?:png|webp|jpeg));base64,(.+)$/.exec(image);
@@ -526,6 +526,7 @@ function masterExchange(p,withCast=false,withSnapshot=false){
      if(data.length>20971520||(size+=data.length)>83886080)throw Error('画像が大きすぎます');
      files[key]=data;return {$image:key,type:m[1]}
     }
+ if(v.cover)s.works[0].cover=storePicture(v.cover);
  for(const [i,ch] of p.chapters.entries()){
   const episodeId='ep_'+ch.id,official={},cv=ch.v2||extraChapter(ch);
   pages+=ch.pages.length;
@@ -609,7 +610,7 @@ async function readMaster(files){
  for(const w of s.works){
   const title=textLimit(w.title,150);check(title.trim());let name=title,i=1;
   while(names.has(name))name=title.slice(0,130)+'（取込 '+i+++'）';names.add(name);
-  const p=makeProject(name);p.chapters=[];p.v2=extraProject(p,{phase:({active:'制作中',planning:'構想中',paused:'休止中',completed:'完結'})[w.status],theme:w.theme,next:w.nextAction,direction:w.direction,structure:w.structure,synopsis:w.synopsis});
+  const p=makeProject(name);p.chapters=[];p.v2=extraProject(p,{phase:({active:'制作中',planning:'構想中',paused:'休止中',completed:'完結'})[w.status],theme:w.theme,next:w.nextAction,direction:w.direction,structure:w.longPlan??w.structure,art:w.drawingGuide,cover:await picture(w.cover),synopsis:w.synopsis});
   put(works,w.id,p)
  }
  const sections=s.chapters??[],arcs=new Map();check(Array.isArray(sections)&&sections.length<=20000);
@@ -692,7 +693,7 @@ async function readMaster(files){
  }
  async function picture(ref){
   if(!ref)return '';
-  const key=ref.$image;check(typeof key==='string'&&Object.hasOwn(files,key)&&['image/jpeg','image/png','image/webp'].includes(ref.type)&&files[key].length<=20*1024*1024,'原稿または代表画像が不足しているか形式が未対応です');
+  const key=ref.$image;check(typeof key==='string'&&Object.hasOwn(files,key)&&['image/jpeg','image/png','image/webp'].includes(ref.type)&&files[key].length<=20*1024*1024,'原稿・表紙・代表画像・人物画像が不足しているか形式が未対応です');
   if(!images.has(key))images.set(key,await resizeImage(new File([files[key]],'art',{type:ref.type})));
   return images.get(key)
  }

@@ -1311,6 +1311,28 @@ assert.deepEqual(await p.evaluate(()=>{const [a,b]=project().characters,v=b.v2;r
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS snapshot ZIP, duplicate isolation, lock, variant and world',f68)
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';Object.assign(z.v2,{cover:practiceArt(),phase:'休止中',theme:'灯台の守り人',direction:'海の物語',structure:'全三話',art:'青色の線で作画',next:'灯りの確認'});save();location.hash='home'
+});
+const id69=await p.evaluate(()=>project().id),shelf69='[data-v2=shelfOpen][data-xid="'+id69+'"]';
+await p.waitForSelector(shelf69);await p.waitForSelector(shelf69+' img');await click('[data-v2=shelfMode][data-kind=list]');assert.equal(await p.$(shelf69+' img'),null);
+await click(shelf69);await p.waitForSelector('[data-v2=coverClear]');await p.evaluate(()=>location.hash='settings');
+await p.waitForSelector('[data-v2=nativeMaster]');
+const session69=await p.createCDPSession(),folder69=fs.mkdtempSync(process.env.QA_OUTPUT+'/master-out-');
+await session69.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder69});
+await click('[data-v2=nativeMaster]');await click('dialog button[value=ok]');
+for(let i=0;i<80&&!fs.readdirSync(folder69).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f69=folder69+'/'+fs.readdirSync(folder69).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async encoded=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await readMaster(files),ch=plan.projects[0].chapters[0],pg=ch.pages[0],s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ const v=plan.projects[0].v2;return [v.structure,v.art,v.phase,v.cover===practiceArt(),s.works[0].longPlan,s.works[0].drawingGuide]
+},fs.readFileSync(f69).toString('base64')),['全三話','青色の線で作画','休止中',true,'全三話','青色の線で作画']);
+await p.evaluate(()=>location.hash='project');await p.waitForSelector('[data-v2=coverClear]');await click('[data-v2=coverClear]');await click('dialog button[value=ok]');assert.equal(await p.evaluate(()=>project().v2.cover),'');
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS project shelf, cover and native long plan and guide',f69)
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

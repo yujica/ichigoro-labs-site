@@ -39,7 +39,7 @@ function recentCastPanel(){
 }
 function enhanceStory(){const t=$('.two-col>div:last-child');if(t)t.insertAdjacentHTML('afterbegin',section('現在のページの制作状況','<div class="row">'+Object.entries(VTYPE).map(([k,v])=>'<span class="pill '+(v2pg().adopted[k]?'on':'')+'">'+v+'：'+(v2pg().adopted[k]?'採用済':'未採用')+'</span>').join('')+'</div><div class="actions" style="margin-top:10px">'+vb('正式版・候補・履歴を管理','go','data-route="versions"','primary')+vb('AI案を取り込む','go','data-route="inbox"')+'</div>'))}
 function renderExtra(rt){const p=project(),v=p.v2,c=character();switch(rt){
-case'home':{const stats=[['登録人物',p.characters.length,'cast'],['ページ',p.chapters.reduce((n,c)=>n+c.pages.length,0),'story'],['素材',materialRecords().length,'assets'],['未整理AI案',v.inbox.filter(x=>x.status==='pending').length,'inbox']];xPage('cast',rt,'制作ダッシュボード','作品全体の進捗・素材・次の作業を把握します。',masterPanel()+'<div class="x-stats">'+stats.map(([name,val,route])=>'<a class="surface x-stat" href="#'+route+'"><span>'+name+'</span><strong>'+val+'</strong></a>').join('')+'</div><div class="split" style="margin-top:16px">'+section('次の作業',xfield('やること','project.next',v.next)+vb('作品設計へ','go','data-route="project"'))+section('制作の流れ','<div class="x-flow">'+[['人物設定','details'],['脚本・案','story'],['画像ネーム','board'],['作画指示','requests'],['完成原稿・採用','versions']].map(([n,r])=>'<a href="#'+r+'">'+n+'</a>').join('')+'</div>')+'</div>'+recentCastPanel()+masterMenu()+practiceMenu()+section('バックアップ','<p class="muted">最終保存：'+dateLabel(state.v2.backupAt)+'</p>'+vb('ZIPを保存','zipBackup','','primary')));return}
+case'home':{const stats=[['登録人物',p.characters.length,'cast'],['ページ',p.chapters.reduce((n,c)=>n+c.pages.length,0),'story'],['素材',materialRecords().length,'assets'],['未整理AI案',v.inbox.filter(x=>x.status==='pending').length,'inbox']];xPage('cast',rt,'制作ダッシュボード','作品全体の進捗・素材・次の作業を把握します。',masterPanel()+'<div class="x-stats">'+stats.map(([name,val,route])=>'<a class="surface x-stat" href="#'+route+'"><span>'+name+'</span><strong>'+val+'</strong></a>').join('')+'</div><div class="split" style="margin-top:16px">'+section('次の作業',xfield('やること','project.next',v.next)+vb('作品設計へ','go','data-route="project"'))+section('制作の流れ','<div class="x-flow">'+[['人物設定','details'],['脚本・案','story'],['画像ネーム','board'],['作画指示','requests'],['完成原稿・採用','versions']].map(([n,r])=>'<a href="#'+r+'">'+n+'</a>').join('')+'</div>')+'</div>'+workShelf()+recentCastPanel()+masterMenu()+practiceMenu()+section('バックアップ','<p class="muted">最終保存：'+dateLabel(state.v2.backupAt)+'</p>'+vb('ZIPを保存','zipBackup','','primary')));return}
 case'details':renderDetails();return;
 case'outputs':showOutputs();return;
 case'assets':renderAssets();return;
@@ -304,8 +304,18 @@ function outlineSection(p){
  }).join('');
  return section('章とあらすじ','<p>'+counts+'</p><div class="stack">'+rows+'</div>','<div class="actions">'+vb('＋ 話','episodeSize')+vb('＋ 章','arcEdit')+vb(outlineArt?'文字で見る':'絵で見る（'+eps.filter(c=>c.v2.outlineImage).length+'/'+eps.length+'）','outlineToggle')+'</div>')
 }
+let workView='image';
+function workShelf(){
+ const images=workView==='image';
+ const items=state.projects.map(z=>{
+  const v=z.v2,pages=z.chapters.reduce((n,c)=>n+c.pages.length,0);
+  const art=images?(v.cover?'<img style="width:100%;height:170px;object-fit:contain" loading="lazy" src="'+safeImage(v.cover)+'" alt="表紙">':'<span style="display:grid;place-items:center;height:170px;font-size:3rem;background:var(--soft,#8881)">'+esc(Array.from(z.name)[0]||'本')+'</span>'):'';
+  return vb(art+'<strong style="overflow-wrap:anywhere">'+esc(z.name)+'</strong><small>'+esc(v.phase)+' ・ '+z.chapters.length+'話 ・ '+pages+'ページ</small>'+(v.next?'<small style="overflow-wrap:anywhere">次の作業　'+esc(v.next.slice(0,90))+'</small>':''),'shelfOpen',xid(z.id)+' style="display:grid;text-align:left;white-space:normal;gap:6px;height:auto;min-width:0;justify-content:stretch"')
+ }).join('');
+ return section('作品一覧','<div style="display:grid;gap:12px;grid-template-columns:'+(images?'repeat(auto-fill,minmax(min(100%,170px),1fr))':'minmax(0,1fr)')+'">'+items+'</div>','<div class="actions">'+vb('画像','shelfMode',xkind('image'),images?'primary':'secondary')+vb('リスト','shelfMode',xkind('list'),images?'secondary':'primary')+'</div>')
+}
 function renderProject(){const p=project(),v=p.v2;const design='<div class="stack">'+xfield('作品名','project.name',p.name,false)+xselect('制作状態','project.phase',v.phase,['構想中','制作中','休止中','完結'])+xfield('次の作業','project.next',v.next)+xfield('あらすじ','project.synopsis',v.synopsis)+xfield('伝えたいテーマ','project.theme',v.theme)+xfield('作品の方向性','project.direction',v.direction)+xfield('全体構成','project.structure',v.structure)+xfield('共通作画指示','project.art',v.art)+'</div>';const characterList=p.characters.map(c=>'<div class="row">'+avatar(c)+'<span>'+esc(c.name)+'</span></div>').join('');
-xPage('story','project','作品設計','伏線、時系列、制作方針、決定事項と話の構成を一元管理。','<div class="two-col"><div class="stack">'+section('登場人物',characterList||'<p class="muted">未登録</p>',vb('人物を追加','go','data-route="cast"'))+section('表紙',v.cover?'<img class="asset-preview" src="'+safeImage(v.cover)+'" alt="表紙">':'<div class="empty">表紙画像なし</div>',vb('表紙を登録','coverUpload'))+section('作品データ','<div class="actions">'+vb('この作品をファイル保存','projectExport')+vb('作品を受け取る','projectImport')+vb('整合性チェック','consistency','', 'primary')+'</div>')+'</div><div class="stack">'+section('作品基本設定',design)+outlineSection(p)+ruleSection(v.rules,'rules')+storySection('伏線',v.foreshadow,'foreshadow')+storySection('時系列',v.timeline,'timeline')+sectionRecords('決定事項',v.decisions,'decisions')+sectionRecords('制作メモ',v.memory,'memory')+'</div></div>')}
+xPage('story','project','作品設計','伏線、時系列、制作方針、決定事項と話の構成を一元管理。','<div class="two-col"><div class="stack">'+section('登場人物',characterList||'<p class="muted">未登録</p>',vb('人物を追加','go','data-route="cast"'))+section('表紙',v.cover?'<img class="asset-preview" src="'+safeImage(v.cover)+'" alt="表紙">':'<div class="empty">表紙画像なし</div>',vb(v.cover?'表紙を変更':'表紙を登録','coverUpload')+(v.cover?vb('表紙を外す','coverClear'):''))+section('作品データ','<div class="actions">'+vb('この作品をファイル保存','projectExport')+vb('作品を受け取る','projectImport')+vb('整合性チェック','consistency','', 'primary')+'</div>')+'</div><div class="stack">'+section('作品基本設定',design)+outlineSection(p)+ruleSection(v.rules,'rules')+storySection('伏線',v.foreshadow,'foreshadow')+storySection('時系列',v.timeline,'timeline')+sectionRecords('決定事項',v.decisions,'decisions')+sectionRecords('制作メモ',v.memory,'memory')+'</div></div>')}
 function pagePicker(){return '<select id="xPageSelect" aria-label="対象ページ">'+project().chapters.map(ch=>'<optgroup label="'+esc(ch.title)+'">'+ch.pages.map(pg=>'<option value="'+esc(ch.id+'|'+pg.id)+'" '+(pg.id===pageId?'selected':'')+'>'+esc(pg.title)+'</option>').join('')+'</optgroup>').join('')+'</select>'}
 function bindPagePicker(){const p=X('xPageSelect');if(p)p.onchange=e=>{[chapterId,pageId]=e.target.value.split('|');panelIndex=0;figureId='';undoBoard=[];render()}}
 function recordAdoption(pg,ch,type,next,reason){
@@ -728,6 +738,12 @@ case'graphPNG':X('xGraph')?.toBlob(b=>{if(b)download(fileName(p.name)+'_人物�
 case'graphAddRel':case'graphEditRel':case'graphReverse':await editDirection(p.relations.find(r=>r.id===k),a==='graphReverse',k);return;
 case'relationHistory':{const h=p.relations.find(x=>x.id===k)?.history||[];await dialog('関係の履歴',h.map(x=>cardRecord(x)).join('')||'<p>履歴はまだありません。</p>');return}
 case'graphDeleteRel':p.relations=p.relations.filter(x=>x.id!==k);break;
+case'shelfMode':workView=kind;render();return;
+case'shelfOpen':{
+ const z=state.projects.find(t=>t.id===k);if(!z)return;
+ masterSelect(z);location.hash='project';return
+}
+case'coverClear':if(!await confirmDelete('作品の表紙を外しますか？ 原稿の画像は残ります。'))return;v.cover='';break;
 case'coverUpload':{let [f]=await filePick('image/png,image/jpeg,image/webp');if(!f)return;v.cover=await resizeImage(f);break}
 case'projectExport':download(fileName(p.name)+'.json',JSON.stringify(projectPack(p)),'application/json');return;
 case'projectImport':await importProjectFile();return;
