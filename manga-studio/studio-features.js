@@ -764,7 +764,7 @@ async function reviewDraft(k,key){
   function build(){
    const refs=sections.filter((a,i)=>d.querySelector('[data-material="'+i+'"]').checked).map(([name,t])=>'## '+name+'\n'+t);
    const header=['---','schemaVersion: 1','requestId: '+requestId,'workId: '+p.id,...(work?[]:['episodeId: '+ch.id]),'kind: '+type,'sourceAI: '+model.value,'---'].join('\n');
-   area.value=['# '+p.name+' / '+title,X('reviewTask').value,keep.value?'## 意図した表現\n'+keep.value:'',...refs,'## 返信形式\n次のヘッダーから回答を開始してください。\n'+header,work?'未決事項は「## 未決」の下に箇条書きにしてください。':'指摘ごとに「## 指摘1」のように連番で見出しを作り、場所（ページ番号から）、項目、重さ、問題、修正前、修正案を各行「- 項目名: 内容」で記載してください。修正前は原文と完全に一致させ、確認だけのときは修正案を省いてください。'].filter(Boolean).join('\n\n');manual=false;size()
+   area.value=['# '+p.name+' / '+title,X('reviewTask').value,keep.value?'## 意図した表現\n'+keep.value:'',...refs,'## 返信形式\n次のヘッダーから回答を開始してください。\n'+header,work?'未決事項は「## 未決」の下に箇条書きにしてください。':'指摘ごとに「## 指摘1」のように連番で見出しを作り、場所（ページ番号から）、項目、重さ、'+(['image','final'].includes(k)?'直す資料（テキストネーム・画像ネーム・'+(k==='image'?'BLOCKING':'絵')+'から1つ）、':'')+'問題、修正前、修正案を各行「- 項目名: 内容」で記載してください。修正前は原文と完全に一致させ、確認だけのときは修正案を省いてください。'].filter(Boolean).join('\n\n');manual=false;size()
   }
   if(old){area.value=old.text;size()}else build();
   area.oninput=()=>{manual=true;size()};
@@ -780,7 +780,7 @@ async function reviewDraft(k,key){
  });
  if(!result)return;
  if(old)Object.assign(old,result);
- else v.requests.unshift(createRecord(title,result.text,{...result,id:requestId,type,...(k==='text'?{refs:ch.pages.map(pg=>({page:pg.id,version:pg.v2.adopted.text||''}))}:{}),chapterId:work?'':ch.id,status:'下書き'}));
+ else v.requests.unshift(createRecord(title,result.text,{...result,id:requestId,type,...(!work?{refs:ch.pages.map(pg=>({page:pg.id,version:pg.v2.adopted.text||'',image:pg.v2.adopted.image||''}))}:{}),chapterId:work?'':ch.id,status:'下書き'}));
  done('依頼を保存しました')
 }
 
@@ -798,7 +798,7 @@ function readReview(raw){
   const z=Object.create(null);let field='';
   for(const line of part.trim().split('\n')){
    if(/^##/.test(line))break;
-   const f=line.match(/^[ \t]*[-*・]?[ \t]*(場所|項目|重さ|問題|修正前|修正案)[ \t]*[:：][ \t]?(.*)$/);
+   const f=line.match(/^[ \t]*[-*・]?[ \t]*(場所|項目|重さ|直す資料|問題|修正前|修正案)[ \t]*[:：][ \t]?(.*)$/);
    if(f){field=f[1];z[field]=f[2]}else if(field)z[field]+='\n'+line
   }
   if(z.場所&&z.問題)notes.push(z)
@@ -823,32 +823,38 @@ function answerButton(row){
 }
 
 
+function reviewTarget(r,n){
+ if(r.meta.kind==='namecheck')return 'text';
+ if(!['imagecheck','artcheck'].includes(r.meta.kind))return '';
+ return n.直す資料==='テキストネーム'?'text':n.直す資料==='画像ネーム'?'image':''
+}
+
 function reviewPlan(r,choices){
  const changes=new Map();
  for(const [i,n] of r.notes.entries()){
   const choice=choices[i];if(choice?.state!=='採用')continue;
   const pos=Number(n.場所.normalize('NFKC').match(/^\s*(\d+)\s*(?:ページ|[pP])/i)?.[1])-1;
-  const pg=r.ch?.pages[pos],old=pg?.v2.versions.find(x=>x.type==='text'&&x.id===pg.v2.adopted.text);
+  const type=reviewTarget(r,n),pg=r.ch?.pages[pos],old=pg?.v2.versions.find(x=>type&&x.type===type&&x.id===pg.v2.adopted[type]);
   const src=n.修正前,dst=choice.edit??n.修正案;
   const stop=s=>{throw Error('指摘'+(i+1)+'：'+s)};
   if(!old||!src||!dst?.trim())stop('対象の正式版または修正文がありません');
-  if(r.request.refs&&(pg.id!==r.request.refs[pos]?.page||old.id!==r.request.refs[pos]?.version))stop('依頼後にページまたは正式版が変わりました。再度チェックを依頼してください');
-  if(pg.dialogue&&pg.dialogue!==old.text)stop('編集中の本文と正式版が異なります');
+  if(r.request.refs&&(pg.id!==r.request.refs[pos]?.page||old.id!==r.request.refs[pos]?.[type==='text'?'version':'image']))stop('依頼後にページまたは正式版が変わりました。再度チェックを依頼してください');
+  if(type==='text'&&pg.dialogue&&pg.dialogue!==old.text)stop('編集中の本文と正式版が異なります');
   const start=old.text.indexOf(src),end=start+src.length;
   if(start<0||old.text.lastIndexOf(src)!==start)stop('修正前の文が一意に見つかりません');
-  if(!changes.has(pg))changes.set(pg,{old,edits:[]});
-  const {edits}=changes.get(pg);
+  if(!changes.has(old))changes.set(old,{pg,type,old,edits:[]});
+  const {edits}=changes.get(old);
   if(edits.some(e=>e.start<end&&e.end>start))stop('ほかの修正と範囲が重なります');
   edits.push({start,end,dst})
  }
- for(const [pg,c] of changes){
+ for(const c of changes.values()){
+  const pg=c.pg;
   c.text=c.old.text;
   for(const e of c.edits.sort((a,b)=>b.start-a.start))c.text=c.text.slice(0,e.start)+e.dst+c.text.slice(e.end);
-  if(c.text.length>30000||pg.v2.versions.length>=1000)throw Error('文字数または版数の上限を超えます')
+  if(c.text.length>30000||pg.v2.versions.length+[...changes.values()].filter(x=>x.pg===pg).length>1000)throw Error('文字数または版数の上限を超えます')
  }
  return changes
 }
-
 
 function reviewExceptions(ch,type){
  const keep=new Set();
@@ -872,15 +878,15 @@ async function showReview(row){
   const action=(key,label)=>'<button type="button" class="secondary" data-decision="'+key+'">'+label+'</button>';
   const renderNote=i=>{
    const n=notes[i],c=choices[i],el=X('note'+i);
-   el.innerHTML='<strong>'+esc((i+1)+' ・ '+(n.重さ||'確認')+' ・ '+n.場所)+'</strong><p>'+esc(n.項目||'')+'</p><p>'+esc(n.問題)+'</p>'+
+   el.innerHTML='<strong>'+esc((i+1)+' ・ '+(n.重さ||'確認')+' ・ '+n.場所)+'</strong><p>'+esc(n.項目||'')+(n.直す資料?' ・ 直す所：'+esc(n.直す資料):'')+'</p><p>'+esc(n.問題)+'</p>'+
     (n.修正前?'<small>修正前</small><p>'+esc(n.修正前)+'</p>':'')+
     (c.edit||n.修正案?'<small>修正案</small><p>'+esc(c.edit||n.修正案)+'</p>':'')+
     '<div class="actions">'+(c.state?esc(c.state==='採用'?'採用 ・ 未反映':c.state)+(c.state==='反映済み'?'':action('reset','決め直す')):
-    (text&&n.修正前?action('edit','手で直す')+(n.修正案?action('accept','採用'):''):action('seen','確認済みにする'))+action('skip','見送る'))+'</div>'
+    (reviewTarget(r,n)&&n.修正前?action('edit','手で直す')+(n.修正案?action('accept','採用'):''):action('seen',!text&&['BLOCKING','絵'].includes(n.直す資料)?'直した':'確認済みにする'))+action('skip','見送る'))+'</div>'
   };
   const update=()=>{
    const count=choices.filter(c=>c.state==='採用').length;
-   apply.hidden=!count;apply.style.display=count?'':'none';apply.textContent='採用した'+count+'件をテキストネームに反映'
+   apply.hidden=!count;apply.style.display=count?'':'none';apply.textContent='採用した'+count+'件を反映'
   };
   box.innerHTML=notes.map((_,i)=>'<article class="candidate" data-note="'+i+'" id="note'+i+'"></article>').join('');
   notes.forEach((_,i)=>renderNote(i));update();
@@ -899,7 +905,7 @@ async function showReview(row){
     c.edit=edit
    }
    if(key==='reset')choices[i]={};
-   else c.state=key==='accept'||key==='edited'?'採用':key==='seen'?'確認済み':key;
+   else c.state=key==='accept'||key==='edited'?'採用':key==='seen'?(e.target.textContent==='直した'?'修正済み':'確認済み'):key;
    renderNote(i);update()
   };
   X('reviewDecisions').innerHTML=r.open.length?'<h3>未決事項</h3>'+r.open.map((s,i)=>'<label class="row"><input type="checkbox" style="width:auto" data-open="'+i+'">'+esc(s)+' を決定事項に登録</label>').join(''):'';
@@ -908,31 +914,35 @@ async function showReview(row){
    try{
     const changes=reviewPlan(r,choices);
     if(!changes.size)return;
-    msg.innerHTML='<p>'+[...changes.keys()].map(pg=>esc(pg.title)).join('、')+' を新しい正式版にします。旧版も残ります。</p><button type="button" id="commitReview" class="primary">反映する</button> <button type="button" id="cancelReview">やめる</button>';
+    msg.innerHTML='<p>'+[...changes.values()].map(({pg,type})=>esc(pg.title)+' '+(type==='image'?'画像ネームの指示文（絵は維持）':'テキストネーム')).join('、')+' を新しい正式版にします。旧版も残ります。</p><button type="button" id="commitReview" class="primary">反映する</button> <button type="button" id="cancelReview">やめる</button>';
     X('cancelReview').onclick=()=>msg.replaceChildren();
     X('commitReview').onclick=()=>{
      if(applied)return;
      applied=true;
-     for(const [pg,z] of changes){
-      const a=createRecord('整合性修正 ・ '+z.old.title.slice(0,265),z.text,{type:'text',from:z.old.id,source:meta.sourceAI||'整合性チェック',memo:request.title});
-      pg.v2.versions.unshift(a);recordAdoption(pg,ch,'text',a.id,'整合性修正');pg.dialogue=a.text
+     for(const z of changes.values()){const {pg,type}=z;
+      const a=createRecord('整合性修正 ・ '+z.old.title.slice(0,265),z.text,{type,image:z.old.image||'',from:z.old.id,source:meta.sourceAI||'整合性チェック',memo:request.title});
+      pg.v2.versions.unshift(a);recordAdoption(pg,ch,type,a.id,'整合性修正');if(type==='text')pg.dialogue=a.text
      }
      for(const c of choices)if(c.state==='採用')c.state='反映済み';
-     ok.click()
+     saveChoices();ok.click()
     };
     msg.scrollIntoView({block:'nearest'})
    }catch(e){msg.textContent=e.message;msg.scrollIntoView({block:'nearest'})}
   }
  });
  if(!answer)return;
+ function saveChoices(){
  row.choices=choices;
+ const complete=!!(choices.length||r.open.length)&&choices.every(c=>c.state&&c.state!=='採用');
+ request.status=complete?'チェック済み':'回答あり';
+ if(complete)row.status='registered';
+ save()
+ }
+ if(!applied)saveChoices();
  for(const el of document.querySelectorAll('dialog [data-open]:checked')){
   const s=r.open[+el.dataset.open];
   if(p.v2.decisions.length<300&&!p.v2.decisions.some(x=>x.text===s&&x.from===row.id))p.v2.decisions.unshift(createRecord(s.slice(0,70),s,{from:row.id,source:request.title}))
  }
- const complete=!!(choices.length||r.open.length)&&choices.every(c=>c.state&&c.state!=='採用');
- request.status=complete?'チェック済み':'回答あり';
- if(complete)row.status='registered';
  done(applied?'新しい正式版に反映しました':'判断を保存しました');
  if(next){if(ch&&chapter()!==ch){chapterId=ch.id;pageId=ch.pages[0].id;panelIndex=0;figureId=selectedOverlay='';undoBoard=[];redoStack=[]}await reviewDraft(Object.keys(reviewKinds).find(k=>reviewKinds[k]===meta.kind))}
 }

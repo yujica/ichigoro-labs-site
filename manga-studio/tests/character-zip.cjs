@@ -676,6 +676,37 @@ await click(make44);assert.equal(await p.$eval('#reviewKeep',e=>e.value),'1ペ�
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS review import, identity, stale, overlap, ambiguity, manual edit, exclusions, staged apply, version history and reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const pg=page();
+ for(const type of ['text','image','final']){
+  const a=createRecord(type,type+'見本',{type,image:type==='text'?'':practiceArt()});
+  pg.v2.versions.unshift(a);recordAdoption(pg,chapter(),type,a.id,'試験')
+ }
+ pg.dialogue='text見本';save();location.hash='versions'
+});
+for(const kind of ['image','final']){
+ const launch='[data-v2=reviewDraft][data-kind='+kind+']';
+ await p.waitForSelector(launch);await click(launch);
+ assert.match(await p.$eval('#reviewBody',e=>e.value),/直す資料/);
+ await click('dialog button[value=ok]');await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(launch);
+ await p.evaluate(kind=>{
+  const r=project().v2.requests[0],raw=r.text.match(/---\nschemaVersion: 1[\s\S]+?\n---/)[0];
+  const msg=raw+(kind==='image'?['テキストネーム','画像ネーム','BLOCKING']:['絵']).map((k,i)=>'\n## 指摘'+(i+1)+'\n- 場所: 1ページ 左\n- 項目: 演出\n- 重さ: 要修正\n- 直す資料: '+k+'\n- 問題: 確認\n- 修正前: '+(i?'image':'text')+'見本\n- 修正案: 変更'+i).join('\n');
+  project().v2.inbox.unshift(createRecord('回答',msg,{status:'pending'}));save();render()
+ },kind);
+ const key45=await p.evaluate(()=>project().v2.inbox[0].id);await click('[data-v2=reviewOpen][data-xid="'+key45+'"]');await p.waitForSelector('#reviewNotes');
+ if(kind==='image'){await click('#note0 [data-decision=accept]');await click('#note1 [data-decision=accept]')}
+ const manual=kind==='image'?'#note2':'#note0';assert.equal(await p.$(manual+' [data-decision=accept]'),null);
+ assert.equal(await p.$eval(manual+' [data-decision=seen]',e=>e.textContent),'直した');await click(manual+' [data-decision=seen]');
+ if(kind==='image'){await click('#reviewApply');await click('#commitReview')}else await click('dialog button[value=ok]');
+ await p.waitForFunction(()=>!X('dialog').open&&project().v2.inbox[0]?.choices?.at(-1)?.state==='修正済み',{timeout:5000});await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(launch);
+ assert.deepEqual(await p.evaluate(()=>{const v=page().v2,a=k=>v.versions.find(x=>x.id===v.adopted[k]);return [page().dialogue,a('image').text,a('final').text,a('image').image===v.versions.find(x=>x.text==='image見本').image,v.versions.length,project().v2.inbox[0].choices.at(-1).state]}),['変更0','変更1','final見本',true,5,'修正済み'])
+}
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS joint text and prompt adoption, preserved artwork, separate manual board and art decisions after reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
