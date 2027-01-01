@@ -4,7 +4,7 @@ function xSelectChar(){return '<select id="xCharSelect" aria-label="対象キャ
 function enhanceCast(){const target=$('.two-col>div:last-child');if(target){target.insertAdjacentHTML('afterbegin',section('制作プロフィール','<div class="actions">'+vb('70項目の詳細設定','go','data-route="details"','primary')+vb('素材一覧','go','data-route="assets"')+vb('制作資料を作る','go','data-route="dossier"')+'</div>'));}const list=$('.two-col>div:first-child .list');if(list){list.insertAdjacentHTML('beforebegin','<div class="x-pad"><input id="castFilter" placeholder="名前・設定・タグで検索" aria-label="キャラクター検索"></div>');X('castFilter').value=filterText;X('castFilter').oninput=e=>{filterText=e.target.value;for(const el of list.querySelectorAll('.list-item')){const c=project().characters.find(c=>c.id===el.dataset.id);el.hidden=!matches(filterText,c?.name,c?.role,c?.v2.tags,castFull(c))}};X('castFilter').dispatchEvent(new Event('input'));}}
 function enhanceStory(){const t=$('.two-col>div:last-child');if(t)t.insertAdjacentHTML('afterbegin',section('現在のページの制作状況','<div class="row">'+Object.entries(VTYPE).map(([k,v])=>'<span class="pill '+(v2pg().adopted[k]?'on':'')+'">'+v+'：'+(v2pg().adopted[k]?'採用済':'未採用')+'</span>').join('')+'</div><div class="actions" style="margin-top:10px">'+vb('正式版・候補・履歴を管理','go','data-route="versions"','primary')+vb('AI案を取り込む','go','data-route="inbox"')+'</div>'))}
 function renderExtra(rt){const p=project(),v=p.v2,c=character();switch(rt){
-case'home':{const stats=[['登録人物',p.characters.length,'cast'],['ページ',p.chapters.reduce((n,c)=>n+c.pages.length,0),'story'],['素材',v.assets.length+p.characters.reduce((n,c)=>n+c.refs.length+c.v2.materials.length,0),'assets'],['未整理AI案',v.inbox.filter(x=>x.status==='pending').length,'inbox']];xPage('cast',rt,'制作ダッシュボード','作品全体の進捗・素材・次の作業を把握します。','<div class="x-stats">'+stats.map(([name,val,route])=>'<a class="surface x-stat" href="#'+route+'"><span>'+name+'</span><strong>'+val+'</strong></a>').join('')+'</div><div class="split" style="margin-top:16px">'+section('次の作業',xfield('やること','project.next',v.next)+vb('作品設計へ','go','data-route="project"'))+section('制作の流れ','<div class="x-flow">'+[['人物設定','details'],['脚本・案','story'],['画像ネーム','board'],['作画指示','requests'],['完成原稿・採用','versions']].map(([n,r])=>'<a href="#'+r+'">'+n+'</a>').join('')+'</div>')+'</div>'+practiceMenu()+section('バックアップ','<p class="muted">最終保存：'+dateLabel(state.v2.backupAt)+'</p>'+vb('ZIPを保存','zipBackup','','primary')));return}
+case'home':{const stats=[['登録人物',p.characters.length,'cast'],['ページ',p.chapters.reduce((n,c)=>n+c.pages.length,0),'story'],['素材',v.assets.length+p.characters.reduce((n,c)=>n+c.refs.length+c.v2.materials.length,0),'assets'],['未整理AI案',v.inbox.filter(x=>x.status==='pending').length,'inbox']];xPage('cast',rt,'制作ダッシュボード','作品全体の進捗・素材・次の作業を把握します。',masterPanel()+'<div class="x-stats">'+stats.map(([name,val,route])=>'<a class="surface x-stat" href="#'+route+'"><span>'+name+'</span><strong>'+val+'</strong></a>').join('')+'</div><div class="split" style="margin-top:16px">'+section('次の作業',xfield('やること','project.next',v.next)+vb('作品設計へ','go','data-route="project"'))+section('制作の流れ','<div class="x-flow">'+[['人物設定','details'],['脚本・案','story'],['画像ネーム','board'],['作画指示','requests'],['完成原稿・採用','versions']].map(([n,r])=>'<a href="#'+r+'">'+n+'</a>').join('')+'</div>')+'</div>'+masterMenu()+practiceMenu()+section('バックアップ','<p class="muted">最終保存：'+dateLabel(state.v2.backupAt)+'</p>'+vb('ZIPを保存','zipBackup','','primary')));return}
 case'details':renderDetails();return;
 case'assets':renderAssets();return;
 case'prompts':renderPrompts();return;
@@ -205,7 +205,7 @@ async function importCharacters(){
 async function importProjectFile(){const [f]=await filePick('.json,application/json');if(!f)return;try{const raw=JSON.parse(await f.text());if(raw.format!=='ichigoro-manga-project')throw Error('format');let s=normalize({projects:[raw.project],active:raw.project.id});let p=s.projects[0];if(state.projects.some(x=>x.id===p.id)){if(!await confirmDelete('同じIDの作品があります。別作品として追加しますか？'))return;p.id=id();p.name+='（取り込み）'}state.projects.push(p);state.active=p.id;cid='';chapterId='';pageId='';done('作品を読み込みました')}catch{toast('作品ファイルの形式が正しくありません')}}
 async function promptForm(a={}){return dialog(a.id?'プロンプトを編集':'新規プロンプト','<label class="field">タイトル<input name="title" required value="'+esc(a.title||'')+'"></label><label class="field">用途<select name="type">'+PROMPT_TYPES.map(k=>'<option '+(a.type===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label><label class="field">関連人物<select name="characterId">'+charOptions(a.characterId,true)+'</select></label><label class="field">使用AI・モデル<input name="source" value="'+esc(a.source||'')+'"></label><label class="field">プロンプト<textarea name="text" rows="8">'+esc(a.text||'')+'</textarea></label><label class="field">評価<select name="rating">'+[0,1,2,3,4,5].map(k=>'<option '+(Number(a.rating||0)===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label><label class="field">成功条件・メモ<textarea name="memo">'+esc(a.memo||'')+'</textarea></label>')}
 async function versionForm(type,a={}){const r=await dialog('制作候補を登録','<label class="field">タイトル<input name="title" value="'+esc(a.title||VTYPE[type]+' 案')+'" required></label><label class="field">生成元・担当<input name="source" value="'+esc(a.source||'')+'" placeholder="ChatGPT・Claude・手作業など"></label><label class="field">テキスト・作画指示<textarea name="text" rows="7">'+esc(a.text||'')+'</textarea></label><label class="field">画像を'+(a.image?'更新':'添付')+'しますか<select name="attach"><option value="no">しない</option><option value="yes">画像を選ぶ</option></select></label>');if(!r)return null;let image=a.image||'';if(r.attach==='yes'){const [f]=await filePick('image/jpeg,image/png,image/webp');if(f)image=await resizeImage(f)}return createRecord(r.title||VTYPE[type],r.text,{source:r.source,type,image,memo:a.memo||''})}
-async function xact(e){const a=e.dataset.v2,k=e.dataset.xid,kind=e.dataset.kind,p=project(),v=p.v2,c=character(),ch=chapter(),pg=page(),pv=pg.v2,fv=c?.v2;
+async function xact(e){if(e.dataset.v2.startsWith('master'))return masterAction(e);const a=e.dataset.v2,k=e.dataset.xid,kind=e.dataset.kind,p=project(),v=p.v2,c=character(),ch=chapter(),pg=page(),pv=pg.v2,fv=c?.v2;
 switch(a){
 case'go':setTab(e.dataset.route);return;
 case'detailTab':routeDetail=e.dataset.group;render();return;
@@ -309,3 +309,242 @@ $('#app').addEventListener('input',e=>{
 $('#app').addEventListener('change',e=>{
  if(e.target.id==='castColorPicker')$('[data-char-field="イメージカラー"]')?.dispatchEvent(new Event('change',{bubbles:true}))
 });
+
+// One-page studio practice. Drafts and replies pass through the public file readers.
+const practicePlot='雨がやんだ海辺の郵便局で、ミナは待ち続けた手紙を見つける。';
+const practiceLines='1コマ目　雨粒の残る窓。ミナ「雨、やんだね」\n2コマ目　手紙を掲げるミナ「届いてる！」';
+function practiceDraft(name){
+ const frame=(note,pose,line)=>({panels:[{note,figures:[{who:'A',pose,x:.44,y:.56}],bubbles:[{who:'A',line,x:.78,y:.24}]}]});
+ return {format:'mmb-name-draft',version:1,title:name,characters:[{id:'A',name:'ミナ',look:'短い黒髪に白いヘアピン'}],pages:[{page:1,aspect:'9:16',rows:[frame('雨粒の残る窓','stand','雨、やんだね'),frame('手紙を掲げる','raise-hand','届いてる！')]}]}
+}
+function masterMenu(){
+ const saved=state.projects.filter(p=>p.v2.training);
+ return section('1ページを作る練習','<p>専用の作品を作ります。AIの返答と作画は練習用の見本です。</p><div class="actions">'+vb('最初の1ページ','masterStart',xkind('first'),'primary')+vb('下書きを送り、ネームを受け取る','masterStart',xkind('exchange'))+saved.map(p=>vb(esc(p.name)+' を開く','masterOpen',xid(p.id))).join('')+'</div>')
+}
+
+function practiceArt(){
+ const c=document.createElement('canvas');c.width=720;c.height=1024;
+ const g=c.getContext('2d'),ink='#182534',gold='#ffe17b',teal='#68b2bb',skin='#ffe3cd';
+ function box(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h)}
+ function oval(x,y,w,h,color){g.fillStyle=color;g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);g.fill()}
+ function line(x,y,X,Y,w=4,color=ink){g.strokeStyle=color;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke()}
+ function portrait(x,y,s,joy){
+  g.save();g.translate(x,y);g.scale(s,s);g.rotate(joy?-.1:.13);
+  oval(0,211,138,104,ink);oval(0,211,129,99,teal);oval(0,117,33,35,skin);
+  oval(0,0,144,151,ink);box(-144,0,288,84,ink);oval(0,11,119,119,skin);
+  for(let a=-2;a<3;a++)oval(48*a,-89+8*a*a,36,49,ink);
+  for(const d of [-1,1]){
+   const u=52*d;oval(u,8,22,32,'white');oval(u+4,5,16,28,ink);oval(u+10,-7,6,8,'white');
+   oval(72*d,48,25,9,'#f7b8a0');line(u-20,-25,u+20,-28,6)
+  }
+  line(-130,-46,-97,-61,9,gold);line(-131,-30,-97,-45,8,gold);
+  g.beginPath();g.arc(0,58,joy?27:12,0,Math.PI);g.fillStyle=joy?'#a7484e':ink;g.fill();g.restore()
+ }
+ box(0,0,720,1024,'white');
+ for(const [top,h,joy] of [[34,420,false],[476,514,true]]){
+  box(30,top,660,h,ink);g.save();g.beginPath();g.rect(36,top+6,648,h-12);g.clip();
+  box(36,top,648,h,joy?gold:'#c9e8e7');
+  if(joy){
+   for(let i=0;i<65;i++){const a=i*Math.PI/32.5;line(292+181*Math.cos(a),737+181*Math.sin(a),292+580*Math.cos(a),737+580*Math.sin(a),6,'white')}
+   portrait(275,732,1.25,true);g.save();g.translate(440,870);g.rotate(-.34);box(-130,-80,260,160,ink);box(-124,-74,248,148,'white');line(-124,-74,0,14);line(124,-74,0,14);oval(0,16,20,20,'#cf5152');g.restore();oval(558,861,23,35,skin)
+  }else{
+   for(let x=18;x<780;x+=38)line(x,top,x-180,top+h,3,'#fff');
+   for(let i=0;i<9;i++)box(36+i*80,340-i%3*20,74,170,teal);
+   box(36,308,648,12,ink);box(418,top,13,h,ink);portrait(224,303,1.35,false)
+  }
+  const cy=top+151;oval(563,cy,100,127,ink);oval(563,cy,95,122,'white');g.fillStyle=ink;g.font='bold 30px sans-serif';g.textAlign='center';
+  [...(joy?'届いてる！':'雨、やんだね')].forEach((s,i)=>g.fillText(s,563,cy-70+i*33));g.restore()
+ }
+ return c.toDataURL('image/png')
+}
+
+const masterNames={first:['作品をつくる','お話を決める','文字にする','ネームを入れる','絵にする'],exchange:['下書きを頼む','ネーム工房へ送る','仕上げて書き出す','ネームを受け取る','絵にする']};
+const masterModels=['ChatGPT','Claude','Gemini','Codex','Claude Code','その他'];
+function masterPath(course){
+ const ask=(n,type)=>['ask',...(type==='final'?['attach']:[]),'paste','send','reply','register',...(type==='draft'?[]:['adopt'])].map(key=>[n,key,type]);
+ const story=[[1,'next'],...ask(2,'plot'),[2,'next'],...ask(3,'text'),[3,'next'],[4,'photo','image'],[4,'register','image'],[4,'adopt','image'],[4,'next']];
+ const transfer=[...ask(1,'draft'),[1,'next'],[2,'saveDraft'],[2,'openDraft'],[2,'next'],[3,'board'],[3,'saveReturn'],[3,'next'],[4,'receive'],[4,'adopt','image'],[4,'next']];
+ return [...(course==='first'?story:transfer),...ask(5,'final'),[5,'finish']]
+}
+function trainingState(raw){
+ if(!['first','exchange'].includes(raw?.course))return null;
+ return {course:raw.course,origin:textLimit(raw.origin,100),step:Math.floor(clamp(raw.step??0,0,masterPath(raw.course).length-1)),model:masterModels.includes(raw.model)?raw.model:'',request:textLimit(raw.request,25000),candidate:textLimit(raw.candidate,100),draft:textLimit(raw.draft,30000),photo:safeImage(raw.photo),art:safeImage(raw.art),sent:textLimit(raw.sent,1600000),pg:textLimit(raw.pg,100),ch:textLimit(raw.ch,100)}
+}
+function masterSelect(z){
+ state.active=z.id;cid=figureId=selectedOverlay='';chapterId=z.v2.training?.ch||'';pageId=z.v2.training?.pg||'';panelIndex=0;undoBoard=[];redoStack=[];boardMode='normal';boardPanelTab='objects';
+ hydrate();syncSelection();location.hash='home';done();window.scrollTo(0,0)
+}
+
+function masterAdd(pg,ch,type,text,image='',adopt=false){
+ const z=createRecord(VTYPE[type]+' ・ 練習',text,{type,image,source:'練習用サンプル'});
+ pg.v2.versions.unshift(z);if(adopt)recordAdoption(pg,ch,type,z.id,'練習用の正式版');
+ return z.id
+}
+async function startMaster(course){
+ if(!Object.hasOwn(masterNames,course)||state.projects.length>=100){toast('作品数の上限を確認してください');return}
+ const fresh=course==='first';
+ const r=await dialog(fresh?'最初の1ページ':'下書きの受け渡し','<p>'+(fresh?'作品名を決め、1ページ目を完成させます。':'物語とセリフを採用済みの練習作品から始めます。')+'</p><label class="field">作品名<input name="work" required maxlength="120" value="'+(fresh?'':'受け渡しの練習')+'"></label><button type="button" id="masterExample">お手本を入れる</button><label class="field">第1話のページ数<select name="count">'+(fresh?[1,4,8,16,'ほかの数']:[1]).map(n=>'<option>'+n+'</option>').join('')+'</select></label><input aria-label="ページ数を入力" type="number" name="custom" min="1" max="300" value="1" hidden>',d=>{
+  X('masterExample').onclick=()=>{d.querySelector('[name=work]').value='雨上がりの郵便局'};
+  d.querySelector('[name=count]').onchange=e=>d.querySelector('[name=custom]').hidden=e.target.value!=='ほかの数'
+ });
+ if(!r||!r.work.trim())return;
+ const n=Number(r.count==='ほかの数'?r.custom:r.count);
+ if(!Number.isInteger(n)||n<1||n>300)return;
+ const p=makeProject('練習・'+r.work.trim()),ch=p.chapters[0];
+ ch.pages=Array.from({length:n},(_,i)=>makePage('P'+(i+1)));const pg=ch.pages[0];
+ p.v2=extraProject(p);pg.v2=extraPage(pg);ch.v2=extraChapter(ch);
+ p.v2.training=trainingState({course,pg:pg.id,ch:ch.id,origin:project().v2.training?.origin||project().id});
+ if(!fresh){
+  masterAdd(pg,ch,'plot',pg.summary=practicePlot,'',true);masterAdd(pg,ch,'text',pg.dialogue=practiceLines,'',true)
+ }
+ state.projects.push(p);masterSelect(p)
+}
+
+function masterPrompt(type,p,pg){
+ return [p.name+' 第1話 P1',type==='draft'?'次のページを編集用の mmb-name-draft v1 JSON にしてください。人物はcharacters、コマはpages[].rows[].panelsに入れてください。':VTYPE[type]+'を作ってください。',...['plot','text','image'].map(k=>pg.v2.versions.find(v=>v.id===pg.v2.adopted[k])?.text||'')].filter(Boolean).join('\n\n')
+}
+function masterPanel(){
+ const p=project(),t=p.v2.training;if(!t)return '';
+ const ch=p.chapters.find(x=>x.id===t.ch),pg=ch?.pages.find(x=>x.id===t.pg);
+ const leave=vb('元の作品へ','masterLeave');
+ if(!pg)return section('練習ページが見つかりません','ごみ箱から元のページを復元してください。'+leave);
+ if(pg!==page())return section('練習を再開',vb('練習ページへ','masterOpen',xid(p.id))+leave);
+ const path=masterPath(t.course),[n,key,type]=path[t.step],titles=masterNames[t.course];
+ const label={photo:'見本のネームを選ぶ',attach:'＋ 画像ネームを添付',next:'つづける',ask:'依頼文をコピー',paste:'練習画面に貼り付ける',send:'送信を練習',reply:'答えを入れる',register:'案に入れる',adopt:'採用する',saveDraft:'下書きを保存',openDraft:'コマ割りの下書き.json を開く',board:'ネーム工房で仕上げる',saveReturn:'渡すファイルを作る',receive:'ネームを受け取る',finish:'完成原稿を見る'};
+ const z=pg.v2.versions.find(v=>v.id===(key==='finish'?pg.v2.adopted.final:t.candidate));
+ const answer={plot:practicePlot,text:practiceLines,draft:JSON.stringify(practiceDraft(p.name),null,2),image:'雨上がりの窓と手紙を描く2段の画像ネーム',final:'完成見本 ・ 雨上がりの郵便局'}[type];
+ const texts={next:'この工程を終えました。次は「'+titles[n]+'」です。',saveDraft:'下書きを練習用ファイルにまとめます。端末への保存は任意です。',openDraft:'下書きを読み込み、人物と吹き出しを編集できるページにします。',board:'人物を動かしてみましょう。原稿上の「受け渡しの練習に戻る」で、ここへ戻れます。',saveReturn:'編集したページと作画指示文を1件のJSONにします。',receive:'画像と文章を確認し、1ページ分を候補として取り込みます。',paste:'練習用の入力欄に依頼文を貼り付けます。',finish:'1ページ完成しました。正式版の履歴から画像を保存できます。'};
+ let form='';
+ if(key==='ask')form='<label class="field">依頼先<select id="masterModel"><option value="">選択してください</option>'+masterModels.map(m=>'<option '+(m===t.model?'selected':'')+'>'+m+'</option>').join('')+'</select></label><label class="field">依頼文を確認・編集<textarea id="masterRequest" rows="5">'+esc(masterPrompt(type,p,pg))+'</textarea></label>';
+ if(key==='send')form='<label class="field">'+esc(t.model)+' への依頼（練習用）<textarea readonly rows="5">'+esc(t.request)+'</textarea></label>';
+ if(key==='reply'||key==='register')form='<label class="field">お手本の回答<textarea id="masterReply" rows="5" '+(key==='reply'?'readonly':'')+'>'+esc(answer)+'</textarea></label>';
+ if(key==='register'&&(type==='image'||type==='final')){
+  const options=[...(type==='image'?['M.BLOCKING','いちごろ漫画工房']:[]),...masterModels,'自分'];
+  form+='<label class="field">制作元<select id="masterSource">'+options.map(x=>'<option '+((type==='image'?'いちごろ漫画工房':t.model)===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label><label class="field">ひとことメモ（任意）<input id="masterMemo" maxlength="500"></label>'
+ }
+ if(key==='adopt'||key==='finish')form=z?cardRecord(z):'<p>候補がないため、前の操作からやり直してください。</p>';
+ if(key==='adopt'&&type==='text'){
+  const list=pg.v2.versions.filter(q=>q.type==='text').slice(0,2);
+  form='<div style="display:grid;grid-auto-flow:column;grid-auto-columns:max(48%, min(270px,90%));gap:12px;overflow-x:auto;scroll-snap-type:x mandatory">'+list.map((x,i)=>'<div style="scroll-snap-align:start;white-space:pre-wrap"><strong>案 '+(i+1)+'</strong><p>'+esc(x.text)+'</p></div>').join('')+'</div><label class="field">採用する案<select id="masterChoice">'+list.map((q,i)=>'<option value="'+esc(q.id)+'">案 '+(i+1)+'</option>').join('')+'</select></label>'
+ }
+ if(key==='reply'&&type==='final')form+=vb('完成画像を選ぶ','masterPhoto');
+ if(key==='photo')form='<p>写真からネームを選ぶか、練習用の見本を使えます。</p>'+vb('画像を選ぶ','masterPhoto');
+ if(type==='final'&&['attach','paste','send'].includes(key))form=lessonPicture(masterPreview(t,type),key==='attach'?'採用したネーム':'添付済み ・ 1枚')+form;
+ if(key==='reply'&&type==='final')form=lessonPicture(practiceArt(),'作画結果の見本')+form;
+ if(key==='register'&&type==='final')form=lessonPicture(t.art||practiceArt(),'選んだ完成原稿')+form;
+ if(key==='register'&&type==='image')form=lessonPicture(t.photo,'選んだ画像ネーム')+form;
+ if(key==='receive'&&trainingReturn(t)){const q=trainingReturn(t);form='<img class="asset-preview" alt="受け取る画像ネーム" src="'+safeImage(q.image)+'"><details><summary>作画指示文</summary><p>'+esc(q.text)+'</p></details>'}
+ if(key==='openDraft'||key==='receive')form+=vb('JSONを端末にも保存','masterDownload',xkind(key));
+ const body='<div class="stack" id="masterStage" data-key="'+key+'"><progress style="width:100%" max="'+(path.length-1)+'" value="'+t.step+'"></progress><small>練習専用 ・ 外部に送信しません</small><p>'+esc(texts[key]||'')+'</p>'+form+
+ '<div class="actions">'+vb(label[key],'masterAdvance',xkind(key),'primary')+(t.step?vb('ひとつ前へ','masterBack'):'')+leave+'</div></div>';
+ return section('練習 '+n+' / 5　'+titles[n-1],body)
+}
+function installTrainingBoard(p,pg,draft){
+ const {p:z}=readEditable(parseDraftInput(draft));
+ if(z.chapters[0].pages.length!==1||z.characters.length!==1)throw Error('練習用の下書きは1ページ・1名です');
+ const item=z.chapters[0].pages[0];
+ const actor=p.characters[0]||z.characters[0];if(!p.characters.length)p.characters.push(actor);
+ for(const {x} of objectLayers(item.board)){
+  if(x.characterId)x.characterId=actor.id;if(x.speaker)x.speaker=actor.id
+ }
+ pg.board=item.board;pg.v2.nativeCanvas=true;panelIndex=0;undoBoard=[];redoStack=[];figureId=selectedOverlay=''
+}
+
+function masterPacket(p,pg){
+ const mode=boardMode,canvas=document.createElement('canvas');canvas.width=PW;canvas.height=PH;
+ try{boardMode='normal';drawPaper(canvas,false)}finally{boardMode=mode}
+ return JSON.stringify({format:'mmb-name-return',version:1,app:'いちごろ練習',appVersion:'2',exportedAt:when(),project:{id:chapter().id,name:p.name},pages:[{page:1,image:canvas.toDataURL('image/png'),text:buildPrompt()+'\n\n'+supplement(pg)}]})
+}
+async function masterAction(e){
+ const {v2:a,kind,xid:k}=e.dataset,p=project(),t=p.v2.training,pg=page(),ch=chapter();
+ if(a==='masterStart')return startMaster(kind);
+ if(a==='masterOpen'||a==='masterLeave'){
+  const z=state.projects.find(x=>x.id===(a==='masterOpen'?k:t?.origin));if(z)masterSelect(z);else{location.hash='home';toast('元の作品がありません')}return
+ }
+ if(!t||pg.id!==t.pg||ch.id!==t.ch)return;
+ const [n,key,type]=masterPath(t.course)[t.step];
+ if(a==='masterBack'){t.step=Math.max(0,t.step-1);done();return}
+ if((key==='photo'||key==='reply'&&type==='final')&&a==='masterPhoto'){
+   const [file]=await filePick('image/png,image/jpeg,image/webp');if(!file)return;
+   try{const src=await resizeImage(file);if(p!==project()||page()!==pg||masterPath(t.course)[t.step][1]!==key)return;
+   if(type==='final')t.art=src;else t.photo=src;t.step++;done()}catch{toast('画像を確認してください')}return
+  }
+ if(key!==kind)return;
+ if(a==='masterDownload'){const d=key==='openDraft';download(d?'コマ割りの下書き.json':'画像ネーム.json',d?t.draft:t.sent);return}
+ if(a!=='masterAdvance'||e.disabled)return;
+ e.disabled=true;
+ try{
+  if(key==='ask'){
+   const model=X('masterModel').value,request=X('masterRequest').value.trim();
+   if(!model||!request){toast('依頼先と依頼文を確認してください');return}
+   t.model=model;t.request=request.slice(0,25000);
+   p.v2.requests.unshift(createRecord(VTYPE[type]||'コマ割りの下書き',t.request,{source:model}));
+   await copy(t.request)
+  }
+  if(key==='reply'&&type==='final')t.art='';
+  if(key==='photo'){
+   if(!pg.v2.nativeCanvas)installTrainingBoard(p,pg,JSON.stringify(practiceDraft(p.name)));
+   t.photo=JSON.parse(masterPacket(p,pg)).pages[0].image
+  }
+  if(key==='attach'&&!masterPreview(t,type))throw Error('画像ネームを採用してください');
+  if(key==='register'){
+   const text=X('masterReply').value.trim();if(!text){toast('回答を入力してください');return}
+   if(type==='draft'){
+    if(text.length>30000)throw Error('練習用の下書きは3万文字以内です');
+    const {p:z}=readEditable(parseDraftInput(text));
+    if(z.characters.length!==1||z.chapters[0].pages.length!==1)throw Error('1ページ・人物1名の下書きを入力してください');
+    t.draft=text;p.v2.inbox.unshift(createRecord('コマ割りの下書き',text,{source:t.model,status:'registered'}))
+   }else{
+    let image='';
+    if(type==='image'){
+     image=t.photo;if(!image)throw Error('画像ネームを選び直してください')
+    }
+    if(type==='text')masterAdd(pg,ch,type,'1コマ目　窓に残ったしずく。「晴れた！」\n2コマ目　封筒の差出人に気づく。「あの人からだ」');
+    if(type==='final')image=t.art||practiceArt();
+    t.candidate=masterAdd(pg,ch,type,text,image);
+    const saved=pg.v2.versions[0];saved.source=X('masterSource')?.value||t.model||'練習';saved.memo=X('masterMemo')?.value||''
+   }
+  }
+  if(key==='openDraft'){
+   if(!pg.v2.nativeCanvas)installTrainingBoard(p,pg,t.draft)
+  }
+  if(key==='board'){t.step++;location.hash='board';done();window.scrollTo(0,0);return}
+  if(key==='saveReturn'){
+   const packet=masterPacket(p,pg);
+   if(packet.length>1600000)throw Error('練習用の受け渡し容量を超えました');
+   t.sent=packet
+  }
+  if(key==='receive'){
+   if(!trainingReturn(t))throw Error('渡すファイルを作り直してください');const [row]=await readNameReturn(JSON.parse(t.sent));
+   if(p!==project()||pg!==page())return;
+   pg.v2.versions.unshift(row.version);t.candidate=row.version.id
+  }
+  if(key==='adopt'){
+   const z=pg.v2.versions.find(v=>v.id===(X('masterChoice')?.value||t.candidate)&&v.type===type);
+   if(!z)throw Error('候補がありません。前の手順で登録してください');
+   recordAdoption(pg,ch,type,z.id,'練習で採用');
+   if(type==='plot')pg.summary=z.text;
+   if(type==='text')pg.dialogue=z.text;
+   if(type==='image')pg.status='ネーム完成';
+   if(type==='final')pg.status='作画完了'
+  }
+  if(key==='finish'){verType='final';location.hash='versions';return}
+  if(p!==project()||page()!==pg)return;
+  t.step++;done();X('masterStage')?.scrollIntoView({block:'nearest'})
+ }catch(err){toast(err.message||'入力を確認してください')}finally{e.disabled=false}
+}
+function trainingReturn(t){
+ try{
+  const data=JSON.parse(t.sent),q=data.pages?.[0];
+  if(data.format==='mmb-name-return'&&data.version===1&&data.pages.length===1&&q.page===1&&safeImage(q.image)&&typeof q.text==='string')return q
+ }catch{}
+ return null
+}
+function masterPreview(t,type){
+ const pg=page(),image=pg.v2.versions.find(x=>x.id===pg.v2.adopted.image)?.image;
+ if(type==='final')return image||'';
+ return practiceArt()
+}
+function lessonPicture(src,name){
+ return '<figure style="margin:0;text-align:center"><img style="max-width:100%;height:auto;max-height:45vh" src="'+safeImage(src)+'" alt="'+esc(name)+'"><figcaption>'+esc(name)+'</figcaption></figure>'
+}

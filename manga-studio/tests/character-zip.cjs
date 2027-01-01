@@ -3,7 +3,13 @@ const puppeteer=require(process.env.PUPPETEER_MODULE||'puppeteer-core'),root=pat
 const files=new Set(['index.html','style.css','app.js','studio-core.js','studio-features.js','studio-board.js','studio-parity.js','studio-v2.css']);const server=http.createServer((req,res)=>{const f=req.url==='/'?'index.html':req.url.slice(1);if(!files.has(f)){res.statusCode=404;return res.end()}res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(path.join(root,f)))});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port,browser=await puppeteer.launch({executablePath:process.env.CHROME_HEADLESS_SHELL,headless:'shell',args:['--disable-background-networking','--disable-sync','--no-first-run','--mute-audio','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']});
-try{const p=await browser.newPage(),errors=[],external=[];await p.setViewport({width:1440,height:900});await p.setRequestInterception(true);p.on('request',r=>{const u=r.url();if(u.startsWith(origin+'/')||u.startsWith('data:')||u.startsWith('blob:'))r.continue();else{external.push(u);r.abort()}});p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')console.log('CONSOLE_ERROR',m.text().slice(0,250))});await p.goto(origin+'/');await p.waitForSelector('[data-action=addChar]');const click=async s=>{await p.click(s);await delay(120)},fill=async(s,v)=>{await p.$eval(s,(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))},v);await delay(100)},confirm=async()=>{await click('dialog button[value=ok]');await p.waitForFunction(()=>!document.querySelector('dialog').open);await delay(250)},go=async r=>{await p.evaluate(x=>location.hash=x,r);await delay(230);await p.waitForFunction(x=>location.hash==='#'+x,{},r)};
+try{const p=await browser.newPage(),errors=[],external=[];await p.setViewport({width:1440,height:900});await p.setRequestInterception(true);p.on('request',r=>{const u=r.url();if(u.startsWith(origin+'/')||u.startsWith('data:')||u.startsWith('blob:'))r.continue();else{external.push(u);r.abort()}});p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')console.log('CONSOLE_ERROR',m.text().slice(0,250))});await p.goto(origin+'/');await p.waitForSelector('[data-action=addChar]');const click=async s=>{
+ const modal=s==='dialog button[value=ok]';
+ if(modal)await p.evaluate(()=>{window.lessonClosed=false;X('dialog').addEventListener('close',()=>window.lessonClosed=true,{once:true})});
+ await p.click(s);
+ if(modal)await p.waitForFunction(()=>window.lessonClosed,{timeout:5000});
+ await delay(120)
+},fill=async(s,v)=>{await p.$eval(s,(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))},v);await delay(100)},confirm=async()=>{await click('dialog button[value=ok]');await p.waitForFunction(()=>!document.querySelector('dialog').open);await delay(250)},go=async r=>{await p.evaluate(x=>location.hash=x,r);await delay(230);await p.waitForFunction(x=>location.hash==='#'+x,{},r)};
 await go('settings');
 const old=await p.evaluate(()=>JSON.stringify(project().characters));
 const native=process.env.CHAR_ZIP_ROOT;
@@ -409,10 +415,11 @@ const count36=await p.evaluate(inputs=>{
  return count
 },cases36);assert.equal(count36,417);
 console.log('PASS all 108 original template pages, 417 panel polygons and frame/background/overflow');
+const priorPage36=await p.evaluate(()=>page().id);
 await click('[data-v2=boardTool][data-kind=page]');await click('[data-v2=addBoardPage]');
 await p.select('dialog [name=ratio]','1:1');await p.select('dialog [name=composition]','22');
 await click('[data-template="24"]');await click('dialog button[value=ok]');
-await p.waitForFunction(()=>page().board.templateCanvas&&page().board.panels.length===3,{timeout:4000});
+await p.waitForFunction(prev=>page().id!==prev&&page().board.templateCanvas&&page().board.panels.length===3,{timeout:5000},priorPage36);
 const verify36=async()=>p.evaluate(()=>[page().board.templateCanvas,page().board.paper.aspectId,panelCorners(page().board.panels[1],rectFor(1))]);
 const saved36=await verify36();assert.equal(saved36[1],'1:1');assert.notEqual(saved36[2][1][0],saved36[2][2][0]);
 await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
@@ -519,12 +526,65 @@ await layout40(25);await gutter40(40);
 assert.deepEqual((await pts40())[2],[[59.47,333.86],[939.47,464.9],[939.29,1114.61],[59.29,1245.65]]);
 await click('[data-action=addFigure]');await click('dialog button[value=ok]');
 const actor40=()=>p.evaluate(()=>{const {x,y,scale}=Object.values(editableFile().project.figures)[0];return [x,y,+scale.toFixed(8)]});
+await p.waitForFunction(()=>!X('dialog').open&&panel().figures.length===1,{timeout:5000});
 const original40=await actor40();await click('[data-v2=boardTool][data-kind=page]');await gutter40(48);
 assert.deepEqual(await actor40(),original40);
 const after40=await pts40();await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
 assert.deepEqual(await pts40(),after40);assert.deepEqual(await actor40(),original40);
 await click('[data-v2=boardTool][data-kind=page]');assert.equal(await p.$eval('#gutter',e=>e.value),'48');
 await click('[data-v2=leaveParts]');console.log('PASS gutter 0/40/100, undo, shared edges, tilted layouts, preserved actor scale and position, reload');
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=masterStart]');
+const start41=await p.evaluate(()=>JSON.stringify(project()));
+const stage41=async key=>p.waitForFunction(k=>X('masterStage')?.dataset.key===k,{timeout:4500},key);
+const advance41=async key=>{await stage41(key);await click('[data-v2=masterAdvance][data-kind="'+key+'"]')};
+const clip41=()=>p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>window.copy41=s}})&&true);
+const ask41=async type=>{if(type==='image'){
+  await advance41('photo');await stage41('register');await click('[data-v2=masterBack]');await stage41('photo');
+  const io41=require('node:fs'),testFile41=require('node:path').join(require('node:os').tmpdir(),'manga-lesson-'+require('node:crypto').randomUUID()+'.png');
+  io41.writeFileSync(testFile41,Buffer.from(await p.evaluate(()=>practiceArt().split(',')[1]),'base64'),{flag:'wx'});
+  const [chooser41]=await Promise.all([p.waitForFileChooser(),click('[data-v2=masterPhoto]')]);
+  await chooser41.accept([testFile41]);await stage41('register');io41.unlinkSync(testFile41);assert.ok(await p.evaluate(()=>project().v2.training.photo.startsWith('data:image/')));
+  await click('[data-v2=masterBack]');await advance41('photo');await p.select('#masterSource','M.BLOCKING');await p.type('#masterMemo','試作');await advance41('register');assert.deepEqual(await p.evaluate(()=>[page().v2.versions[0].source,page().v2.versions[0].memo]),['M.BLOCKING','試作']);await advance41('adopt');await advance41('next');return
+ }
+
+ await stage41('ask');await clip41();await p.select('#masterModel','ChatGPT');
+ if(type==='text')assert.match(await p.$eval('#masterRequest',e=>e.value),/郵便局/);
+ await advance41('ask');await stage41(type==='final'?'attach':'paste');assert.ok(await p.evaluate(()=>copy41===project().v2.training.request&&copy41.length>12));
+ if(type==='final')await advance41('attach');for(const k of ['paste','send','reply','register'])await advance41(k);
+ if(type!=='draft'){
+  await stage41('adopt');assert.ok(await p.evaluate(t=>!page().v2.adopted[t],type));
+  if(type==='text'){
+   const opts=await p.$$eval('#masterChoice option',a=>a.map(x=>x.value));assert.equal(opts.length,2);await p.select('#masterChoice',opts[1]);
+  }
+  await advance41('adopt');if(type==='text')assert.match(await p.evaluate(()=>page().dialogue),/差出人/)
+ }
+ if(type!=='final')await advance41('next')
+};
+for(const course of ['first','exchange']){
+ await click('[data-v2=masterStart][data-kind='+course+']');await p.waitForSelector('#masterExample');
+ if(course==='first'){await click('#masterExample');await p.select('dialog [name=count]','4')}
+ await click('dialog button[value=ok]');await p.waitForFunction(c=>project().v2.training?.course===c&&!X('dialog').open,{timeout:5000},course);
+ if(course==='first'){
+  await advance41('next');assert.equal(await p.evaluate(()=>chapter().pages.length),4);
+  await click('[data-v2=masterBack]');await advance41('next');
+  await ask41('plot');await ask41('text');await ask41('image')
+ }else{
+  await ask41('draft');await advance41('saveDraft');await advance41('openDraft');await advance41('next');await advance41('board');
+  await p.waitForSelector('#paper');assert.equal(await p.evaluate(()=>page().board.panels.length),2);
+  await click('[data-action=flipFigure]');await click('[data-v2=masterOpen]');
+  await advance41('saveReturn');await stage41('next');
+  const training41=await p.evaluate(()=>state.active);await click('[data-v2=masterLeave]');
+  await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('[data-v2=masterStart]');
+  await click('[data-v2=masterOpen][data-xid="'+training41+'"]');await advance41('next');await advance41('receive');await stage41('adopt');
+  assert.ok(await p.evaluate(()=>!page().v2.adopted.image&&page().v2.versions[0].image.startsWith('data:image/')));
+  await advance41('adopt');await advance41('next')
+ }
+ await ask41('final');await stage41('finish');await p.evaluate(()=>flush());await p.reload();await stage41('finish');
+ assert.deepEqual(await p.evaluate(()=>Object.keys(page().v2.adopted).sort()),['final','image','plot','text']);
+ assert.ok(await p.$eval('#masterStage img',async im=>{await im.decode();return im.naturalWidth===720&&im.naturalHeight===1024}));
+ await click('[data-v2=masterLeave]');assert.equal(await p.evaluate(()=>JSON.stringify(project())),start41)
+}
+console.log('PASS both story courses, variant choice, original work unchanged, real draft and return, no silent adoption, reload and final sample');
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
