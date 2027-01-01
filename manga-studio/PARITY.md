@@ -311,3 +311,8 @@ Loaded synthetic Character Base individual ZIP through the second file picker in
 
 ## Work shelf and project design
 Original project settings fixture export69 established longPlan, drawingGuide and cover image fields. Studio reads legacy structure and writes longPlan. New home shelf offers list and cover views with project navigation. Verified Studio archive in original settings (round69), downloaded backup with byte-identical cover and matching work fields. Imported both original and returned archives into Studio after reload (reverse69). Touch test checks shelf and cover removal. Drawing guide use in final handoff is tracked separately.
+
+
+
+## Final drawing handoff and reference exchange
+Original final-art panel (draw70, out70, ref70b) combines selected image prompt, finish and style instructions, numbered script and layout reminder. The clipboard in the isolated probe was stubbed. Original backup exposed artColor, artColorPages and pageRefs. Implemented independent wording, opt-out controls, page reference notes, work guide fallback, combined text, file sharing and ZIP. Studio fixture round70 opened in original with per-page monochrome on color project and reference note. Original backup preserved all three 185000-byte images. Both original export and returned file reopened with expected overrides and reference data after reload (reverse70). Drawing ZIP checked separately for text and two images. Item exclusions are local to Studio. Real device share targets and original assistant behavior remain unverified.

@@ -526,6 +526,7 @@ function masterExchange(p,withCast=false,withSnapshot=false){
      if(data.length>20971520||(size+=data.length)>83886080)throw Error('画像が大きすぎます');
      files[key]=data;return {$image:key,type:m[1]}
     }
+ if(v.finish==="color")s.works[0].artColor=true;
  if(v.cover)s.works[0].cover=storePicture(v.cover);
  for(const [i,ch] of p.chapters.entries()){
   const episodeId='ep_'+ch.id,official={},cv=ch.v2||extraChapter(ch);
@@ -561,6 +562,8 @@ function masterExchange(p,withCast=false,withSnapshot=false){
   group('story',null,cv.plot,cv.adopted,ch.pages.flatMap(pg=>pg.v2?.adoptions?.filter(x=>x.type==='plot')||[]));
   for(const [j,pg] of ch.pages.entries()){
    const pv=pg.v2||extraPage(pg);
+   if(pv.finish)(s.episodes.at(-1).artColorPages||={})[j+1]=pv.finish==='color';
+   for(const ref of pv.drawRefs||[])s.pageRefs.push({id:'pref_'+ref.id,workId,episodeId,page:j+1,memo:ref.text,image:storePicture(ref.image),createdAt:ref.created});
    for(const [type,kind] of [['text','textname'],['image','imagename'],['final','finalart']]){
     const items=pv.versions.filter(x=>x.type===type);
     if(type==='text'&&pg.dialogue?.trim()&&!items.some(x=>x.text===pg.dialogue))items.push({id:pg.id,text:pg.dialogue,source:'工房・編集中'});
@@ -602,7 +605,7 @@ async function readMaster(files){
  const core=['works','episodes','manuscripts','candidates','adoptions'];
  for(const key of core)check(Array.isArray(s[key])&&s[key].length<=20000);
  check(s.works.length&&s.works.length<=100);
- let warnings=Object.entries(s).reduce((n,[k,list])=>n+(!core.includes(k)&&!['meta','foreshadows','timeline','rules','chapters','ownChars','charRefs'].includes(k)&&Array.isArray(list)?list.length:0),0);
+ let warnings=Object.entries(s).reduce((n,[k,list])=>n+(!core.includes(k)&&!['meta','foreshadows','timeline','rules','chapters','ownChars','charRefs','pageRefs'].includes(k)&&Array.isArray(list)?list.length:0),0);
  const works=new Map(),episodes=new Map(),versions=new Map(),images=new Map(),names=new Set(state.projects.map(x=>x.name));
  const kind=new Map([['story','plot'],['textname','text'],['imagename','image'],['finalart','final']]);
  let total=0;
@@ -610,7 +613,7 @@ async function readMaster(files){
  for(const w of s.works){
   const title=textLimit(w.title,150);check(title.trim());let name=title,i=1;
   while(names.has(name))name=title.slice(0,130)+'（取込 '+i+++'）';names.add(name);
-  const p=makeProject(name);p.chapters=[];p.v2=extraProject(p,{phase:({active:'制作中',planning:'構想中',paused:'休止中',completed:'完結'})[w.status],theme:w.theme,next:w.nextAction,direction:w.direction,structure:w.longPlan??w.structure,art:w.drawingGuide,cover:await picture(w.cover),synopsis:w.synopsis});
+  const p=makeProject(name);p.chapters=[];p.v2=extraProject(p,{phase:({active:'制作中',planning:'構想中',paused:'休止中',completed:'完結'})[w.status],theme:w.theme,next:w.nextAction,direction:w.direction,structure:w.longPlan??w.structure,finish:w.artColor===true?"color":"mono",art:w.drawingGuide,cover:await picture(w.cover),synopsis:w.synopsis});
   put(works,w.id,p)
  }
  const sections=s.chapters??[],arcs=new Map();check(Array.isArray(sections)&&sections.length<=20000);
@@ -624,6 +627,7 @@ async function readMaster(files){
   total+=ep.pageCount;check(total<=2000,'ページの合計が2000を超えます');
   const ch=makeChapter(textLimit(ep.title,200)||'第'+(Number.isSafeInteger(ep.number)&&ep.number>=0?ep.number:p.chapters.length+1)+'話');ch.v2=extraChapter(ch);
   ch.pages=Array.from({length:ep.pageCount},(_,i)=>{const pg=makePage((i+1)+'ページ');pg.v2=extraPage(pg);return pg});
+  ch.pages.forEach((pg,i)=>{const b=ep.artColorPages?.[i+1];if(typeof b==='boolean')pg.v2.finish=b?'color':'mono'});
   ch.v2.episodeNumber=Number.isSafeInteger(ep.number)&&ep.number>=0?ep.number:null;ch.v2.synopsis=textLimit(ep.synopsis);ch.v2.climax=ep.climax===true;ch.v2.outlineImage=await picture(ep.flowImage);
   if(ep.chapterId){
    const group=arcs.get(ep.chapterId);if(group?.p===p)ch.v2.arcId=group.arc.id;else warnings++
@@ -631,6 +635,11 @@ async function readMaster(files){
   p.chapters.push(ch);put(episodes,ep.id,{ep,ch})
  }
  for(const p of works.values())if(!p.chapters.length)p.chapters.push(makeChapter());
+ check(!s.pageRefs||Array.isArray(s.pageRefs)&&s.pageRefs.length<=20000);
+ for(const r of s.pageRefs||[]){
+  const ref=episodes.get(r.episodeId),pg=ref?.ch.pages[r.page-1];check(pg&&ref.ep.workId===r.workId&&Number.isInteger(r.page)&&pg.v2.drawRefs.length<10);
+  const image=await picture(r.image);check(image);pg.v2.drawRefs.push(createRecord('参考画像',textLimit(r.memo),{image}))
+ }
  const own=new Map(),cast=new Map(),used=new Set();
  for(const key of ['ownChars','charRefs'])check(!s[key]||Array.isArray(s[key])&&s[key].length<=20000);
  for(const row of s.ownChars||[])put(own,row.id,row);
