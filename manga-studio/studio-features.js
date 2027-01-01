@@ -51,7 +51,7 @@ function recordAdoption(pg,ch,type,next,reason){
  if(type==='final'){v.publish=false;ch.v2.published=false}
 }
 function renderVersions(){const pg=page(),v=pg.v2;const list=v.versions.filter(x=>x.type===verType);const current=list.find(x=>x.id===v.adopted[verType]);xPage('story','versions','正式版・制作履歴','候補を追加し、比較して採用します。採用しても以前の版は残ります。','<div class="surface x-pad"><div class="row">'+pagePicker()+'</div><div class="actions">'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKINGの画像ネームを追加','receiveNames')+vb('全ページをMMB用JSONに保存','sendNames')+'</div><div class="x-pillnav">'+Object.entries(VTYPE).map(([k,n])=>vb(n+(v.adopted[k]?' ✓':''),'verType','data-kind="'+k+'"',k===verType?'primary':'secondary')).join('')+'</div></div><div class="stack" style="margin-top:15px">'+reviewButtons()+comparisonTools(list)+section('現在の正式版',current?cardRecord(current,vb('採用を解除','unadopt',xid(current.id))+vb('コピー','copyVersion',xid(current.id))+vb('書き出し','exportVersion',xid(current.id))):'<div class="empty">採用された版はありません。</div>')+section('候補・版の履歴',list.map(a=>cardRecord({...a,status:v.adopted[verType]===a.id?'採用中':a.status==='一部採用'?'一部採用':a.source||'候補'},vb('この版を採用','adoptVersion',xid(a.id),'primary')+vb('新しい修正版','revVersion',xid(a.id))+vb('コピー','copyVersion',xid(a.id))+vb('メモ','versionMemo',xid(a.id))+vb('削除','deleteVersion',xid(a.id),'danger'))).join('')||'<div class="empty">案や画像を追加してください。</div>',vb('＋ 候補を追加','addVersion','','primary'))+section('採用の履歴',(v.adoptions||[]).filter(x=>x.type===verType).map(x=>cardRecord({...x,status:x.source||'',date:dateLabel(x.created)})).join('')||'<p>記録はありません。旧版の採用日時は不明です。</p>')+section('ページ検収',xfield('検収メモ','page.notes',v.notes)+'<div class="actions">'+vb('脚本から候補にする','scriptVersion')+vb('現在のネームを画像候補に','boardVersion')+vb(v.publish?'公開済みを解除':'公開済みにする','publishPage')+'</div>')+'</div>');bindPagePicker()}
-function renderInbox(){const v=v2p(),arr=v.inbox.filter(x=>x.status===inboxFilter);xPage('story','inbox','AI案の受信箱','AI回答を原文のまま取り込み、作品や話・ページへ仕分けます。正式版は自動で変更しません。','<div class="surface x-pad"><div class="x-pillnav">'+[['pending','確認待ち'],['registered','登録済み'],['reference','資料'],['archived','片付け']].map(([k,n])=>vb(n+' '+v.inbox.filter(x=>x.status===k).length,'inboxFilter','data-kind="'+k+'"',inboxFilter===k?'primary':'secondary')).join('')+'</div><div class="actions">'+vb('貼り付けて取り込む','inboxPaste','','primary')+vb('ファイルを選ぶ','inboxFiles')+vb('コマ割りを貼り付ける','pasteDraft')+vb('編集用下書きを開く','openEditable')+vb('AI回答テンプレート','inboxTemplate')+'</div></div><div class="stack" style="margin-top:14px">'+(arr.map(a=>cardRecord(a,(a.text?.includes('mmb-name-draft')?vb('コマ割りに変換','inboxDraft',xid(a.id)):'')+vb('候補へ振り分け','inboxAssign',xid(a.id),'primary')+vb('資料へ','inboxReference',xid(a.id))+vb(a.status==='archived'?'確認待ちに戻す':'片付け','inboxArchive',xid(a.id))+vb('原文コピー','copyRecord',xkind('inbox')+' '+xid(a.id)))).join('')||'<div class="empty">現在この分類には項目がありません。</div>')+'</div>')}
+function renderInbox(){const v=v2p(),arr=v.inbox.filter(x=>x.status===inboxFilter);xPage('story','inbox','AI案の受信箱','AI回答を原文のまま取り込み、作品や話・ページへ仕分けます。正式版は自動で変更しません。','<div class="surface x-pad"><div class="x-pillnav">'+[['pending','確認待ち'],['registered','登録済み'],['reference','資料'],['archived','片付け']].map(([k,n])=>vb(n+' '+v.inbox.filter(x=>x.status===k).length,'inboxFilter','data-kind="'+k+'"',inboxFilter===k?'primary':'secondary')).join('')+'</div><div class="actions">'+vb('貼り付けて取り込む','inboxPaste','','primary')+vb('ファイルを選ぶ','inboxFiles')+vb('コマ割りを貼り付ける','pasteDraft')+vb('編集用下書きを開く','openEditable')+vb('AI回答テンプレート','inboxTemplate')+'</div></div><div class="stack" style="margin-top:14px">'+(arr.map(a=>cardRecord(a,answerButton(a)+(a.text?.includes('mmb-name-draft')?vb('コマ割りに変換','inboxDraft',xid(a.id)):'')+vb('候補へ振り分け','inboxAssign',xid(a.id),'primary')+vb('資料へ','inboxReference',xid(a.id))+vb(a.status==='archived'?'確認待ちに戻す':'片付け','inboxArchive',xid(a.id))+vb('原文コピー','copyRecord',xkind('inbox')+' '+xid(a.id)))).join('')||'<div class="empty">現在この分類には項目がありません。</div>')+'</div>')}
 function libraryIndex(){let p=project(),v=p.v2,rows=[];for(const k of ['library','decisions','memory','rules','foreshadow','timeline','inbox','prompts'])for(const a of v[k])rows.push({...a,indexKind:k});for(const c of p.characters)rows.push({title:c.name,text:castFull(c),indexKind:'character'});for(const ch of p.chapters)for(const pg of ch.pages){rows.push({title:ch.title+' / '+pg.title,text:pg.summary+'\n'+pg.dialogue,indexKind:'page'});for(const a of pg.v2.versions)rows.push({...a,indexKind:pg.v2.adopted[a.type]===a.id?'official':'versions',title:pg.title+' / '+a.title})}return rows}
 function renderLibrary(){let rows=libraryIndex().filter(x=>(!libraryFilter||x.indexKind===libraryFilter)&&matches(libraryQuery,x.title,x.text,x.memo,x.tags));xPage('story','library','資料庫・横断検索','正式版・AI案・キャラクター・ルール・制作記録・伏線をまとめて検索します。','<div class="surface x-pad"><div class="split"><label class="field">キーワード<input id="libraryQuery" value="'+esc(libraryQuery)+'" placeholder="複数語で検索"></label><label class="field">種類<select id="libraryFilter"><option value="">全種類</option>'+[['official','正式版'],['versions','候補'],['library','資料'],['inbox','受信箱'],['decisions','決定事項'],['memory','制作メモ'],['rules','制作ルール'],['foreshadow','伏線'],['timeline','時系列'],['character','人物'],['page','話・ページ'],['prompts','プロンプト']].map(([k,n])=>'<option value="'+k+'" '+(libraryFilter===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></div><div class="stack" style="margin-top:14px">'+rows.slice(0,200).map(a=>cardRecord(a,(a.indexKind==='library'?vb('編集','editRecord',xkind('library')+' '+xid(a.id))+vb('ごみ箱','trashRecord',xkind('library')+' '+xid(a.id),'danger'):''))).join('')+'</div>',vb('＋ 資料を追加','addRecord',xkind('library'),'primary')+vb('ファイルを選ぶ','libraryFiles'));X('libraryQuery').onchange=e=>{libraryQuery=e.target.value;render()};X('libraryFilter').onchange=e=>{libraryFilter=e.target.value;render()}}
 function requestText(kind,task){const p=project(),v=p.v2,pg=page();let official=Object.entries(pg.v2.adopted).map(([k,x])=>{let a=pg.v2.versions.find(a=>a.id===x);return a?VTYPE[k]+'：'+a.text:''}).filter(Boolean);return '# 制作依頼：'+kind+'\n\n'+task+'\n\n'+formatDossier()+'\n\n## 作品設計\n'+[v.synopsis,v.theme,v.direction,v.structure,v.art].filter(Boolean).join('\n')+'\n\n## 制作ルール\n'+state.v2.commonRules+'\n'+v.rules.map(x=>x.title+'：'+x.text).join('\n')+'\n\n## 伏線・時系列・決定事項・制作記憶\n'+[...v.foreshadow,...v.timeline,...v.decisions,...v.memory].map(x=>x.title+'：'+x.text).join('\n')+'\n\n## 正式版\n'+official.join('\n')+'\n\n## ページ指示\n'+buildPrompt()}
@@ -278,6 +278,7 @@ case'scriptVersion':pv.versions.unshift(createRecord(pg.title+' 脚本',pg.dialo
 case'boardVersion':{const cv=document.createElement('canvas');cv.width=PW;cv.height=PH;drawPaper(cv,false);pv.versions.unshift(createRecord(pg.title+' ネーム',buildPrompt(),{type:'image',source:'ネーム工房',image:cv.toDataURL('image/jpeg',.85)}));verType='image';break}
 case'publishPage':if(!pv.publish&&!pv.adopted.final){toast('完成原稿を採用してから公開済みにしてください');return}pv.publish=!pv.publish;break;
 case'inboxFilter':inboxFilter=kind;render();return;
+case'reviewOpen':await showReview(v.inbox.find(z=>z.id===k));return;
 case'inboxPaste':{let r=await dialog('AIの回答を受信','<label class="field">タイトル<input name="title" placeholder="AIの回答"></label><label class="field">生成AI・モデル<input name="source"></label><label class="field">原文<textarea name="text" rows="10" required></textarea></label>');if(!r||!r.text.trim())return;v.inbox.unshift(createRecord(r.title||'AI回答',r.text,{source:r.source,status:'pending'}));break}
 case'inboxFiles':case'libraryFiles':{const fs=await filePick('.md,.txt,.json,text/plain,text/markdown,application/json',true);let arr=a==='inboxFiles'?v.inbox:v.library;for(const f of fs.slice(0,100)){if(f.size<=2*1024*1024)arr.unshift(createRecord(f.name,await f.text(),{status:a==='inboxFiles'?'pending':'未整理',source:'ファイル'}))}break}
 case'inboxTemplate':await copy('以下の作品・話・ページの案を提示してください。\n作品：'+p.name+'\n話：'+ch.title+'\nページ：'+pg.title+'\n種類：ストーリー／テキストネーム／画像ネーム構成／完成原稿\n案は候補として扱い、正式版を自動更新しない。');return;
@@ -724,7 +725,7 @@ function reviewButtons(){
  const ch=chapter();
  return section('この話の整合性チェック','<div class="stack">'+['text','image','final'].map(k=>{
   const x=project().v2.requests.find(x=>x.chapterId===ch.id&&x.type===reviewKinds[k]);
-  return '<div class="actions"><strong>'+VTYPE[k]+'</strong>'+vb('依頼を作る','reviewDraft',xkind(k))+(x?vb('依頼を開く','reviewDraft',xkind(k)+' '+xid(x.id))+'<small>'+esc(x.status)+'</small>':'<small>未依頼</small>')+'</div>'
+  const row=x&&project().v2.inbox.find(a=>linkedReview(a)?.request===x);return '<div class="actions"><strong>'+VTYPE[k]+'</strong>'+vb('依頼を作る','reviewDraft',xkind(k))+(x?vb('依頼を開く','reviewDraft',xkind(k)+' '+xid(x.id))+(row?answerButton(row):'')+'<small>'+esc(row&&x.status==='下書き'?'回答あり':x.status)+'</small>':'<small>未依頼</small>')+'</div>'
  }).join('')+'</div>')
 }
 function reviewMaterial(p,chs,k){
@@ -757,7 +758,7 @@ async function reviewDraft(k,key){
  const result=await dialog(title,'<label class="field">依頼先<select id="reviewModel" name="source">'+models.map(m=>'<option '+(m===(old?.source||'Claude')?'selected':'')+'>'+m+'</option>').join('')+'</select></label><label class="field">依頼内容<textarea id="reviewTask" rows="3">人物の口調・衣装・持ち物、場面と時間のつながり、伏線と決定事項に矛盾がないか確認してください。</textarea></label><label class="field">意図した表現（指摘から除く）<textarea id="reviewKeep" name="memo" rows="2"></textarea></label><div class="actions">'+sections.map(([name],i)=>'<label><input type="checkbox" style="width:auto" data-material="'+i+'" '+(name==='制作メモ'?'':'checked')+'> '+name+'</label>').join('')+'</div><button type="button" id="reviewBuild">条件から全文を作り直す</button><label class="field">送付用の全文（編集可）<textarea id="reviewBody" name="text" rows="10"></textarea></label><small id="reviewLength"></small><div class="actions"><button type="button" id="reviewCopy">全文コピー</button><button type="button" id="reviewSave">.md 保存</button>'+(pics.length?'<button type="button" id="reviewZip">画像と依頼文のZIP（'+pics.length+'枚）</button><button type="button" id="reviewShare">画像を共有</button>':'')+'</div><small>外部へ自動送信しません。画像は現在採用中の版から作ります。</small>',d=>{
   prepareMerge(d);
   const area=X('reviewBody'),ok=d.querySelector('button[value=ok]'),model=X('reviewModel'),keep=X('reviewKeep');
-  keep.value=old?.memo||'';ok.textContent='依頼を保存';
+  keep.value=old?old.memo||'':reviewExceptions(ch,type);ok.textContent='依頼を保存';
   let manual=!!old;
   const size=()=>{ok.disabled=!area.value.trim()||area.value.length>30000||keep.value.length>30000;X('reviewLength').textContent=area.value.length+' / 30,000字'+(manual?' ・ 手編集を保持中。条件の反映には全文の作り直しが必要です。':'')};
   function build(){
@@ -779,6 +780,159 @@ async function reviewDraft(k,key){
  });
  if(!result)return;
  if(old)Object.assign(old,result);
- else v.requests.unshift(createRecord(title,result.text,{...result,id:requestId,type,chapterId:work?'':ch.id,status:'下書き'}));
+ else v.requests.unshift(createRecord(title,result.text,{...result,id:requestId,type,...(k==='text'?{refs:ch.pages.map(pg=>({page:pg.id,version:pg.v2.adopted.text||''}))}:{}),chapterId:work?'':ch.id,status:'下書き'}));
  done('依頼を保存しました')
+}
+
+function readReview(raw){
+ const m=raw.replace(/^\uFEFF/,'').trim().replace(/\r\n?/g,'\n').match(/^---\n([\s\S]{1,4096}?)\n---\n([\s\S]+)$/);
+ if(!m)return null;
+ const meta=Object.create(null);
+ for(const line of m[1].split('\n')){
+  const pair=line.match(/^([a-zA-Z]+)\s*[:：]\s*(.+)$/);
+  if(pair){if(Object.hasOwn(meta,pair[1]))return null;meta[pair[1]]=pair[2].trim()}
+ }
+ if(meta.schemaVersion!=='1'||!Object.values(reviewKinds).includes(meta.kind)||!meta.requestId||!meta.workId)return null;
+ const notes=[];
+ for(const part of m[2].split(/^##\s*指摘[ \t]*[0-9０-９]+[^\n]*$/m).slice(1)){
+  const z=Object.create(null);let field='';
+  for(const line of part.trim().split('\n')){
+   if(/^##/.test(line))break;
+   const f=line.match(/^[ \t]*[-*・]?[ \t]*(場所|項目|重さ|問題|修正前|修正案)[ \t]*[:：][ \t]?(.*)$/);
+   if(f){field=f[1];z[field]=f[2]}else if(field)z[field]+='\n'+line
+  }
+  if(z.場所&&z.問題)notes.push(z)
+ }
+ const unresolved=m[2].match(/^##[ \t]*未決[^\n]*\n([\s\S]*?)(?=^##|(?![\s\S]))/m);
+ return {meta,notes,open:unresolved?unresolved[1].split('\n').filter(line=>/^\s*[-*・]/.test(line)).map(line=>line.replace(/^\s*[-*・]\s*/,'')):[]}
+}
+
+
+function linkedReview(row){
+ if(!row||!/^---/m.test(row.text))return;
+ const r=readReview(row.text);if(!r)return;
+ const p=project(),m=r.meta,request=p.v2.requests.find(z=>z.id===m.requestId&&z.type===m.kind);
+ if(!request||m.workId!==p.id||(request.chapterId||'')!==(m.episodeId||''))return;
+ const ch=p.chapters.find(z=>z.id===m.episodeId);
+ if(!ch&&m.kind!=='workcheck')return;
+ return {...r,request,ch}
+}
+function answerButton(row){
+ const r=linkedReview(row);if(!r)return '';
+ return vb('結果を見る（'+(r.notes.length+r.open.length)+'件）','reviewOpen',xid(row.id),'primary')
+}
+
+
+function reviewPlan(r,choices){
+ const changes=new Map();
+ for(const [i,n] of r.notes.entries()){
+  const choice=choices[i];if(choice?.state!=='採用')continue;
+  const pos=Number(n.場所.normalize('NFKC').match(/^\s*(\d+)\s*(?:ページ|[pP])/i)?.[1])-1;
+  const pg=r.ch?.pages[pos],old=pg?.v2.versions.find(x=>x.type==='text'&&x.id===pg.v2.adopted.text);
+  const src=n.修正前,dst=choice.edit??n.修正案;
+  const stop=s=>{throw Error('指摘'+(i+1)+'：'+s)};
+  if(!old||!src||!dst?.trim())stop('対象の正式版または修正文がありません');
+  if(r.request.refs&&(pg.id!==r.request.refs[pos]?.page||old.id!==r.request.refs[pos]?.version))stop('依頼後にページまたは正式版が変わりました。再度チェックを依頼してください');
+  if(pg.dialogue&&pg.dialogue!==old.text)stop('編集中の本文と正式版が異なります');
+  const start=old.text.indexOf(src),end=start+src.length;
+  if(start<0||old.text.lastIndexOf(src)!==start)stop('修正前の文が一意に見つかりません');
+  if(!changes.has(pg))changes.set(pg,{old,edits:[]});
+  const {edits}=changes.get(pg);
+  if(edits.some(e=>e.start<end&&e.end>start))stop('ほかの修正と範囲が重なります');
+  edits.push({start,end,dst})
+ }
+ for(const [pg,c] of changes){
+  c.text=c.old.text;
+  for(const e of c.edits.sort((a,b)=>b.start-a.start))c.text=c.text.slice(0,e.start)+e.dst+c.text.slice(e.end);
+  if(c.text.length>30000||pg.v2.versions.length>=1000)throw Error('文字数または版数の上限を超えます')
+ }
+ return changes
+}
+
+
+function reviewExceptions(ch,type){
+ const keep=new Set();
+ for(const row of project().v2.inbox){
+  if(!row.choices?.length)continue;
+  const r=linkedReview(row);if(!r||r.ch!==ch||r.meta.kind!==type)continue;
+  r.notes.forEach((n,i)=>{if(row.choices[i]?.state==='わざと')keep.add(n.場所+' '+n.問題)})
+ }
+ return [...keep].join('\n')
+}
+async function showReview(row){
+ const r=linkedReview(row);if(!r)return;
+ const p=project(),{ch,meta,notes,request}=r;
+ const text=meta.kind==='namecheck',choices=notes.map((_,i)=>({...row.choices?.[i]}));
+ let next=false,applied=false;
+ const answer=await dialog('整合性チェックの結果','<strong>'+esc(request.title)+'</strong><div id="reviewCounts"></div><div id="reviewNotes" class="stack"></div><div id="reviewDecisions"></div><div id="reviewResult" role="status"></div><div class="actions"><button type="button" id="reviewApply" class="primary"></button><button type="button" id="reviewRetry">もう一度依頼する</button></div>',d=>{
+  prepareMerge(d);
+  const ok=d.querySelector('button[value=ok]'),apply=X('reviewApply'),box=X('reviewNotes'),msg=X('reviewResult');
+  ok.textContent='判断を保存';
+  X('reviewCounts').textContent=['要修正','注意','確認'].map(t=>t+' '+notes.filter(n=>n.重さ===t).length).join('　');
+  const action=(key,label)=>'<button type="button" class="secondary" data-decision="'+key+'">'+label+'</button>';
+  const renderNote=i=>{
+   const n=notes[i],c=choices[i],el=X('note'+i);
+   el.innerHTML='<strong>'+esc((i+1)+' ・ '+(n.重さ||'確認')+' ・ '+n.場所)+'</strong><p>'+esc(n.項目||'')+'</p><p>'+esc(n.問題)+'</p>'+
+    (n.修正前?'<small>修正前</small><p>'+esc(n.修正前)+'</p>':'')+
+    (c.edit||n.修正案?'<small>修正案</small><p>'+esc(c.edit||n.修正案)+'</p>':'')+
+    '<div class="actions">'+(c.state?esc(c.state==='採用'?'採用 ・ 未反映':c.state)+(c.state==='反映済み'?'':action('reset','決め直す')):
+    (text&&n.修正前?action('edit','手で直す')+(n.修正案?action('accept','採用'):''):action('seen','確認済みにする'))+action('skip','見送る'))+'</div>'
+  };
+  const update=()=>{
+   const count=choices.filter(c=>c.state==='採用').length;
+   apply.hidden=!count;apply.style.display=count?'':'none';apply.textContent='採用した'+count+'件をテキストネームに反映'
+  };
+  box.innerHTML=notes.map((_,i)=>'<article class="candidate" data-note="'+i+'" id="note'+i+'"></article>').join('');
+  notes.forEach((_,i)=>renderNote(i));update();
+  box.onclick=e=>{
+   const key=e.target.dataset.decision;if(!key)return;
+   const el=e.target.closest('[data-note]'),i=+el.dataset.note,c=choices[i];
+   msg.textContent='';
+   if(key==='edit'){
+    el.querySelector('.actions').innerHTML='<label class="field">修正後の文章<textarea rows="4"></textarea></label>'+action('edited','この文を採用')+action('reset','やめる');
+    el.querySelector('textarea').value=notes[i].修正案||notes[i].修正前;return
+   }
+   if(key==='skip'){el.querySelector('.actions').innerHTML='見送る理由'+['わざと','後で直す','その他'].map(s=>action(s,s)).join('')+action('reset','やめる');return}
+   if(key==='edited'){
+    const edit=el.querySelector('textarea').value;
+    if(!edit.trim()||edit.length>30000){msg.textContent='修正後の文章は1〜30,000字で入力してください';return}
+    c.edit=edit
+   }
+   if(key==='reset')choices[i]={};
+   else c.state=key==='accept'||key==='edited'?'採用':key==='seen'?'確認済み':key;
+   renderNote(i);update()
+  };
+  X('reviewDecisions').innerHTML=r.open.length?'<h3>未決事項</h3>'+r.open.map((s,i)=>'<label class="row"><input type="checkbox" style="width:auto" data-open="'+i+'">'+esc(s)+' を決定事項に登録</label>').join(''):'';
+  X('reviewRetry').onclick=()=>{next=true;ok.click()};
+  apply.onclick=()=>{
+   try{
+    const changes=reviewPlan(r,choices);
+    if(!changes.size)return;
+    msg.innerHTML='<p>'+[...changes.keys()].map(pg=>esc(pg.title)).join('、')+' を新しい正式版にします。旧版も残ります。</p><button type="button" id="commitReview" class="primary">反映する</button> <button type="button" id="cancelReview">やめる</button>';
+    X('cancelReview').onclick=()=>msg.replaceChildren();
+    X('commitReview').onclick=()=>{
+     if(applied)return;
+     applied=true;
+     for(const [pg,z] of changes){
+      const a=createRecord('整合性修正 ・ '+z.old.title.slice(0,265),z.text,{type:'text',from:z.old.id,source:meta.sourceAI||'整合性チェック',memo:request.title});
+      pg.v2.versions.unshift(a);recordAdoption(pg,ch,'text',a.id,'整合性修正');pg.dialogue=a.text
+     }
+     for(const c of choices)if(c.state==='採用')c.state='反映済み';
+     ok.click()
+    };
+    msg.scrollIntoView({block:'nearest'})
+   }catch(e){msg.textContent=e.message;msg.scrollIntoView({block:'nearest'})}
+  }
+ });
+ if(!answer)return;
+ row.choices=choices;
+ for(const el of document.querySelectorAll('dialog [data-open]:checked')){
+  const s=r.open[+el.dataset.open];
+  if(p.v2.decisions.length<300&&!p.v2.decisions.some(x=>x.text===s&&x.from===row.id))p.v2.decisions.unshift(createRecord(s.slice(0,70),s,{from:row.id,source:request.title}))
+ }
+ const complete=!!(choices.length||r.open.length)&&choices.every(c=>c.state&&c.state!=='採用');
+ request.status=complete?'チェック済み':'回答あり';
+ if(complete)row.status='registered';
+ done(applied?'新しい正式版に反映しました':'判断を保存しました');
+ if(next){if(ch&&chapter()!==ch){chapterId=ch.id;pageId=ch.pages[0].id;panelIndex=0;figureId=selectedOverlay='';undoBoard=[];redoStack=[]}await reviewDraft(Object.keys(reviewKinds).find(k=>reviewKinds[k]===meta.kind))}
 }

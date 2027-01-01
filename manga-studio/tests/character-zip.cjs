@@ -641,6 +641,41 @@ await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('[data-v2
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS work scan, broken link repair, three review types, official images, ZIP contents, reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const pg=page(),a=createRecord('初版','橋の上。\n小雨。\n傘。傘。',{type:'text'});
+ pg.v2.versions.unshift(a);recordAdoption(pg,chapter(),'text',a.id,'試験');pg.dialogue=a.text;save();location.hash='versions'
+});
+const make44='[data-v2=reviewDraft][data-kind=text]',ok44='dialog button[value=ok]',open44='[data-v2=reviewOpen]';
+await p.waitForSelector(make44);await click(make44);await click(ok44);
+const raw44=await p.evaluate(()=>{
+ const r=project().v2.requests[0],s=r.text.match(/---\nschemaVersion: 1[\s\S]+?\n---/)[0]+['小雨。','橋の上。','傘。'].map((src,i)=>'\n## 指摘'+(i+1)+'\n- 場所: 1ページ 左\n- 項目: 天候\n- 重さ: 要修正\n- 問題: 確認事項'+i+'\n- 修正前: '+src+'\n- 修正案: 大雨。').join('\n');
+ if(linkedReview({text:s.replace('workId: ','workId: wrong')}))throw Error('wrong work');
+ const result=linkedReview({text:s}),choices=[{state:'採用'}];
+ const blocks=f=>{try{f();return false}catch{return true}};
+ const stale={...result,request:{...r,refs:[]}};
+ if(!blocks(()=>reviewPlan(stale,choices))||!blocks(()=>reviewPlan({...result,notes:[result.notes[0],result.notes[0]]},[...choices,...choices])))throw Error('unsafe change');
+ location.hash='inbox';return s
+});
+await p.waitForSelector('[data-v2=inboxPaste]');await click('[data-v2=inboxPaste]');await p.$eval('dialog textarea[name=text]',(e,s)=>e.value=s,raw44);await click(ok44);
+await p.waitForSelector(open44);await click(open44);
+const decide44=(i,key)=>click('#note'+i+' [data-decision="'+key+'"]');
+await decide44(0,'accept');await decide44(0,'reset');await decide44(0,'edit');
+await p.$eval('#note0 textarea',e=>e.value='夕立。');await decide44(0,'edited');await decide44(1,'skip');await decide44(1,'わざと');await decide44(2,'accept');await click('#reviewApply');
+assert.match(await p.$eval('#reviewResult',e=>e.innerText),/一意/);
+await decide44(2,'reset');await decide44(2,'skip');await decide44(2,'後で直す');await click(ok44);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(open44);
+const initial44='橋の上。\n小雨。\n傘。傘。';
+assert.equal(await p.evaluate(()=>page().dialogue),initial44);
+await click(open44);await click('#reviewApply');await click('#cancelReview');assert.equal(await p.evaluate(()=>page().dialogue),initial44);
+await click('#reviewApply');await click('#commitReview');await p.waitForFunction(()=>!X('dialog').open);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('[data-v2=inboxFilter]');await p.evaluate(()=>location.hash='versions');await p.waitForSelector(make44);
+assert.deepEqual(await p.evaluate(()=>{const pg=page(),v=pg.v2;return [pg.dialogue,v.versions[1].text,v.adopted.text===v.versions[0].id,project().v2.inbox[0].status]}),[initial44.replace('小雨','夕立'),initial44,true,'registered']);
+await click(make44);assert.equal(await p.$eval('#reviewKeep',e=>e.value),'1ページ 左 確認事項1');await click('dialog button[value=cancel]');
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS review import, identity, stale, overlap, ambiguity, manual edit, exclusions, staged apply, version history and reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
