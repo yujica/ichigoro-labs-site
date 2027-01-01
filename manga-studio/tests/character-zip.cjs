@@ -1510,6 +1510,25 @@ assert.deepEqual(await p.evaluate(()=>[project().characters[0].v2.tags,project()
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS tag jump, merge, cancellation, detach, retained images and cross-work isolation')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ project().v2.assets=[createRecord('試験素材','',{category:'三面図',image:practiceArt()})];save();location.hash='settings'
+});
+const cat79=(a,n)=>'[data-v2='+a+'][data-xid="'+n+'"]';
+await p.waitForSelector('#categoryManager');await click('#categoryManager summary');assert.equal(await p.$(cat79('dropCategory','その他')),null);
+await click(cat79('dropCategory','三面図'));await click('dialog button[value=cancel]');assert(await p.evaluate(()=>categoryOptions().includes('三面図')));
+await click(cat79('dropCategory','三面図'));await click('dialog button[value=ok]');await p.waitForSelector(cat79('restoreCategory','三面図'));await p.reload();await p.waitForSelector('#categoryManager');
+assert.deepEqual(await p.evaluate(()=>[categoryOptions().includes('三面図'),project().v2.assets[0].category,!!project().v2.assets[0].image]),[false,'三面図',true]);
+await p.evaluate(()=>location.hash='assets');await p.waitForSelector('#matCategory');assert(await p.$eval('#matCategory',x=>Array.from(x.options).some(o=>o.value==='三面図')));await p.evaluate(()=>location.hash='settings');await p.waitForSelector('#categoryManager');await click('#categoryManager summary');await click(cat79('restoreCategory','三面図'));await p.waitForSelector(cat79('dropCategory','三面図'));
+await click('[data-v2=addCategory]');await p.$eval('dialog input[name=value]',x=>x.value='校内');await click('dialog button[value=ok]');await p.waitForSelector(cat79('dropCategory','校内'));await click(cat79('dropCategory','校内'));await click('dialog button[value=ok]');await p.waitForFunction(()=>!categoryOptions().includes('校内')&&categoryOptions().includes('三面図'));
+await p.evaluate(async()=>{const z=project(),c=makeChar('残す');c.v2=extraCharacter(c);z.characters=[c];Object.assign(z.v2.assets[0],{links:[c.id,'gone'],official:['gone'],promptIds:['lost']});z.v2.assets.push(createRecord('壊れた画像','',{image:'data:image/png;base64,AAAA'}));await flush()});
+const scan79=async()=>{await click('[data-v2=inspectMedia]');await p.waitForSelector('#repairMedia');assert.match(await p.$eval('#dialogContent',x=>x.textContent),/リンク切れ 3項目 ／ 読めない画像 1件/)};
+await scan79();await click('dialog button[value=ok]');await scan79();await click('#repairMedia');await click('dialog button[value=ok]');await click('dialog button[value=ok]');await p.waitForFunction(()=>project().v2.assets[0].links.length===1);await p.reload();await p.waitForSelector('#categoryManager');
+assert.deepEqual(await p.evaluate(async()=>{const z=project(),r=await inspectMedia(z);return [r.changes.length,r.broken,z.v2.assets[0].links[0]===z.characters[0].id]}),[0,['壊れた画像'],true]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS categories hide, cancel, restore, custom removal and searchable retained labels plus opt-in link repair and corrupt image retention')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

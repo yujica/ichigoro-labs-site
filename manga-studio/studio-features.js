@@ -81,7 +81,7 @@ async function addMaterials(){
  const files=await filePick('image/png,image/jpeg,image/webp,.pdf,.zip,.txt,.psd,.clip',true);
  if(!files.length)return;
  if(files.length>30){toast('一度に30件までです');return}
- const r=await dialog('素材を追加','<small>'+files.length+'件 ・ PNG、JPEG、WebP、PDF、ZIP、TXT、PSD、CLIP（各20MiBまで）</small><label class="field">タイトル（空欄ならファイル名）<input name="title" maxlength="290"></label><label class="field">分類<select name="category">'+outputOptions([...CATEGORY,...state.v2.customCategories],'その他')+'</select></label><label class="field">人物に関連づける<select name="owner"><option value="project">作品全体</option>'+charOptions('')+'</select></label><label class="field">メモ<textarea name="memo" maxlength="30000"></textarea></label>',prepareMerge);
+ const r=await dialog('素材を追加','<small>'+files.length+'件 ・ PNG、JPEG、WebP、PDF、ZIP、TXT、PSD、CLIP（各20MiBまで）</small><label class="field">タイトル（空欄ならファイル名）<input name="title" maxlength="290"></label><label class="field">分類<select name="category">'+outputOptions(categoryOptions(),'その他')+'</select></label><label class="field">人物に関連づける<select name="owner"><option value="project">作品全体</option>'+charOptions('')+'</select></label><label class="field">メモ<textarea name="memo" maxlength="30000"></textarea></label>',prepareMerge);
  if(!r||project()!==p)return;
  const arr=r.owner==='project'?p.v2.assets:p.characters.find(c=>c.id===r.owner)?.v2.materials;
  if(!arr||arr.length+files.length>(r.owner==='project'?400:200)){toast('作品400件、人物200件までです');return}
@@ -114,7 +114,7 @@ function materialRecords(){
  return records.map(a=>({...a,links:(a.links||[a.owner]).filter(x=>available.has(x))}))
 }
 function renderAssets(){
- const p=project(),all=materialRecords(),categories=[...new Set([...CATEGORY,...state.v2.customCategories,'参照画像',...all.map(x=>x.category).filter(Boolean)])],tags=[...new Set(all.flatMap(a=>a.tags||[]))].sort();
+ const p=project(),all=materialRecords(),categories=[...new Set([...categoryOptions(),'参照画像',...all.map(x=>x.category).filter(Boolean)])],tags=[...new Set(all.flatMap(a=>a.tags||[]))].sort();
  if(!tags.includes(mediaFilter.tag))mediaFilter.tag='';
  const controls='<div class="surface x-pad"><div class="split"><label class="field">検索<input type="search" id="matQuery" value="'+esc(materialQuery)+'" placeholder="素材名・人物・タグ・メモ"></label><label class="field">カテゴリー<select id="matCategory"><option value="">すべて</option>'+outputOptions(categories,materialCategory)+'</select></label><label class="field">タグ<select id="matTag"><option value="">すべて</option>'+outputOptions(tags,mediaFilter.tag)+'</select></label><label class="field">並べ替え<select id="matOrder"><option value="new">新しい順</option><option value="old">古い順</option><option value="name">名前順</option></select></label></div><div class="actions"><label class="row output-choice"><input type="checkbox" id="matFav">お気に入り</label><label class="row output-choice"><input type="checkbox" id="matFree">キャラ未設定</label><small id="matCount"></small></div></div><div class="asset-grid" id="matGrid"></div>';
  xPage('cast','assets','素材ライブラリ','画像を開くと、登録情報と使用キャラを編集できます。',controls,vb('成果物','go','data-route="outputs"')+vb('＋ 素材追加','addAsset','','primary'));
@@ -139,7 +139,7 @@ function renderAssets(){
 async function editMaterial(a){
  if(!a)return;
  const p=project(),owner=p.characters.find(x=>x.id===a.owner);
- const categories=[...new Set([...CATEGORY,...state.v2.customCategories,a.category].filter(Boolean))];
+ const categories=[...new Set([...categoryOptions(),a.category].filter(Boolean))];
  const html=(a.image?'<button type="button" id="matZoom" style="display:block;width:100%;min-width:0;overflow:auto;max-height:48vh;padding:0"><img id="matPhoto" style="max-width:100%" src="'+safeImage(a.image)+'" alt="'+esc(a.title)+'"></button><small id="matDetails"></small>':'<div>'+docLabel(a)+'</div>')+'<label class="row output-choice"><input type="checkbox" id="matStar" '+(a.favorite?'checked':'')+'>お気に入り</label><label class="field">素材名<input required name="title" maxlength="300" value="'+esc(a.title)+'"></label><label class="field">カテゴリー<select name="category">'+outputOptions(categories,a.category)+'</select></label><label class="field">新しいカテゴリー名（入力時に優先）<input name="custom" maxlength="80"></label><label class="field">タグ（カンマ区切り）<input name="labels" value="'+esc((a.tags||[]).join('、'))+'"></label><label class="field">メモ<textarea name="memo" rows="3" maxlength="30000">'+esc(a.memo||'')+'</textarea></label><fieldset><legend>使用キャラ</legend>'+p.characters.map((c,i)=>'<div class="split"><label class="row output-choice"><input type="checkbox" id="matCast'+i+'" '+(a.links.includes(c.id)?'checked':'')+'>'+esc(c.name)+'</label><label class="row output-choice"><input type="checkbox" id="matOfficial'+i+'" '+(a.official?.includes(c.id)?'checked':'')+'>公式デザイン</label></div>').join('')+'</fieldset><fieldset><legend>関連プロンプト</legend>'+p.v2.prompts.map((x,i)=>'<label class="row output-choice"><input type="checkbox" id="matPrompt'+i+'" '+(a.promptIds?.includes(x.id)?'checked':'')+'>'+esc(x.title)+'</label>').join('')+'</fieldset>';
  const r=await dialog('素材の詳細',html,d=>{
   prepareMerge(d);
@@ -157,10 +157,7 @@ async function editMaterial(a){
  const tags=[...new Set(r.labels.split(/[,、，\n]/).map(x=>x.trim().replace(/^#/,'')).filter(Boolean))];
  if(tags.length>200||tags.some(x=>x.length>200)){toast('タグは200字以内、200件までです');return}
  const category=r.custom.trim()||r.category;
- if(!categories.includes(category)){
-  if(state.v2.customCategories.length>=200){toast('カテゴリーの上限です');return}
-  state.v2.customCategories.push(category)
- }
+ if(!categories.includes(category)&&!registerCategory(category))return;
  const ids=key=>p.characters.filter((c,i)=>X(key+i).checked).map(c=>c.id);
  const data={title:r.title.trim(),memo:r.memo,category,tags,favorite:X('matStar').checked,links:ids('matCast'),official:ids('matOfficial'),promptIds:p.v2.prompts.filter((x,i)=>X('matPrompt'+i).checked).map(x=>x.id)};
  if(a.reference){
@@ -559,6 +556,59 @@ function tagGroups(p){
  }
  return groups
 }
+async function inspectMedia(p){
+ const people=new Set(p.characters.map(c=>c.id)),prompts=new Set(p.v2.prompts.map(x=>x.id)),assets=new Set(p.v2.assets.map(x=>x.id));
+ const changes=[],broken=[],seen=new Map();
+ async function picture(src,title){
+  if(!src)return;
+  if(!seen.has(src)){
+   let ok=false;
+   if(safeImage(src)){
+    const img=new Image();img.src=src;
+    try{await img.decode();ok=img.naturalWidth>0}catch{}
+   }
+   seen.set(src,ok)
+  }
+  if(!seen.get(src))broken.push(title)
+ }
+ function check(a,title){
+  if(!a)return;
+  const patch=(key,value)=>changes.push({a,key,old:a[key],value,title});
+  for(const key of ['links','official','promptIds']){
+   if(!Array.isArray(a[key]))continue;
+   const valid=a[key].filter(id=>(key==='promptIds'?prompts:people).has(id));
+   if(valid.length!==a[key].length)patch(key,valid)
+  }
+  if(a.characterId&&!people.has(a.characterId))patch('characterId','');
+  if(a.sharedAsset&&!assets.has(a.sharedAsset))patch('sharedAsset','')
+ }
+ for(const a of p.v2.assets){check(a,a.title);await picture(a.image,a.title)}
+ for(const c of p.characters){
+  for(const a of c.v2.materials){check(a,a.title);await picture(a.image,a.title)}
+  for(const [i,src] of c.refs.entries()){
+   const title=c.name+' 参照 '+(i+1);check(c.v2.refInfo[i],title);await picture(src,title)
+  }
+ }
+ return {changes,broken,count:seen.size}
+}
+function categoryOptions(){
+ return [...new Set([...CATEGORY,...state.v2.customCategories])].filter(x=>x==='その他'||!state.v2.hiddenCategories.includes(x))
+}
+function categoryManager(){
+ const row=(x,hidden=false)=>'<div class="row" style="flex-wrap:wrap;overflow-wrap:anywhere"><span style="flex:1;min-width:8em">'+esc(x)+'</span>'+(x==='その他'?'<small>固定</small>':vb(hidden?'戻す':'一覧から外す',hidden?'restoreCategory':'dropCategory',xid(x)))+'</div>';
+ const hidden=state.v2.hiddenCategories.filter(x=>CATEGORY.includes(x)&&x!=='その他');
+ return '<details id="categoryManager"><summary>素材カテゴリーの管理</summary><p>全作品で使う選択肢です。外しても登録済みの素材と分類名は残ります。</p><div class="stack">'+categoryOptions().map(x=>row(x)).join('')+(hidden.length?'<strong>外した標準カテゴリー</strong>'+hidden.map(x=>row(x,true)).join(''):'')+'</div></details>'
+}
+function registerCategory(x){
+ const v=state.v2;
+ if(x.length>100){toast('分類名は100字以内で入力してください');return false}
+ if(CATEGORY.includes(x))v.hiddenCategories=v.hiddenCategories.filter(s=>s!==x);
+ else if(!v.customCategories.includes(x)){
+  if(v.customCategories.length>=200){toast('カテゴリーの上限です');return false}
+  v.customCategories.push(x)
+ }
+ return true
+}
 function tagManager(){
  const rows=[...tagGroups(project())].sort(([a],[b])=>a.localeCompare(b,'ja'));
  return section('タグの管理','<p>この作品の人物と素材が対象です。</p>'+rows.map(([label,g])=>{
@@ -566,7 +616,7 @@ function tagManager(){
   return '<div class="actions" style="margin-block:10px">'+vb('#'+esc(label),'tagJump',attr)+'<small>人物 '+g.people.length+' ・ 素材 '+g.assets.length+'</small>'+vb('名前を変更','tagRename',attr)+vb('タグを外す','tagDrop',attr,'danger')+'</div>'
  }).join('')+(rows.length?'':'<p>タグがありません。</p>'))
 }
-function renderSettings(){const v=state.v2;xPage('cast','settings','設定・バックアップ','作品データは端末内に保存します。ZIPで画像・版・履歴をまとめて保管してください。','<div class="stack">'+section('データの保護','<p>最終バックアップ：'+dateLabel(v.backupAt)+'</p><div class="actions">'+vb('画像込みZIPを保存','zipBackup','','primary')+vb('ZIP／JSONから復元','zipRestore')+vb('保存領域を点検','storageCheck')+vb('永続保存を依頼','persistStorage')+'</div>')+section('設定データの交換','<div class="actions">'+vb('横型CSV（1人1行）','wideCsv')+vb('縦型CSV（状態付き）','csvCast')+vb('人物設定をテキスト出力','textCast')+vb('CSV/TXTを取り込む','importCast')+vb('人物ZIPを追加（CHARACTER BASE対応）','importCharZip')+vb('作品の人物資料をCHARACTER BASE用に書き出す','nativeProject')+vb('コマ割りJSONを開く（MANGA BLOCKING対応）','openEditable')+vb('作品ZIPを追加（MANGA MASTER BASE対応）','importMaster')+vb('原稿ZIPから人物設定の写しを追加','pickMasterSnapshot')+vb('原稿ZIPを書き出す（MANGA MASTER BASE対応）','nativeMaster')+vb('作品単位の保存','projectExport')+vb('作品を受け取る','projectImport')+'</div>')+section('表示・制作ルール','<div class="stack">'+xselect('配色','settings.theme',v.theme,['system','light','dark'])+xfield('全作品共通の制作ルール','settings.commonRules',v.commonRules)+'</div>')+ruleSection(v.sharedRules,'sharedRules')+section('カテゴリー・独自項目','<div class="actions">'+vb('素材カテゴリーを追加','addCategory')+vb('独自項目を追加','addField')+'</div><div class="row" style="margin-top:10px">'+v.customCategories.map(c=>'<span class="pill">'+esc(c)+'</span>').join('')+'</div>')+tagManager()+section('ごみ箱・一時保管','<div class="stack">'+(v.trash.map(x=>cardRecord({title:x.title,text:x.kind,created:x.created},vb('元に戻す','restoreTrash',xid(x.id),'primary')+vb('完全に削除','deleteTrash',xid(x.id),'danger'))).join('')||'<div class="empty">一時保管は空です。</div>')+'</div>')+section('使い方','<div class="x-guide"><ol><li>キャラクター：詳細設定と参照資料を登録。</li><li>ストーリー：AI案を取り込み、候補を比較して正式版を採用。</li><li>ネーム：コマ・人物・セリフ・擬音を配置し、作画用ZIPを出力。</li><li>外部の作画AIへ渡した後は、完成原稿を候補として読み込み検収・採用。</li></ol></div>'+vb('サンプル作品を追加','addSample'))+'</div>')}
+function renderSettings(){const v=state.v2;xPage('cast','settings','設定・バックアップ','作品データは端末内に保存します。ZIPで画像・版・履歴をまとめて保管してください。','<div class="stack">'+section('データの保護','<p>最終バックアップ：'+dateLabel(v.backupAt)+'</p><div class="actions">'+vb('画像込みZIPを保存','zipBackup','','primary')+vb('ZIP／JSONから復元','zipRestore')+vb('保存領域を点検','storageCheck')+vb('素材と参照画像を点検','inspectMedia')+vb('永続保存を依頼','persistStorage')+'</div>')+section('設定データの交換','<div class="actions">'+vb('横型CSV（1人1行）','wideCsv')+vb('縦型CSV（状態付き）','csvCast')+vb('人物設定をテキスト出力','textCast')+vb('CSV/TXTを取り込む','importCast')+vb('人物ZIPを追加（CHARACTER BASE対応）','importCharZip')+vb('作品の人物資料をCHARACTER BASE用に書き出す','nativeProject')+vb('コマ割りJSONを開く（MANGA BLOCKING対応）','openEditable')+vb('作品ZIPを追加（MANGA MASTER BASE対応）','importMaster')+vb('原稿ZIPから人物設定の写しを追加','pickMasterSnapshot')+vb('原稿ZIPを書き出す（MANGA MASTER BASE対応）','nativeMaster')+vb('作品単位の保存','projectExport')+vb('作品を受け取る','projectImport')+'</div>')+section('表示・制作ルール','<div class="stack">'+xselect('配色','settings.theme',v.theme,['system','light','dark'])+xfield('全作品共通の制作ルール','settings.commonRules',v.commonRules)+'</div>')+ruleSection(v.sharedRules,'sharedRules')+section('カテゴリー・独自項目','<div class="actions">'+vb('素材カテゴリーを追加','addCategory')+vb('独自項目を追加','addField')+'</div>'+categoryManager())+tagManager()+section('ごみ箱・一時保管','<div class="stack">'+(v.trash.map(x=>cardRecord({title:x.title,text:x.kind,created:x.created},vb('元に戻す','restoreTrash',xid(x.id),'primary')+vb('完全に削除','deleteTrash',xid(x.id),'danger'))).join('')||'<div class="empty">一時保管は空です。</div>')+'</div>')+section('使い方','<div class="x-guide"><ol><li>キャラクター：詳細設定と参照資料を登録。</li><li>ストーリー：AI案を取り込み、候補を比較して正式版を採用。</li><li>ネーム：コマ・人物・セリフ・擬音を配置し、作画用ZIPを出力。</li><li>外部の作画AIへ渡した後は、完成原稿を候補として読み込み検収・採用。</li></ol></div>'+vb('サンプル作品を追加','addSample'))+'</div>')}
 function getRecords(kind){if(kind==='sharedRules')return state.v2.sharedRules;if(['life','variants','worlds','history','appearances'].includes(kind))return character()?.v2[kind];return v2p()[kind]}
 function findMat(el){const own=el.dataset.owner,k=el.dataset.xid;return materialRecords().find(a=>a.owner===own&&a.id===k)}
 function csvChars(){let rows=[['人物ID','名前','項目','値','状態']];for(const c of castSelection())for(const [k,v]of Object.entries(c.v2.fields))if(v.value)rows.push([c.id,c.name,k,v.value,v.status]);return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')}
@@ -1069,9 +1119,33 @@ case'requestLegacy':{let r=await dialog('新規AI制作依頼','<label class="fi
 case'requestMD':{let x=v.requests.find(x=>x.id===k);if(x)download(fileName(x.title)+'.md',x.text,'text/markdown');return}
 case'zipBackup':saveZip();return;
 case'zipRestore':{let [f]=await filePick('.zip,.json');if(!f)return;try{let next=await readBackup(f);if(!await confirmDelete(next.projects.length+'作品で端末データを置き換えますか？ 現在のZIPバックアップを推奨します。'))return;storageBlocked=false;state=next;cid='';chapterId='';pageId='';panelIndex=0;figureId='';undoBoard=[];await flush();render();toast('バックアップを復元しました')}catch(err){toast('復元に失敗しました。当工房のバックアップ形式を選んでください。')}return}
+case'inspectMedia':{
+ e.disabled=true;let result;
+ try{result=await inspectMedia(p)}finally{e.disabled=false}
+ if(p!==project()||!e.isConnected)return;
+ const {changes,broken,count}=result;
+ const labels=list=>list.slice(0,20).map(x=>'<li>'+esc(x)+'</li>').join('')+(list.length>20?'<li>ほか '+(list.length-20)+'件</li>':'');
+ const r=await dialog('素材と参照画像の点検','<p>'+esc(p.name)+' ・ 画像 '+count+'種類</p><p>リンク切れ '+changes.length+'項目 ／ 読めない画像 '+broken.length+'件</p>'+(broken.length?'<p>画像は削除しません。元画像を再登録してください。</p><ul>'+labels(broken)+'</ul>':'')+(changes.length?'<ul>'+labels(changes.map(x=>x.title+'（'+({links:'関連人物',official:'公式資料',promptIds:'プロンプト',characterId:'人物',sharedAsset:'共有素材'})[x.key]+'）'))+'</ul><label><input type="checkbox" id="repairMedia"> 消えたリンク先への関連付けだけを外す。ごみ箱から戻す場合は先に復元してください。</label>':broken.length?'':'<p>問題は見つかりませんでした。</p>'));
+ if(!r||!changes.length||!X('repairMedia').checked||!await confirmDelete('無効な関連付けを外しますか？ 素材と画像はすべて残ります。'))return;
+ if(project()!==p||changes.some(x=>x.a[x.key]!==x.old))return toast('もう一度点検してください');
+ for(const x of changes)x.a[x.key]=x.value;
+ if(!await flush()){for(const x of changes)x.a[x.key]=x.old;return toast('保存できず変更を取り消しました')}
+ render();toast('関連付けを修復しました');return
+}
 case'storageCheck':{let n=new Blob([JSON.stringify(state)]).size;let est=await navigator.storage?.estimate?.();await dialog('保存領域の点検','<p>作品データ：約 '+(n/1024/1024).toFixed(2)+' MB</p><p>ブラウザの使用量：'+(est?.usage!==undefined?(est.usage/1024/1024).toFixed(2)+' MB':'不明')+'</p><p>作品：'+state.projects.length+' 件</p><p>保存形式：'+(db?'IndexedDB':'localStorage')+'</p>');return}
 case'persistStorage':{let ok=await navigator.storage?.persist?.();toast(ok?'永続保存が許可されました':'ブラウザから永続保存が許可されませんでした。ZIPで保管してください。');return}
-case'addCategory':{let n=await ask('素材分類を追加','分類名');if(n&&!CATEGORY.includes(n)&&!state.v2.customCategories.includes(n))state.v2.customCategories.push(n);else return;break}
+case'addCategory':case'dropCategory':case'restoreCategory':{
+ const n=a==='addCategory'?await ask('素材分類を追加','分類名'):k;
+ if(!n||n==='その他')return;
+ const v=state.v2,old=[v.hiddenCategories.slice(),v.customCategories.slice()];
+ if(a==='dropCategory'){
+  if(!categoryOptions().includes(n)||!await confirmDelete('「'+n+'」を全作品の選択肢から外しますか？ 素材と分類名は残ります。'))return;
+  if(CATEGORY.includes(n))v.hiddenCategories.push(n);
+  v.customCategories=v.customCategories.filter(x=>x!==n)
+ }else if(!registerCategory(n))return;
+ if(!await flush()){[v.hiddenCategories,v.customCategories]=old;return toast('保存できず変更を取り消しました')}
+ render();X('categoryManager').open=true;return
+}
 case'deleteTrash':if(!await confirmDelete('この項目を完全削除しますか？'))return;state.v2.trash=state.v2.trash.filter(x=>x.id!==k);break;
 case'restoreTrash':{const t=state.v2.trash.find(x=>x.id===k);if(!t)return;const dest=state.projects.find(x=>x.id===t.projectId);if(!dest){toast('元の作品が見つかりません');return}let ok=false;if(t.kind==='character'){let z=normalize({projects:[{...dest,characters:[t.payload]}],active:dest.id}).projects[0].characters[0];if(dest.characters.some(c=>c.id===z.id))z.id=id();dest.characters.push(z);ok=true}else if(t.kind==='page'){let ch2=dest.chapters.find(x=>x.id===t.chapterId);if(ch2){let z=normalize({projects:[{...dest,chapters:[{...ch2,pages:[t.payload]}]}],active:dest.id}).projects[0].chapters[0].pages[0];if(ch2.pages.some(x=>x.id===z.id))z.id=id();ch2.pages.push(z);ok=true}}else if(t.kind==='version'){let pg2=dest.chapters.flatMap(x=>x.pages).find(x=>x.id===t.payload.pageId);if(pg2){pg2.v2.versions.push(...simpleRecords([t.payload.record]));ok=true}}else if(t.kind.startsWith('record:')){let key=t.kind.slice(7),ar=key==="sharedRules"?state.v2.sharedRules:dest.v2[key]||dest.characters.find(c=>c.id===t.payload.characterId)?.v2[key];if(Array.isArray(ar)){if(['variants','worlds'].includes(key))ar.push(...extraCharacter({}, {[key]:[t.payload.record]})[key]);else ar.push(...simpleRecords([t.payload.record]));ok=true}}if(!ok){toast('復元先がありません');return}state.v2.trash=state.v2.trash.filter(x=>x.id!==k);break}
 case'addSample':{const z=sample();z.name='練習用：'+z.name;state.projects.push(z);state.active=z.id;cid='';chapterId='';pageId='';break}
