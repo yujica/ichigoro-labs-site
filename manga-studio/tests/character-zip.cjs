@@ -494,6 +494,37 @@ assert.match(await p.$eval('#practiceHint textarea',e=>e.value),/雨、やんだ
 await sim39('send');await step39(19);
 await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practiceHint');await step39(19);
 await click('[data-v2=leaveParts]');console.log('PASS intro, 4 to 2 panels, focus, pose, resume, drag undo, speech, 3 filenames, clipboard payload, practice handoff and reload');
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');
+const layout40=async i=>{
+ const old=await p.$('[data-v2=chooseComposition]');
+ await click('[data-v2=chooseComposition]');if(i>=22)await p.select('dialog [name=composition]',String(i));await click('[data-template="'+i+'"]');await click('dialog button[value=ok]');
+ await p.waitForFunction((prev,i)=>!prev.isConnected&&!X('dialog').open&&page().board.panels.length===frameMetrics[i].length,{timeout:5000},old,i);await old.dispose();
+ await click('[data-v2=boardTool][data-kind=page]');await p.waitForSelector('#gutter')
+};
+const gutter40=async n=>p.$eval('#gutter',(e,n)=>{e.value=n;for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}))},n);
+const pts40=()=>p.evaluate(()=>Object.values(editableFile().project.panels).map(q=>q.points.map(({x,y})=>[+x.toFixed(2),+y.toFixed(2)])));
+const box40=(x,y,u,v)=>[[x,y],[u,y],[u,v],[x,v]];
+await layout40(1);
+for(const n of [40,100,0,40]){
+ await gutter40(n);assert.deepEqual(await pts40(),[box40(60,70,940,889-n/2),box40(60,889+n/2,940,1708)])
+}
+await click('[data-action=undoBoard]');assert.equal((await pts40())[0][2][1],889);
+await layout40(4);await gutter40(40);
+assert.deepEqual(await pts40(),[box40(60,70,940,942.09),box40(60,982.09,480,1708),box40(520,982.09,940,1708)]);
+await layout40(7);await gutter40(40);
+assert.deepEqual(await pts40(),[box40(60,70,480,869),box40(520,70,940,869),box40(60,909,480,1708),box40(520,909,940,1708)]);
+await layout40(22);await gutter40(40);
+assert.deepEqual((await pts40())[2],[[60.96,1082.42],[533.76,989.23],[427.2,1706.54],[60,1708]]);
+await layout40(25);await gutter40(40);
+assert.deepEqual((await pts40())[2],[[59.47,333.86],[939.47,464.9],[939.29,1114.61],[59.29,1245.65]]);
+await click('[data-action=addFigure]');await click('dialog button[value=ok]');
+const actor40=()=>p.evaluate(()=>{const {x,y,scale}=Object.values(editableFile().project.figures)[0];return [x,y,+scale.toFixed(8)]});
+const original40=await actor40();await click('[data-v2=boardTool][data-kind=page]');await gutter40(48);
+assert.deepEqual(await actor40(),original40);
+const after40=await pts40();await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
+assert.deepEqual(await pts40(),after40);assert.deepEqual(await actor40(),original40);
+await click('[data-v2=boardTool][data-kind=page]');assert.equal(await p.$eval('#gutter',e=>e.value),'48');
+await click('[data-v2=leaveParts]');console.log('PASS gutter 0/40/100, undo, shared edges, tilted layouts, preserved actor scale and position, reload');
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

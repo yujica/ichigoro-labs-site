@@ -82,7 +82,7 @@ function applyComposition(b,index,keep=true){
   if(!validPolygon(corners))throw Error('コマの形状を確認できません');
   rectangles.push(r);panels.push({...pn,v2:{...v,corners,bleed:[],depth:i,overflow:style==='out',border:style==='none'?0:3,backdrop:({speed:'focus',beta:'black',blank:'white'})[style]||'auto'}})
  }
- Object.assign(b,{layout:'single',templateCanvas:true,customRects:rectangles,panels});
+ delete b.gutter;Object.assign(b,{layout:'single',templateCanvas:true,customRects:rectangles,panels});
  if(b.layerOrder)b.layerOrder=objectLayers(b).map(o=>o.x.id)
 }
 function reframePage(pg,index){
@@ -112,6 +112,83 @@ function reframePage(pg,index){
  }
  next.layerOrder=src.map(t=>t.x.id);
  return next
+}
+// Work in the same page units as the editable export, independent of viewport zoom.
+function gutterPlan(b){
+ const paper=paperSpec(b.paper),m=b.templateCanvas?M:0,sx=paper.width/(PW-2*m),sy=paper.height/(PH-2*m);
+ const frames=b.panels.map((p,i)=>{
+  const r=rectFor(i,b);
+  if(p.v2.locked||p.v2.bleed.length||p.v2.corners&&!validQuad(p.v2.corners))return null;
+  return panelCorners(p,r).map(([x,y])=>[(x-m)*sx,(y-m)*sy])
+ });
+ const pairs=[];
+ for(let i=0;i<frames.length;i++)for(let j=i+1;j<frames.length;j++){
+  const a=frames[i],d=frames[j];if(!a||!d)continue;
+  for(let left=0;left<4;left++){
+   const right=(left+2)%4,p=a[left],q=a[(left+1)%4],u=d[right],v=d[(right+1)%4];
+   const dx=q[0]-p[0],dy=q[1]-p[1],length=Math.hypot(dx,dy),nx=dy/length,ny=-dx/length;
+   const gap=(u[0]-p[0])*nx+(u[1]-p[1])*ny;
+   const axis=left%2?0:1,cross=1-axis;
+   const overlap=Math.min(Math.max(p[cross],q[cross]),Math.max(u[cross],v[cross]))-Math.max(Math.min(p[cross],q[cross]),Math.min(u[cross],v[cross]));
+   if(overlap<1||gap<-.001||gap>100.001||Math.abs((v[0]-u[0])*nx+(v[1]-u[1])*ny)>.12*Math.hypot(v[0]-u[0],v[1]-u[1]))continue;
+   pairs.push({i,j,axis,left,right,gap,nx,ny})
+  }
+ }
+ return {frames,pairs,sx,sy,m}
+}
+function withGutter(b,size){
+ const {frames,pairs,sx,sy,m}=gutterPlan(b),points=clone(frames),changed=new Set();
+ if(!pairs.length)return null;
+ const shifts=new Map();
+ for(const {i,j,left,right,gap,nx,ny} of pairs){
+  for(const [n,k,sign] of [[i,left,-1],[j,right,1]]){
+   const id=n*4+k,move=shifts.get(id)||{n,k,x:0,y:0,count:0};
+   move.x+=sign*nx*(size-gap)/2;move.y+=sign*ny*(size-gap)/2;move.count++;
+   shifts.set(id,move)
+  }
+ }
+ for(const {n,k,x,y,count} of shifts.values()){
+  changed.add(n);
+  for(const v of [k,(k+1)%4]){points[n][v][0]+=x/count;points[n][v][1]+=y/count}
+ }
+ const next=clone(b);next.customRects=clone(b.customRects||layouts[b.layout]);
+ for(const n of changed){
+  const pts=points[n].map(([x,y])=>[(x/sx+m-M)/(PW-2*M),(y/sy+m-M)/(PH-2*M)]);
+  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+  const corners=pts.map(([a,d])=>[clamp((a-x)/w,0,1),clamp((d-y)/h,0,1)]);
+  if(x<-.000001||y<-.000001||x+w>1.000001||y+h>1.000001||w<.04||h<.04||x>.95||y>.95||!validQuad(corners))return null;
+  next.customRects[n]=[x,y,w,h];next.panels[n].v2.corners=corners
+ }
+ for(const {i,x:o,kind} of objectLayers(next)){
+  if(!changed.has(i))continue;
+  const r=rectFor(i,b),q=rectFor(i,next);
+  o.x=(r.x+o.x*r.w-q.x)/q.w;o.y=(r.y+o.y*r.h-q.y)/q.h;
+  if(kind==='bubble'){o.w*=r.w/q.w;o.h*=r.h/q.h}
+  if(kind==='figure'||kind==='part'){
+   const scale=Math.min(r.w,r.h)/Math.min(q.w,q.h),v=o.v2||o;
+   o.scale*=scale;
+   if(kind==='part')v.exportFactor=(v.exportFactor||1)/scale;else v.exportFactor=(v.exportFactor||1)*Math.min(r.w*sx,r.h*sy)/Math.min(q.w*sx,q.h*sy)/scale
+  }
+ }
+ next.gutter=size;return next
+}
+function gutterControl(b){
+ const {pairs}=gutterPlan(b);
+ const value=b.gutter??Math.round(pairs.find(p=>p.axis===1)?.gap??pairs[0]?.gap??30);
+ return '<label class="range-row"><span>コマの間隔</span><input type="range" min="0" max="100" step="1" id="gutter" value="'+value+'" '+(pairs.length?'':'disabled')+'><output>'+value+'</output></label><small id="gutterHint">'+(pairs.length?'外側の余白を保ち、向かい合う辺の間隔をそろえます。':'調整できる向かい合った辺がありません。')+'</small>'
+}
+function bindGutter(){
+ const slider=X('gutter');if(!slider)return;
+ let base=null,prior=slider.value;
+ const hint=X('gutterHint'),info=hint.textContent;
+ slider.oninput=()=>{
+  const pg=page(),next=withGutter(base||pg.board,+slider.value);
+  if(!next){slider.value=prior;hint.textContent='コマが小さくなるため、この間隔には変更できません。';return}
+  if(!base){base=pg.board;pushUndo()}
+  pg.board=next;prior=slider.value;slider.nextElementSibling.textContent=prior;
+  hint.textContent=info;drawPaper(X('paper'),boardMode==='normal');save()
+ };
+ slider.onchange=slider.onblur=()=>{base=null}
 }
 function boardRects(){return clone(page().board.customRects||layouts[page().board.layout])}
 function setRects(rects){page().board.customRects=rects}
@@ -859,12 +936,12 @@ function enhanceBoard(){const a=$('.board-grid .inspector'),f=figure(),rects=boa
  const tool=(project().v2.lesson?'<div id="practiceHint">'+partHint()+'</div>':'')+section('ネーム制作ツール','<div class="x-pillnav">'+[['objects','要素'],['panels','コマ'],['page','ページ'],['review','検品・出力']].map(([k,n])=>vb(n,'boardTool','data-kind="'+k+'"',boardPanelTab===k?'primary':'secondary')).join('')+'</div>'+(
 boardPanelTab==='objects'?'<div class="stack"><div class="actions">'+vb('＋ 吹き出し','addBubble','','primary')+vb('＋ パーツ','addPart')+vb('＋ 擬音','addEffect')+'</div><div class="figure-list">'+boardObjects().map(o=>vb((o.locked?'固定中・':'')+esc(o.label.slice(0,12)),'selectOverlay',xid(o.id),selectedOverlay===o.id?'primary':'secondary')).join('')+'</div>'+objectInspector()+(f?'<div class="hr"></div>'+headChoices(f)+frameControls(f)+'<h3>人物の向き</h3><label class="field">向き<select data-boardfield="figure.facing">'+['正面','斜め前','横','斜め後ろ','後ろ'].map(k=>'<option '+(k===f.v2.facing?'selected':'')+'>'+k+'</option>').join('')+'</select></label>'+xRange('体幅','figure.body',f.v2.body,.6,1.7,.05)+'<label class="field">このコマの服装<input maxlength="500" data-boardfield="figure.outfit" value="'+esc(f.v2.outfit||'')+'"></label><label class="field">視線<select data-boardfield="figure.lookAt"><option value="">指定なし</option><option value="reader" '+(f.v2.lookAt==='reader'?'selected':'')+'>読者</option>'+charOptions(f.v2.lookAt)+'</select></label>':'')+'</div>':
 boardPanelTab==='panels'?'<div class="stack"><p class="muted">丸で頂点、四角で辺を動かします。隣との連動は凸四角形のみです。</p>'+vb(linkPanels?'隣の辺と連動中':'隣の辺と連動する','linkPanels','aria-pressed="'+linkPanels+'"',linkPanels?'primary':'secondary')+polygonTools(pn)+panelStackTools()+bleedTools(pn)+'<label class="field">カメラ<select data-boardfield="panel.camera">'+Object.entries(cameraOptions).map(([k,t])=>'<option value="'+k+'" '+(k===pn.camera?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+'<label class="field">コマの背景<select data-boardfield="panel.backdrop">'+Object.entries(backdrops).map(([k,n])=>'<option value="'+k+'" '+(pn.backdrop===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="actions">'+vb('長方形に戻す','resetQuad',pn.locked?'disabled':'')+vb(pn.locked?'固定解除':'コマ位置を固定','lockPanel')+vb(pn.overflow?'枠内に収める':'枠外表示を許可','overflowPanel')+vb(pn.border?'枠を消す':'枠を表示','borderPanel')+'</div><div class="actions">'+vb('横に分割','splitHorizontal')+vb('縦に分割','splitVertical')+vb('コマを追加','addFreePanel')+vb('削除','deletePanel','','danger')+vb('統合','mergePanel')+'</div>'+xRange('X位置','rect.0',r[0],0,.95)+xRange('Y位置','rect.1',r[1],0,.95)+xRange('幅','rect.2',r[2],.04,1)+xRange('高さ','rect.3',r[3],.04,1)+xRange('枠線','panel.border',pn.border,0,15,1)+'<div class="actions">'+vb('画像でコマを貼替','replacePanel')+vb('貼替解除','clearPanel')+'</div></div>':
-boardPanelTab==='page'?'<div class="stack"><label class="field">このページの用紙<select id="paperChoice">'+paperOptions(paperSpec(pg.board.paper).aspectId)+'</select></label>'+vb('用紙を適用','setPaper')+'<div class="actions">'+vb('前のページ','prevPage')+vb('次のページ','nextPage')+vb('ページ追加','addBoardPage')+vb('ページ複製','duplicateBoardPage')+vb('前へ移動','movePageUp')+vb('後へ移動','movePageDown')+pageActions()+'</div><p class="muted">'+esc(pg.title)+'</p>'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKING用に保存','saveEditable')+vb('ページの設定JSON','pageBoardExport')+vb('ページ設定の取込','pageBoardImport')+'</div>':
+boardPanelTab==='page'?'<div class="stack">'+gutterControl(pg.board)+'<label class="field">このページの用紙<select id="paperChoice">'+paperOptions(paperSpec(pg.board.paper).aspectId)+'</select></label>'+vb('用紙を適用','setPaper')+'<div class="actions">'+vb('前のページ','prevPage')+vb('次のページ','nextPage')+vb('ページ追加','addBoardPage')+vb('ページ複製','duplicateBoardPage')+vb('前へ移動','movePageUp')+vb('後へ移動','movePageDown')+pageActions()+'</div><p class="muted">'+esc(pg.title)+'</p>'+vb('編集用コマ割りを開く','openEditable')+vb('MANGA BLOCKING用に保存','saveEditable')+vb('ページの設定JSON','pageBoardExport')+vb('ページ設定の取込','pageBoardImport')+'</div>':
 '<div class="stack"><div class="actions">'+[['normal','通常'],['text','セリフだけ'],['art','絵だけ']].map(([k,n])=>vb(n,'reviewMode','data-kind="'+k+'"',boardMode===k?'primary':'secondary')).join('')+'</div>'+vb('縮小ページ一覧','thumbnailReview')+vb('構造チェック','reviewChecks')+vb('テキストネーム雛形','copyNameTemplate')+vb('作画用画像を選ぶ・保存','guideExport','','primary')+vb('この話の作画用画像をまとめて選ぶ','chapterGuide')+vb('作画用ZIP出力','artZip')+vb('採用候補へ登録','sendBoardVersion')+'</div>'),'');a.insertAdjacentHTML('afterbegin',tool);const toolbar=$('.board-toolbar .actions');toolbar?.insertAdjacentHTML('beforeend',vb('やり直し','redoBoard',redoStack.length?'':'disabled'));if(boardMode!=='normal')drawPaper(X('paper'),false);attachPaperView(X('paper'));attachShape(X('paper'));attachOverlay();if(pn.locked)for(const input of a.querySelectorAll('[data-boardfield^="rect."]'))input.disabled=true;
 if(f?.v2?.locked)for(const el of a.querySelectorAll('[data-fig],[data-boardfield^="figure."],[data-action="deleteFigure"],[data-action="flipFigure"],[data-action="resetPose"]'))el.disabled=true;
 if(findOverlay()?.x.locked)for(const el of a.querySelectorAll('[data-boardfield^="object."],[data-v2="deleteOverlay"],[data-v2="flipOverlay"],[data-v2="toggleVertical"],[data-v2="toggleTail"],[data-v2="toggleOutside"],[data-v2="toggleOverflow"]'))el.disabled=true;
 if(pg.board.panels.some(x=>x.v2.locked))for(const button of a.querySelectorAll('[data-action="layout"]'))button.disabled=true;
-const bg=a.querySelector('[data-boardfield="panel.backdrop"]');if(bg)bg.addEventListener('input',pushUndo)}
+bindGutter();const bg=a.querySelector('[data-boardfield="panel.backdrop"]');if(bg)bg.addEventListener('input',pushUndo)}
 function dragStore(b,i,key){
  const pn=b.panels[i];return key==='figures'?pn.figures:pn.v2[key]
 }
