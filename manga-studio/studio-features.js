@@ -18,7 +18,7 @@ case'requests':renderRequests();return;
 case'settings':renderSettings();return;
 }}
 function renderDetails(){const c=character();if(!c){xPage('cast','details','人物の詳細設定','人物を登録すると詳細設定を入力できます。',section('人物',vb('人物を登録','go','data-route="cast"','primary')));return}const v=c.v2;const groups=Object.keys(FNAME);let nav='<div class="x-pillnav">'+groups.map(k=>vb(FNAME[k],'detailTab','data-group="'+k+'"',routeDetail===k?'primary':'secondary')).join('')+'</div>';let content='';
- if(FIELDS[routeDetail]){let fields=[...FIELDS[routeDetail],...state.v2.customFields.filter(f=>f.group===routeDetail).map(x=>x.name)];const entered=fields.filter(k=>v.fields[k]?.value).length;content='<div class="labeled"><p class="muted">'+entered+' / '+fields.length+' 項目入力済み</p><label class="row"><input id="filledToggle" type="checkbox" '+(onlyFilled?'checked':'')+'> 入力済みだけ表示</label></div><div class="actions">'+vb('確定項目をロック','lockGroup')+vb('独自項目を追加','addField')+'</div><div class="x-fields">'+fields.filter(k=>!onlyFilled||v.fields[k]?.value).map(k=>{const f=v.fields[k]||{value:'',status:'draft'};return '<div class="x-field"><div class="labeled"><label>'+esc(k)+'</label><select aria-label="'+esc(k)+'の状態" data-field-status="'+esc(k)+'"><option value="draft" '+(f.status==='draft'?'selected':'')+'>仮</option><option value="confirmed" '+(f.status==='confirmed'?'selected':'')+'>確定</option><option value="locked" '+(f.status==='locked'?'selected':'')+'>固定</option></select></div><textarea data-char-field="'+esc(k)+'" placeholder="未設定" '+(f.status==='locked'?'readonly':'')+'>'+esc(f.value)+'</textarea></div>'}).join('')+'</div>'}
+ if(FIELDS[routeDetail]){let fields=[...FIELDS[routeDetail],...state.v2.customFields.filter(f=>f.group===routeDetail).map(x=>x.name)];const entered=fields.filter(k=>v.fields[k]?.value).length;content='<div class="labeled"><p class="muted">'+entered+' / '+fields.length+' 項目入力済み</p><label class="row"><input id="filledToggle" type="checkbox" '+(onlyFilled?'checked':'')+'> 入力済みだけ表示</label></div><div class="actions">'+vb('確定項目をロック','lockGroup')+vb('独自項目を追加','addField')+'</div><div class="x-fields">'+fields.filter(k=>!onlyFilled||v.fields[k]?.value).map(k=>{const f=v.fields[k]||{value:'',status:'draft'};return '<div class="x-field"><div class="labeled"><label>'+esc(k)+'</label><select aria-label="'+esc(k)+'の状態" data-field-status="'+esc(k)+'"><option value="draft" '+(f.status==='draft'?'selected':'')+'>仮</option><option value="confirmed" '+(f.status==='confirmed'?'selected':'')+'>確定</option><option value="locked" '+(f.status==='locked'?'selected':'')+'>固定</option></select></div>'+(k==='イメージカラー'?'<label class="row"><input id="castColorPicker" type="color" value="'+hex(f.value||c.color)+'" '+(f.status==='locked'?'disabled':'')+'> 色を選択（#RRGGBB）</label>':'')+'<textarea data-char-field="'+esc(k)+'" placeholder="未設定" '+(f.status==='locked'?'readonly':'')+'>'+esc(f.value)+'</textarea></div>'}).join('')+'</div>'}
  else if(routeDetail==='history'){content='<div class="stack">'+(v.history.map(x=>cardRecord(x,vb('この値に戻す','restoreField',xid(x.id)))).join('')||'<p class="muted">まだ変更履歴はありません。</p>')+'</div>'}
  else if(routeDetail==='works'){content='<div class="stack">'+state.projects.filter(p=>p.characters.some(x=>x.id===c.id||x.name===c.name)).map(p=>'<article class="candidate"><h3>'+esc(p.name)+'</h3><p>'+esc(p.setting)+'</p></article>').join('')+'</div>'+sectionRecords('出演・役柄のメモ',v.appearances,'appearances')+vb('別作品へコピー','copyCharToProject')}
  else{content=sectionRecords(FNAME[routeDetail],v[routeDetail],routeDetail)}
@@ -26,7 +26,7 @@ function renderDetails(){const c=character();if(!c){xPage('cast','details','人�
 function materialRecords(){const p=project();return [...p.v2.assets.map(a=>({...a,owner:'project'})),...p.characters.flatMap(c=>[...c.v2.materials.map(a=>({...a,owner:c.id})),...c.refs.map((image,i)=>({id:'ref-'+i,owner:c.id,category:'参照画像',title:c.name+' 参照 '+(i+1),image,reference:true}))])]}
 function renderAssets(){const p=project(),all=materialRecords(),categories=[...new Set([...CATEGORY,...state.v2.customCategories,'参照画像'])];const items=all.filter(a=>(!materialCategory||a.category===materialCategory)&&matches(materialQuery,a.title,a.category,a.memo,a.tags,p.characters.find(c=>c.id===a.owner)?.name));xPage('cast','assets','素材ライブラリ','画像を用途別に整理し、作品・人物・メモと紐づけます。','<div class="surface x-pad"><div class="split"><label class="field">検索<input id="matQuery" value="'+esc(materialQuery)+'" placeholder="素材名・人物・タグ"></label><label class="field">カテゴリー<select id="matCategory"><option value="">すべて</option>'+categories.map(c=>'<option '+(materialCategory===c?'selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label></div></div><div class="asset-grid">'+(items.map(a=>'<article class="surface asset-card"><button class="asset-image" data-v2="viewAsset" data-owner="'+esc(a.owner)+'" '+xid(a.id)+'><img src="'+safeImage(a.image)+'" alt="'+esc(a.title)+'"></button><div class="x-pad"><span class="pill">'+esc(a.category||'未分類')+'</span><h3>'+esc(a.title)+'</h3><p class="muted">'+esc(a.memo||'')+'</p><div class="actions">'+vb('保存','downloadAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id))+(!a.reference?vb('編集','editAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id))+vb('ごみ箱','deleteAsset','data-owner="'+esc(a.owner)+'" '+xid(a.id),'danger'):'')+'</div></div></article>').join('')||'<div class="empty">該当する素材はありません。</div>')+'</div>',vb('＋ 画像追加','addAsset','','primary'));X('matQuery').onchange=e=>{materialQuery=e.target.value;render()};X('matCategory').onchange=e=>{materialCategory=e.target.value;render()}}
 function renderPrompts(){let v=v2p();let list=v.prompts.filter(a=>(!promptType||a.type===promptType)&&a.rating>=Number(promptRate)&&matches(promptQuery,a.title,a.text,a.memo,a.source)).sort((a,b)=>b.rating-a.rating||String(b.created).localeCompare(a.created));xPage('cast','prompts','プロンプト管理','再利用する指示、モデル名、評価、成功メモを作品単位で保存します。','<div class="surface x-pad"><div class="split"><label class="field">検索<input id="promptQuery" value="'+esc(promptQuery)+'"></label><label class="field">生成用途<select id="promptFilter"><option value="">すべて</option>'+PROMPT_TYPES.map(t=>'<option '+(t===promptType?'selected':'')+'>'+t+'</option>').join('')+'</select></label><label class="field">評価<select id="promptRate">'+[0,3,4,5].map(n=>'<option value="'+n+'" '+(String(n)===promptRate?'selected':'')+'>'+(n?'★'+n+' 以上':'すべて')+'</option>').join('')+'</select></label></div></div><div class="stack" style="margin-top:14px">'+(list.map(a=>cardRecord({...a,status:'★'.repeat(a.rating||0)+' '+(a.source||'')},vb('コピー','copyRecord',xkind('prompts')+' '+xid(a.id),'primary')+vb('編集','editPrompt',xid(a.id))+vb('ごみ箱','trashRecord',xkind('prompts')+' '+xid(a.id),'danger'))).join('')||'<div class="empty">プロンプトを登録して、成功した指示を再利用できます。</div>')+'</div>',vb('＋ 新規プロンプト','addPrompt','','primary'));X('promptQuery').onchange=e=>{promptQuery=e.target.value;render()};X('promptFilter').onchange=e=>{promptType=e.target.value;render()};X('promptRate').onchange=e=>{promptRate=e.target.value;render()}}
-function renderDossier(){xPage('cast','dossier','制作資料の出力','キャラクター設定と参照画像をまとめて、作画AIへ渡します。',section('出力対象','<label class="field">対象<select id="dossierTarget"><option value="">全員</option>'+charOptions(cid)+'</select></label><textarea id="dossierPreview" class="promptbox" style="min-height:360px" readonly>'+esc(formatDossier())+'</textarea><div class="actions">'+vb('コピー','copyDossier','','primary')+vb('Markdown','mdDossier')+vb('画像込みZIP','zipDossier')+vb('CSV','csvCast')+'</div>'));X('dossierTarget').value='';X('dossierTarget').onchange=()=>X('dossierPreview').value=formatDossier(chosenDossier())}
+function renderDossier(){xPage('cast','dossier','制作資料の出力','キャラクター設定と参照画像をまとめて、作画AIへ渡します。',section('出力対象','<label class="field">対象<select id="dossierTarget"><option value="">全員</option>'+charOptions(cid)+'</select></label><textarea id="dossierPreview" class="promptbox" style="min-height:360px" readonly>'+esc(formatDossier())+'</textarea><div class="actions">'+vb('コピー','copyDossier','','primary')+vb('Markdown','mdDossier')+vb('画像込みZIP','zipDossier')+vb('縦型CSV','csvCast')+vb('横型CSV','wideCsv')+'</div>'));X('dossierTarget').value='';X('dossierTarget').onchange=()=>X('dossierPreview').value=formatDossier(chosenDossier())}
 function chosenDossier(){const k=X('dossierTarget')?.value;return k?project().characters.filter(c=>c.id===k):project().characters}
 function renderGraphs(){const p=project(),gs=p.v2.graphs;if(!gs.length)gs.push({id:id(),title:'作品全体の相関図',members:[],positions:{}});let g=gs.find(x=>x.id===activeGraph)||gs[0];activeGraph=g.id;const selected=g.members.length?g.members:p.characters.map(c=>c.id);xPage('cast','graphs','人物相関図','複数の相関図を作り、登場人物を選んで配置を調整します。',section('表示する図','<div class="row"><select id="graphSelect">'+gs.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===g.id?'selected':'')+'>'+esc(x.title)+'</option>').join('')+'</select>'+vb('図を追加','addGraph')+vb('図名・人物を編集','editGraph')+vb('PNG','graphPNG')+'</div><div class="graph-wrap" style="margin-top:14px"><canvas id="xGraph" width="900" height="560" aria-label="ドラッグで人物を配置"></canvas></div><p class="muted">人物ノードをドラッグで動かせます。人物同士の関係は共通です。</p><div class="stack">'+p.relations.map(r=>cardRecord({title:(p.characters.find(c=>c.id===r.from)?.name||'?')+' — '+(p.characters.find(c=>c.id===r.to)?.name||'?'),text:r.label},vb('削除','graphDeleteRel',xid(r.id),'danger'))).join('')+'</div>',vb('＋ 関係','graphAddRel','','primary')));X('graphSelect').onchange=e=>{activeGraph=e.target.value;render()};drawXGraph(g,selected)}
 function drawXGraph(g,selected){const cv=X('xGraph'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height,p=project(),chars=p.characters.filter(c=>selected.includes(c.id));const pos={};chars.forEach((c,i)=>{let a=2*Math.PI*i/Math.max(1,chars.length)-Math.PI/2;pos[c.id]=g.positions[c.id]||[.5+Math.cos(a)*.34,.5+Math.sin(a)*.32]});function draw(){ctx.fillStyle='#f8fafc';ctx.fillRect(0,0,W,H);ctx.lineWidth=2;ctx.textAlign='center';ctx.font='16px system-ui';p.relations.forEach(r=>{let a=pos[r.from],b=pos[r.to];if(!a||!b)return;ctx.strokeStyle='#8e9fb9';ctx.beginPath();ctx.moveTo(a[0]*W,a[1]*H);ctx.lineTo(b[0]*W,b[1]*H);ctx.stroke();ctx.fillStyle='#f8fafc';const x=(a[0]+b[0])*W/2,y=(a[1]+b[1])*H/2,w=ctx.measureText(r.label).width+16;ctx.fillRect(x-w/2,y-12,w,24);ctx.fillStyle='#172133';ctx.fillText(r.label,x,y+6)});for(const c of chars){let [x,y]=pos[c.id];x*=W;y*=H;ctx.fillStyle=hex(c.color);ctx.beginPath();ctx.arc(x,y,28,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 22px system-ui';ctx.fillText(c.name.slice(0,1),x,y+8);ctx.fillStyle='#172133';ctx.font='bold 16px system-ui';ctx.fillText(c.name,x,y+49)}}draw();let active='';const point=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};cv.onpointerdown=e=>{const [x,y]=point(e);active=chars.find(c=>Math.hypot((pos[c.id][0]-x)*W,(pos[c.id][1]-y)*H)<36)?.id||'';if(active)cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!active)return;let [x,y]=point(e);pos[active]=g.positions[active]=[clamp(x,.06,.94),clamp(y,.08,.90)];draw()};cv.onpointerup=()=>{if(active){active='';save()}}}
@@ -50,11 +50,151 @@ function libraryIndex(){let p=project(),v=p.v2,rows=[];for(const k of ['library'
 function renderLibrary(){let rows=libraryIndex().filter(x=>(!libraryFilter||x.indexKind===libraryFilter)&&matches(libraryQuery,x.title,x.text,x.memo,x.tags));xPage('story','library','資料庫・横断検索','正式版・AI案・キャラクター・ルール・制作記録・伏線をまとめて検索します。','<div class="surface x-pad"><div class="split"><label class="field">キーワード<input id="libraryQuery" value="'+esc(libraryQuery)+'" placeholder="複数語で検索"></label><label class="field">種類<select id="libraryFilter"><option value="">全種類</option>'+[['official','正式版'],['versions','候補'],['library','資料'],['inbox','受信箱'],['decisions','決定事項'],['memory','制作メモ'],['rules','制作ルール'],['foreshadow','伏線'],['timeline','時系列'],['character','人物'],['page','話・ページ'],['prompts','プロンプト']].map(([k,n])=>'<option value="'+k+'" '+(libraryFilter===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div></div><div class="stack" style="margin-top:14px">'+rows.slice(0,200).map(a=>cardRecord(a,(a.indexKind==='library'?vb('編集','editRecord',xkind('library')+' '+xid(a.id))+vb('ごみ箱','trashRecord',xkind('library')+' '+xid(a.id),'danger'):''))).join('')+'</div>',vb('＋ 資料を追加','addRecord',xkind('library'),'primary')+vb('ファイルを選ぶ','libraryFiles'));X('libraryQuery').onchange=e=>{libraryQuery=e.target.value;render()};X('libraryFilter').onchange=e=>{libraryFilter=e.target.value;render()}}
 function requestText(kind,task){const p=project(),v=p.v2,pg=page();let official=Object.entries(pg.v2.adopted).map(([k,x])=>{let a=pg.v2.versions.find(a=>a.id===x);return a?VTYPE[k]+'：'+a.text:''}).filter(Boolean);return '# 制作依頼：'+kind+'\n\n'+task+'\n\n'+formatDossier()+'\n\n## 作品設計\n'+[v.synopsis,v.theme,v.direction,v.structure,v.art].filter(Boolean).join('\n')+'\n\n## 制作ルール\n'+state.v2.commonRules+'\n'+v.rules.map(x=>x.title+'：'+x.text).join('\n')+'\n\n## 伏線・時系列・決定事項・制作記憶\n'+[...v.foreshadow,...v.timeline,...v.decisions,...v.memory].map(x=>x.title+'：'+x.text).join('\n')+'\n\n## 正式版\n'+official.join('\n')+'\n\n## ページ指示\n'+buildPrompt()}
 function renderRequests(){let a=v2p().requests;xPage('story','requests','AI制作依頼','正式版・人物設定・制作ルール・伏線・決定事項をまとめた依頼資料を準備します。',section('依頼の履歴','<div class="stack">'+(a.map(x=>cardRecord(x,vb('全文をコピー','copyRecord',xkind('requests')+' '+xid(x.id),'primary')+vb('Markdownで保存','requestMD',xid(x.id))+vb('ごみ箱','trashRecord',xkind('requests')+' '+xid(x.id),'danger'))).join('')||'<div class="empty">まだ依頼はありません。</div>')+'</div>',vb('＋ 新しい依頼','requestNew','','primary')))}
-function renderSettings(){const v=state.v2;xPage('cast','settings','設定・バックアップ','作品データは端末内に保存します。ZIPで画像・版・履歴をまとめて保管してください。','<div class="stack">'+section('データの保護','<p>最終バックアップ：'+dateLabel(v.backupAt)+'</p><div class="actions">'+vb('画像込みZIPを保存','zipBackup','','primary')+vb('ZIP／JSONから復元','zipRestore')+vb('保存領域を点検','storageCheck')+vb('永続保存を依頼','persistStorage')+'</div>')+section('設定データの交換','<div class="actions">'+vb('人物設定をCSV出力','csvCast')+vb('人物設定をテキスト出力','textCast')+vb('CSV/TXTを取り込む','importCast')+vb('作品単位の保存','projectExport')+vb('作品を受け取る','projectImport')+'</div>')+section('表示・制作ルール','<div class="stack">'+xselect('配色','settings.theme',v.theme,['system','light','dark'])+xfield('全作品共通の制作ルール','settings.commonRules',v.commonRules)+'</div>')+section('カテゴリー・独自項目','<div class="actions">'+vb('素材カテゴリーを追加','addCategory')+vb('独自項目を追加','addField')+'</div><div class="row" style="margin-top:10px">'+v.customCategories.map(c=>'<span class="pill">'+esc(c)+'</span>').join('')+'</div>')+section('ごみ箱・一時保管','<div class="stack">'+(v.trash.map(x=>cardRecord({title:x.title,text:x.kind,created:x.created},vb('元に戻す','restoreTrash',xid(x.id),'primary')+vb('完全に削除','deleteTrash',xid(x.id),'danger'))).join('')||'<div class="empty">一時保管は空です。</div>')+'</div>')+section('使い方','<div class="x-guide"><ol><li>キャラクター：詳細設定と参照資料を登録。</li><li>ストーリー：AI案を取り込み、候補を比較して正式版を採用。</li><li>ネーム：コマ・人物・セリフ・擬音を配置し、作画用ZIPを出力。</li><li>外部の作画AIへ渡した後は、完成原稿を候補として読み込み検収・採用。</li></ol></div>'+vb('サンプル作品を追加','addSample'))+'</div>')}
+function renderSettings(){const v=state.v2;xPage('cast','settings','設定・バックアップ','作品データは端末内に保存します。ZIPで画像・版・履歴をまとめて保管してください。','<div class="stack">'+section('データの保護','<p>最終バックアップ：'+dateLabel(v.backupAt)+'</p><div class="actions">'+vb('画像込みZIPを保存','zipBackup','','primary')+vb('ZIP／JSONから復元','zipRestore')+vb('保存領域を点検','storageCheck')+vb('永続保存を依頼','persistStorage')+'</div>')+section('設定データの交換','<div class="actions">'+vb('横型CSV（1人1行）','wideCsv')+vb('縦型CSV（状態付き）','csvCast')+vb('人物設定をテキスト出力','textCast')+vb('CSV/TXTを取り込む','importCast')+vb('作品単位の保存','projectExport')+vb('作品を受け取る','projectImport')+'</div>')+section('表示・制作ルール','<div class="stack">'+xselect('配色','settings.theme',v.theme,['system','light','dark'])+xfield('全作品共通の制作ルール','settings.commonRules',v.commonRules)+'</div>')+section('カテゴリー・独自項目','<div class="actions">'+vb('素材カテゴリーを追加','addCategory')+vb('独自項目を追加','addField')+'</div><div class="row" style="margin-top:10px">'+v.customCategories.map(c=>'<span class="pill">'+esc(c)+'</span>').join('')+'</div>')+section('ごみ箱・一時保管','<div class="stack">'+(v.trash.map(x=>cardRecord({title:x.title,text:x.kind,created:x.created},vb('元に戻す','restoreTrash',xid(x.id),'primary')+vb('完全に削除','deleteTrash',xid(x.id),'danger'))).join('')||'<div class="empty">一時保管は空です。</div>')+'</div>')+section('使い方','<div class="x-guide"><ol><li>キャラクター：詳細設定と参照資料を登録。</li><li>ストーリー：AI案を取り込み、候補を比較して正式版を採用。</li><li>ネーム：コマ・人物・セリフ・擬音を配置し、作画用ZIPを出力。</li><li>外部の作画AIへ渡した後は、完成原稿を候補として読み込み検収・採用。</li></ol></div>'+vb('サンプル作品を追加','addSample'))+'</div>')}
 function getRecords(kind){if(['life','variants','worlds','history','appearances'].includes(kind))return character()?.v2[kind];return v2p()[kind]}
 function findMat(el){const own=el.dataset.owner,k=el.dataset.xid;return materialRecords().find(a=>a.owner===own&&a.id===k)}
-function csvChars(){let rows=[['人物ID','名前','項目','値','状態']];for(const c of project().characters)for(const [k,v]of Object.entries(c.v2.fields))if(v.value)rows.push([c.id,c.name,k,v.value,v.status]);return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')}
-async function importCharacters(){const r=await dialog('人物設定を取り込む','<p class="muted">当工房のCSV、または「人物名：名前」「項目：値」の形式のテキストを貼り付けます。空欄や固定済みの値は上書きしません。</p><label class="field">貼り付け<textarea name="text" rows="8"></textarea></label><label class="field">方法<select name="method"><option value="paste">貼り付け</option><option value="file">ファイルを選択</option></select></label>');if(!r)return;let src=r.text;if(r.method==='file'){const [f]=await filePick('.txt,.csv,text/plain,text/csv');if(!f)return;src=await f.text()}let rows=[];if(src.replace(/^\ufeff/,'').startsWith('"人物ID"')||src.includes('人物ID,名前')){rows=csvParse(src.replace(/^\ufeff/,'')).slice(1).map(r=>({id:r[0],name:r[1],key:r[2],value:r[3],status:r[4]}))}else{let name=character()?.name||'';for(const line of src.split(/\r?\n/)){const m=line.match(/^([^：:]+)[：:](.*)$/);if(!m)continue;if(['人物名','名前'].includes(m[1].trim()))name=m[2].trim();else rows.push({name,key:m[1].trim(),value:m[2].trim()})}}rows=rows.filter(x=>x.name&&x.key&&x.value&& !['__proto__','prototype','constructor'].includes(x.key)).slice(0,2000);if(!rows.length){toast('読み込める項目がありません');return}const ok=await dialog('変更内容を確認','<p>'+rows.length+'項目を取り込みます。固定項目は維持されます。</p><textarea readonly rows="9">'+esc(rows.slice(0,60).map(x=>x.name+' / '+x.key+'：'+x.value).join('\n'))+'</textarea>');if(!ok)return;for(const r of rows){let c=project().characters.find(c=>c.id===r.id||c.name===r.name);if(!c){c=makeChar(r.name);c.v2=extraCharacter(c);project().characters.push(c)}if(c.v2.fields[r.key]?.status!=='locked')c.v2.fields[r.key]={value:r.value,status:'draft'}}done('人物設定を取り込みました')}
+function csvChars(){let rows=[['人物ID','名前','項目','値','状態']];for(const c of castSelection())for(const [k,v]of Object.entries(c.v2.fields))if(v.value)rows.push([c.id,c.name,k,v.value,v.status]);return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')}
+// CSV interoperability. Field labels are mapped explicitly, independent of column position.
+const nativeLabels={
+ '愛称':'ニックネーム','紹介文':'キャラクター紹介文','住まい':'居住地','家族':'家族構成','自由メモ':'自由記述',
+ '衣装差分':'服装のバリエーション','身体特徴':'動物耳・尻尾・角など','シルエット':'シルエットの特徴','維持する特徴':'作画時に必ず維持する特徴','禁止する特徴':'描いてはいけない特徴',
+ '目標':'人生の目標','感情表現':'感情表現の傾向','ストレス反応':'ストレスへの反応','内面的矛盾':'内面的な矛盾','成長と変化':'成長や変化',
+ '基本の話し方':'基本的な話し方','語尾':'特徴的な語尾','喜びのセリフ':'喜んだときのセリフ','怒りのセリフ':'怒ったときのセリフ','悲しみのセリフ':'悲しんだときのセリフ','他者の呼び方':'他のキャラクターに対する呼び方','セリフ集':'セリフのサンプル集'
+};
+const nativeKeys=new Map(Object.entries(nativeLabels).map(([a,b])=>[b,a]));
+const profileLinks=new Map(Object.entries({'年齢':'age','紹介文':'role','身体特徴':'appearance','基本衣装':'outfit','性格':'personality','過去の経験':'background','維持する特徴':'prompt'}));
+function castSelection(){return X('dossierTarget')?chosenDossier():project().characters}
+function wideCastCsv(chars=castSelection()){
+ const standard=Object.values(FIELDS).flat();
+ [standard[2],standard[3]]=[standard[3],standard[2]];
+ const keys=[...new Set([...standard,...state.v2.customFields.map(x=>x.name),...chars.flatMap(c=>Object.keys(c.v2.fields))])];
+ const header=['ID','名前','タグ','お気に入り',...keys.map(k=>Object.hasOwn(nativeLabels,k)?nativeLabels[k]:k)];
+ if(new Set(header).size!==header.length)throw Error('独自項目の名前が重複しています。縦型CSVをお使いください。');
+ const rows=chars.map(c=>[c.id,c.name,c.v2.tags.join(', '),c.v2.favorite?'はい':'',...keys.map(k=>c.v2.fields[k]?.value??'')]);
+ return '\ufeff'+[header,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n')
+}
+
+function parseCastExchange(src,defaultName=''){
+ const records=[],grouped=new Map();
+ function add(id,name){
+  const c={id:String(id||'').trim(),name:String(name||'').trim(),fields:new Map()};
+  records.push(c);return c
+ }
+ function field(c,key,value,status='',native=true){
+  key=key.trim();if(native)key=nativeKeys.get(key)||key;
+  if(!value?.trim()||!key)return;
+  if(key in Object.prototype||key.length>80||value.length>30000)throw Error('対応できない項目名か文字数です。');
+  if(c.fields.has(key))throw Error('項目が重複しています。'+key);
+  c.fields.set(key,{value,status:['draft','confirmed','locked'].includes(status)?status:''})
+ }
+ src=src.replace(/^\ufeff/,'');
+ const head=csvParse(src.split(/\r?\n/,1)[0])[0]||[];
+ if(head.includes('名前')&&(head.includes('ID')||head.includes('人物ID'))){
+  const [cols,...rows]=csvParse(src),long=cols.includes('人物ID')&&cols.includes('値')&&cols.includes('項目');
+  if(new Set(cols).size!==cols.length)throw Error('CSVの列名が重複しています。');
+  for(const row of rows){
+   if(!row.some(x=>x.trim()))continue;
+   if(row.length!==cols.length)throw Error('CSVの列数が一致しません。');
+   const get=k=>row[cols.indexOf(k)]||'',id=get(long?'人物ID':'ID'),name=get('名前');
+   if(long){const uid=JSON.stringify([id,name]);if(!grouped.has(uid))grouped.set(uid,add(id,name));
+    field(grouped.get(uid),get('項目'),get('値'),get('状態'),false)
+   }else{
+    const c=add(id,name);c.tags=get('タグ');c.favorite=get('お気に入り');
+    cols.forEach((key,i)=>{if(!['名前','ID','タグ','お気に入り'].includes(key))field(c,key,row[i])})
+   }
+  }
+ }else{
+  let current=null,last='';
+  for(const line of src.split(/\r?\n/)){
+   if(/^===.*===$/.test(line)){current=add('','');last='';continue}
+   if(!line.trim()||/^---.*---$/.test(line)||/^# CHARACTER BASE/.test(line)){last='';continue}
+   if(/^\s/.test(line)&&last){current.fields.get(last).value+='\n'+line.trimStart();continue}
+   const m=line.match(/^([^:：]+)[:：]\s?(.*)$/);
+   if(!m){if(last)current.fields.get(last).value+='\n'+line;continue}
+   const k=m[1].trim(),v=m[2];last='';
+   if(k==='ID'){if(!current||current.name)current=add('','');current.id=v.trim();continue}
+   if(['名前','人物名'].includes(k)){if(!current||current.name)current=add('','');current.name=v.trim();continue}
+   if(!current)current=add('',defaultName);
+   if(k==='タグ')current.tags=v;
+   else if(k==='お気に入り')current.favorite=v;
+   else{field(current,k,v);if(v.trim())last=nativeKeys.get(k)||k}
+  }
+ }
+ return records
+}
+function planCastExchange(src){
+ const rows=parseCastExchange(src,character()?.name),p=project(),allKeys=new Set([...Object.values(FIELDS).flat(),...state.v2.customFields.map(x=>x.name)]);
+ const additions=new Set(),used=new Set(),plan=[],lines=[];
+ for(const r of rows){
+  if(!r.name||r.name.length>150||r.id.length>80)throw Error('名前またはIDを確認してください。');
+  const sameName=p.characters.filter(c=>c.name===r.name),exact=r.id&&p.characters.find(c=>c.id===r.id);
+  if(!exact&&sameName.length>1)throw Error('同名の人物が複数います。人物IDを指定してください。');
+  const old=exact||sameName[0];
+  if(exact&&exact.name!==r.name)throw Error('IDと名前が一致しません。'+r.name);
+  const uid=old?.id||r.id||r.name;
+  if(used.has(uid))throw Error('同じ人物が複数行にあります。'+r.name);used.add(uid);
+  const c=old?{...old,v2:{...old.v2,fields:{...old.v2.fields},history:old.v2.history.slice()}}:makeChar(r.name);
+  if(!old){if(/^[a-zA-Z0-9_-]{1,80}$/.test(r.id)&&!(r.id in Object.prototype))c.id=r.id;c.v2=extraCharacter(c);lines.push('新規人物　'+r.name)}
+  for(const [key,x] of r.fields){
+   const before=c.v2.fields[key],link=profileLinks.get(key);
+   if(x.value.length>30000)throw Error('設定が長すぎます。'+key);
+   if(before?.status==='locked'){lines.push('固定のため維持　'+c.name+' / '+key);continue}
+   const status=x.status||before?.status||'draft';
+   if(!allKeys.has(key))additions.add(key);
+   if(before?.value===x.value&&before.status===status)continue;
+   lines.push(c.name+' / '+key+'　'+(before?.value||'（空欄）')+' → '+x.value+' ['+status+']');
+   if(before)c.v2.history.unshift(createRecord(key,before.value,{memo:'設定取込前'}));
+   c.v2.fields[key]={value:x.value,status};
+   if(link&&x.value.length<=(link==='role'?100:20000))c[link]=x.value
+  }
+  if(r.tags?.trim()){const tags=[...new Set(r.tags.split(/[,、|]/).map(t=>t.trim()).filter(Boolean))];
+   if(tags.length>200||tags.some(t=>t.length>200))throw Error('タグの上限を超えています。');
+   if(JSON.stringify(tags)!==JSON.stringify(c.v2.tags)){lines.push(c.name+' / タグ　'+c.v2.tags.join('、')+' → '+tags.join('、'));c.v2.tags=tags}}
+  if(r.favorite?.trim()){const fav=!/^(0|false|いいえ|なし|☆)$/i.test(r.favorite.trim());if(fav!==c.v2.favorite){c.v2.favorite=fav;lines.push(c.name+' / お気に入り　'+(fav?'追加':'解除'))}}
+  if(Object.keys(c.v2.fields).length>500)throw Error('設定が500件を超えます。');
+  plan.push({old,c})
+ }
+ if(state.v2.customFields.length+additions.size>100||p.characters.length+plan.filter(x=>!x.old).length>200)throw Error('人物数または独自項目数が上限を超えます。');
+ return {lines,plan,apply(choices={}){
+  if(project()!==p)throw Error('作品が変更されました。');
+  const chosen=plan.filter((x,i)=>choices['row'+i]!=='skip');
+  for(const name of additions)if(chosen.some(x=>Object.hasOwn(x.c.v2.fields,name)))state.v2.customFields.push({name,group:'profile'});
+  for(const {old,c} of chosen){if(old)Object.assign(old,c);else p.characters.push(c)}
+  return chosen.length
+ }}
+}
+async function commitCastPlan(plan,choices){
+ if(storageBlocked)throw Error('保存できないため取り込みを中止しました。');
+ const p=project(),original=p.characters.slice(),custom=state.v2.customFields.slice();
+ const oldValues=original.map(c=>({...c}));
+ const busy=X('dialog');X('dialogContent').textContent='人物設定を保存しています…';
+ const buttons=[...busy.querySelectorAll('button')];
+ buttons.forEach(b=>b.disabled=true);
+ const prevent=e=>e.preventDefault();busy.addEventListener('cancel',prevent);busy.showModal();
+ try{
+  if(!plan.apply(choices))return false;
+  if(!await flush())throw Error('保存できなかったため変更を取り消しました。');
+  return true
+ }catch(e){
+  original.forEach((c,i)=>Object.assign(c,oldValues[i]));p.characters=original;state.v2.customFields=custom;
+  throw e
+ }finally{
+  busy.removeEventListener('cancel',prevent);buttons.forEach(b=>b.disabled=false);busy.close('cancel')
+ }
+}
+async function importCharacters(){
+ const r=await dialog('人物設定の取り込み','<p>横型CSV（1人1行）、縦型CSV、人物設定TXTに対応。IDを優先し、見つからない場合は同名の人物に反映します。空欄と固定項目は維持します。</p><label class="field">貼り付け<textarea name="text" rows="8"></textarea></label><label class="field">方法<select name="method"><option value="paste">貼り付け</option><option value="file">ファイルを選択</option></select></label>');
+ if(!r)return;let src=r.text;
+ if(r.method==='file'){const [f]=await filePick('.txt,.csv,text/plain,text/csv');if(!f)return;src=await f.text()}
+ try{
+  const plan=planCastExchange(src);
+  if(!plan.lines.length){toast('反映する変更はありません');return}
+  const options=plan.plan.map(({old,c},i)=>'<label class="field">'+esc(c.name)+'<select name="row'+i+'"><option value="include">'+(old?'既存の人物を更新':'新規人物として追加')+'</option><option value="skip">取り込まない</option></select></label>').join('');
+  const ok=await dialog('取り込み内容を確認',options+'<p>取り込む人物の変更点を確認してください。</p><textarea readonly rows="12">'+esc(plan.lines.join('\n'))+'</textarea>');
+  if(!ok)return;
+  if(await commitCastPlan(plan,ok)){render();toast('人物設定を取り込みました')}
+ }catch(e){toast(e.message,5000)}
+}
 async function importProjectFile(){const [f]=await filePick('.json,application/json');if(!f)return;try{const raw=JSON.parse(await f.text());if(raw.format!=='ichigoro-manga-project')throw Error('format');let s=normalize({projects:[raw.project],active:raw.project.id});let p=s.projects[0];if(state.projects.some(x=>x.id===p.id)){if(!await confirmDelete('同じIDの作品があります。別作品として追加しますか？'))return;p.id=id();p.name+='（取り込み）'}state.projects.push(p);state.active=p.id;cid='';chapterId='';pageId='';done('作品を読み込みました')}catch{toast('作品ファイルの形式が正しくありません')}}
 async function promptForm(a={}){return dialog(a.id?'プロンプトを編集':'新規プロンプト','<label class="field">タイトル<input name="title" required value="'+esc(a.title||'')+'"></label><label class="field">用途<select name="type">'+PROMPT_TYPES.map(k=>'<option '+(a.type===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label><label class="field">関連人物<select name="characterId">'+charOptions(a.characterId,true)+'</select></label><label class="field">使用AI・モデル<input name="source" value="'+esc(a.source||'')+'"></label><label class="field">プロンプト<textarea name="text" rows="8">'+esc(a.text||'')+'</textarea></label><label class="field">評価<select name="rating">'+[0,1,2,3,4,5].map(k=>'<option '+(Number(a.rating||0)===k?'selected':'')+'>'+k+'</option>').join('')+'</select></label><label class="field">成功条件・メモ<textarea name="memo">'+esc(a.memo||'')+'</textarea></label>')}
 async function versionForm(type,a={}){const r=await dialog('制作候補を登録','<label class="field">タイトル<input name="title" value="'+esc(a.title||VTYPE[type]+' 案')+'" required></label><label class="field">生成元・担当<input name="source" value="'+esc(a.source||'')+'" placeholder="ChatGPT・Claude・手作業など"></label><label class="field">テキスト・作画指示<textarea name="text" rows="7">'+esc(a.text||'')+'</textarea></label><label class="field">画像を'+(a.image?'更新':'添付')+'しますか<select name="attach"><option value="no">しない</option><option value="yes">画像を選ぶ</option></select></label>');if(!r)return null;let image=a.image||'';if(r.attach==='yes'){const [f]=await filePick('image/jpeg,image/png,image/webp');if(f)image=await resizeImage(f)}return createRecord(r.title||VTYPE[type],r.text,{source:r.source,type,image,memo:a.memo||''})}
@@ -81,6 +221,10 @@ case'addPrompt':case'editPrompt':{let old=v.prompts.find(x=>x.id===k),r=await pr
 case'copyDossier':await copy(formatDossier(chosenDossier()));return;
 case'mdDossier':download(fileName(p.name)+'_制作資料.md',formatDossier(chosenDossier()),'text/markdown');return;
 case'zipDossier':downloadDossier(chosenDossier());return;
+case'wideCsv':try{
+ const badColors=castSelection().filter(c=>{const val=c.v2.fields['イメージカラー']?.value;return val&&!/^#[0-9a-f]{6}$/i.test(val)});
+ if(badColors.length&&!await dialog('イメージカラーの確認','<p>'+esc(badColors.map(c=>c.name).join('、'))+' の色は6桁のカラーコードではありません。元の文字列で出力しますが、読み込み先で空欄になる場合があります。続けますか？</p>'))return;
+ download(fileName(p.name)+'_人物一覧.csv',wideCastCsv(),'text/csv')}catch(err){toast(err.message)}return;
 case'csvCast':download(fileName(p.name)+'_人物.csv',csvChars(),'text/csv');return;
 case'textCast':download(fileName(p.name)+'_人物.txt',p.characters.map(c=>'人物名：'+c.name+'\n'+Object.entries(c.v2.fields).filter(([,x])=>x.value).map(([k,x])=>k+'：'+x.value).join('\n')).join('\n\n'),'text/plain');return;
 case'importCast':await importCharacters();return;
@@ -127,3 +271,14 @@ done()
 $('#app').addEventListener('click',e=>{const el=e.target.closest('[data-v2]');if(el&&!el.disabled)xact(el).catch(err=>{console.error(err);toast('操作に失敗しました。')})});
 $('#app').addEventListener('input',e=>{const el=e.target,key=el.dataset.xfield;if(key){const [scope,k]=key.split('.');if(scope==='project'){if(k==='name')project().name=el.value;else v2p()[k]=el.value}else if(scope==='page')v2pg()[k]=el.value;else if(scope==='settings')state.v2[k]=el.value;if(key==='settings.theme')applyTheme();save()}if(el.dataset.charField){const k=el.dataset.charField,c=character(),f=c.v2.fields[k]||(c.v2.fields[k]={value:'',status:'draft'});if(f.status==='locked')return;if(!el.dataset.orig)el.dataset.orig=JSON.stringify(f.value);f.value=el.value;save()}});
 $('#app').addEventListener('change',e=>{const el=e.target,k=el.dataset.charField;if(k){const f=character().v2.fields[k],old=el.dataset.orig?JSON.parse(el.dataset.orig):'';if(f.value!==old){character().v2.history.unshift(createRecord(k,old,{memo:'変更後：'+f.value}));if(character().v2.history.length>400)character().v2.history.pop();delete el.dataset.orig;save()}}if(el.dataset.fieldStatus){const k=el.dataset.fieldStatus,f=character().v2.fields[k]||(character().v2.fields[k]={value:'',status:'draft'});f.status=el.value;done()}});
+
+$('#app').addEventListener('input',e=>{
+ if(e.target.id==='castColorPicker'){
+  const field=$('[data-char-field="イメージカラー"]');
+  if(!field||field.readOnly)return;
+  field.value=e.target.value;field.dispatchEvent(new Event('input',{bubbles:true}));
+ }else if(e.target.dataset.charField==='イメージカラー'&&/^#[0-9a-f]{6}$/i.test(e.target.value)&&X('castColorPicker'))X('castColorPicker').value=e.target.value;
+});
+$('#app').addEventListener('change',e=>{
+ if(e.target.id==='castColorPicker')$('[data-char-field="イメージカラー"]')?.dispatchEvent(new Event('change',{bubbles:true}))
+});
