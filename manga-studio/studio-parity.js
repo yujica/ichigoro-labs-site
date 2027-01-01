@@ -355,7 +355,7 @@ extraCharacter=function(c,raw=c.v2){const v=priorExtraCharacter(c,raw);v.palette
 const priorExtraChapter=extraChapter;
 extraChapter=function(c,raw=c.v2){const v=priorExtraChapter(c,raw);v.adopted=v.plot.some(x=>x.id===raw?.adopted)?raw.adopted:'';return v};
 const priorDetails=renderDetails;
-renderDetails=function(){priorDetails();if(!character())return;const v=character().v2;const top=$('#xCharSelect')?.closest('.surface');if(top)top.insertAdjacentHTML('beforeend','<div class="actions" style="margin-top:10px">'+vb('人物ZIPを取り込む','importCharZip')+'</div>');
+renderDetails=function(){priorDetails();if(!character())return;const v=character().v2;const top=$('#xCharSelect')?.closest('.surface');if(top)top.insertAdjacentHTML('beforeend','<div class="actions" style="margin-top:10px">'+vb('人物ZIPを取り込む','importCharZip')+vb('CHARACTER BASE用に書き出す','nativePerson')+'</div>');
 if(X('castColorPicker')){
  const colors=v.palette||[];
  X('castColorPicker').closest('label').insertAdjacentHTML('afterend','<div class="actions">'+colors.map((x,i)=>vb('<span style="display:inline-block;width:14px;height:14px;background:'+hex(x.hex)+'"></span> '+esc(x.name||x.hex),'setSwatch','data-index="'+i+'" '+(v.fields['イメージカラー']?.status==='locked'?'disabled':''))).join('')+vb('配色を編集','editPalette',v.fields['イメージカラー']?.status==='locked'?'disabled':'')+'</div>')
@@ -462,6 +462,12 @@ case'transferAll':case'transferOne':{
  const selected=a==='transferOne'?chosenDossier():p.characters;
  if(a==='transferOne'&&!X('dossierTarget')?.value){toast('対象から人物を選んでください');return}
  try{await copy(characterTransfer(selected))}catch(err){toast(err.message)}return
+}
+case'nativePerson':{
+ const who=character();if(!who)return;
+ if(!await dialog('人物の交換用ZIP','<p>'+esc(who.name)+' の標準設定・派生・世界線・年表・対応する履歴・関連素材と作品の基本情報を書き出します。</p><p>他の人物、独自項目、相関図、プロンプト、成果物は含みません。全データの保存には工房のバックアップを使ってください。</p>'))return;
+ try{download(fileName(who.name)+'-character-base.zip',await nativePersonZip(who))}catch(err){toast('書き出しを中止しました。'+err.message)}
+ return
 }
 case'importCharZip':await importCharacterArchive();return;
 case'restoreTrash':{const t=state.v2.trash.find(x=>x.id===k);if(!t)return;if(!['project','chapter','character'].includes(t.kind))return priorXact(e);const dest=state.projects.find(x=>x.id===t.projectId);if(t.kind==='project'){const z=normalize({projects:[t.payload],active:t.payload.id}).projects[0];if(state.projects.some(x=>x.id===z.id)){toast('同じIDの作品が存在します');return}state.projects.push(z);state.active=z.id;cid='';chapterId='';pageId=''}else if(!dest){toast('先に元の作品を復元してください');return}else if(t.kind==='chapter'){const z=normalize({projects:[{...dest,chapters:[t.payload]}],active:dest.id}).projects[0].chapters[0];if(dest.chapters.some(x=>x.id===z.id)){toast('同じIDの話が存在します');return}dest.chapters.push(z)}else{const raw=t.payload.character||t.payload,z=normalize({projects:[{...dest,characters:[raw]}],active:dest.id}).projects[0].characters[0];if(dest.characters.some(x=>x.id===z.id)){toast('同じIDの人物が存在します');return}dest.characters.push(z);const ids=new Set(dest.characters.map(x=>x.id));for(const r of t.payload.relations||[])if(ids.has(r.from)&&ids.has(r.to)&&!dest.relations.some(x=>x.id===r.id))dest.relations.push(r)}state.v2.trash=state.v2.trash.filter(x=>x.id!==k);break}
@@ -911,7 +917,7 @@ function parseDraftInput(text){
 }
 
 
-function characterTransfer(chars){
+function characterPacket(chars){
  if(!chars.length)throw Error('渡す人物を選んでください');
  const p=project(),now=Date.now(),keys=new Map([...archiveKeys].map(([a,b])=>[b,a]));
  const stores={characters:[],character_variants:[],worlds:[],works:[{id:p.id,title:p.name,fields:{world:p.setting,synopsis:p.v2.synopsis,theme:p.v2.theme,status:p.v2.phase}}],work_characters:[],character_settings:[],app_settings:[]};
@@ -938,7 +944,65 @@ function characterTransfer(chars){
   }
  }
  const packet={app:'CHARACTER BASE',kind:'handoff',handoffVersion:1,formatVersion:2,appVersion:'ichigoro',exportedAt:now,stores};
+ return packet
+}
+function characterTransfer(chars){
+ const packet=characterPacket(chars);
  return 'いちごろ漫画工房 ・ 人物設定 '+chars.length+'人\n<<<CHARACTER-BASE-HANDOFF v1>>>\n'+JSON.stringify(packet)+'\n<<<END CHARACTER-BASE-HANDOFF>>>\n'
+}
+
+async function nativePersonZip(c){
+ if(!c)throw Error('人物を選択してください');
+ const p=project(),t=Date.now(),stores=characterPacket([c]).stores,info=stores.characters[0];
+ const files={},manifest=[],tags=new Map(),keys=new Map([...archiveKeys].map(([k,v])=>[v,k]));
+ const stamp={createdAt:t,updatedAt:t,isSample:false};
+ Object.assign(stores,{assets:[],asset_links:[],tags:[],life_events:[],character_history:[],world_overrides:[],relationships:[],relationship_history:[],prompts:[],contents:[]});
+ const tagIds=list=>(list||[]).map(name=>{
+  if(!tags.has(name)){const row={name,id:id(),createdAt:t};tags.set(name,row.id);stores.tags.push(row)}
+  return tags.get(name)
+ });
+ Object.assign(info,stamp,{tagIds:tagIds(c.v2.tags)});
+ for(const row of stores.character_settings){row.id=id();row.updatedAt=t}
+ for(const [i,row] of stores.character_variants.entries())Object.assign(row,stamp,{order:i});
+ for(const row of [...stores.works,...stores.worlds])Object.assign(row,stamp);
+ for(const row of stores.work_characters)row.id=id();
+ for(const [i,x] of c.v2.life.entries())stores.life_events.push({...stamp,id:x.id,characterId:c.id,title:x.title,when:x.date||'',body:x.text||'',kind:x.status||'その他',relatedIds:[],sortKey:i});
+ for(const h of c.v2.history){
+  const fieldKey=keys.get(h.title);if(!fieldKey||fieldKey==='imageColors')continue;
+  const variantId=h.type==='variants'?h.from:null,worldId=h.type==='worlds'?h.from:null;
+  if(variantId&&!stores.character_variants.some(v=>v.id===variantId)||worldId&&!stores.worlds.some(w=>w.id===worldId))continue;
+  stores.character_history.push({id:h.id,characterId:c.id,variantId,worldId,fieldKey,before:h.text||'',after:(h.memo||'').replace(/^変更後：/,''),afterStatus:h.status||'draft',reason:h.category||'',relatedNote:h.date||'',changedAt:Date.parse(h.created)||t})
+ }
+ let total=0;
+ const pictures=materialRecords().filter(x=>x.links.includes(c.id)&&(x.image||x.files?.length));
+ for(const [order,a] of pictures.entries()){
+  const assetId=id(),f=a.files?.[0],mimeType=a.image?a.image.split(';')[0].slice(5):f.mime;
+  const data=atob(a.image?a.image.split(',')[1]:f.bytes),size=data.length;
+  if((total+=size)>76*1024*1024||order>=490)throw Error('画像とファイルの合計が書き出し上限を超えています');
+  const ext=a.image?imageExt(a.image):/\.(pdf|psd|clip|txt|zip)$/i.exec(f.name)?.[1];
+  if(!ext)throw Error('未対応のファイル形式です');
+  const row={assetId,original:'images/'+assetId+'/asset.'+ext};
+  files[row.original]=Uint8Array.from(data,x=>x.charCodeAt(0));
+  let width=0,height=0;
+  if(a.image){
+   const img=new Image();img.src=a.image;await img.decode();width=img.naturalWidth;height=img.naturalHeight;
+   const canvas=document.createElement('canvas'),scale=Math.min(1,360/Math.max(width,height));
+   canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+   canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+   const thumb=await new Promise(r=>canvas.toBlob(r,'image/webp',.85));
+   if(thumb){row.thumb='thumbs/'+assetId+(thumb.type==='image/webp'?'.webp':'.png');files[row.thumb]=new Uint8Array(await thumb.arrayBuffer())}
+   if(!info.mainAssetId&&a.image===c.refs[0])info.mainAssetId=assetId
+  }
+  manifest.push(row);
+  stores.assets.push({id:assetId,name:a.title,category:a.category||'その他',mimeType,size,width,height,tagIds:tagIds(a.tags),favorite:!!a.favorite,memo:a.memo||'',createdAt:Date.parse(a.created)||t,updatedAt:t});
+  stores.asset_links.push({id:id(),assetId,targetType:'character',targetId:c.id,official:!!a.official?.includes(c.id),order,createdAt:t})
+ }
+ const counts=Object.fromEntries(Object.entries(stores).map(([k,v])=>[k,v.length]));
+ files['manifest.json']=JSON.stringify({app:'CHARACTER BASE',kind:'character',formatVersion:2,appVersion:'ichigoro',exportedAt:t,title:c.name,counts,files:manifest});
+ files['data.json']=JSON.stringify({formatVersion:2,stores});
+ const blob=zipStore(files);
+ if(blob.size>80*1024*1024)throw Error('ZIPの容量が80MiBを超えています');
+ return blob
 }
 
 async function receiveTransfer(){

@@ -989,6 +989,24 @@ assert.equal(await p.evaluate(()=>project().v2.assets[2].title),'test57');
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS native loose PNG and TXT, all people skipped, byte check, document favorite, direct upload and reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{const z=project(),c=makeChar('検証の灯','案内人');z.name='雨の岬';z.setting='海辺';z.characters=[c,makeChar('非対象')];z.v2.assets=[];c.v2=extraCharacter(c);c.v2.fields['年齢']={value:'17歳',status:'locked'};c.v2.favorite=true;c.v2.tags=['星'];c.refs=[practiceArt()];c.v2.life=[createRecord('出会い','船の上',{date:'春',status:'出会い'})];c.v2.variants=[createRecord('冬服','冬',{fields:{'基本衣装':{value:'青い上着',status:'confirmed'}}})];cid=c.id;save();location.hash='details'});
+await p.waitForSelector('[data-v2=nativePerson]');await click('[data-v2=nativePerson]');await click('dialog button[value=cancel]');
+const session58=await p.createCDPSession(),folder58=fs.mkdtempSync(process.env.QA_OUTPUT+'/cb-out-');
+await session58.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder58});
+await click('[data-v2=nativePerson]');await click('dialog button[value=ok]');
+for(let i=0;i<80&&!fs.readdirSync(folder58).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const name58=fs.readdirSync(folder58).find(x=>x.endsWith('.zip'));assert.ok(name58&&fs.statSync(folder58+'/'+name58).size>10000);
+const exported58=await p.evaluate(async()=>{
+ const zip=await nativePersonZip(character()),files=await zipRead(zip),s=JSON.parse(utf8d.decode(files['data.json'])).stores,plan=await prepareCharacterArchive(files),c=plan.items[0];
+ if(s.characters.length!==1||s.assets.length!==1||s.assets[0].width!==720||c.v2.fields['年齢'].status!=='locked'||c.v2.tags[0]!=='星'||c.v2.variants[0].fields['基本衣装'].value!=='青い上着'||c.refs[0]!==character().refs[0]||c.v2.life[0].text!=='船の上')throw Error('native zip mismatch');
+ return await new Promise(r=>{const reader=new FileReader();reader.onload=()=>r(reader.result.split(',')[1]);reader.readAsDataURL(zip)})
+});
+assert.ok(exported58.length>500);fs.writeFileSync(process.env.QA_OUTPUT+'/check-writer58.zip',Buffer.from(exported58,'base64'));
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS exchange ZIP, single scope, age lock, tag, variant, event and image bytes')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
