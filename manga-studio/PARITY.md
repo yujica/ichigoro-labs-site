@@ -163,3 +163,7 @@ Observed the native one-frame practice session advance when placing a fist inste
 ## Direct resizing and native completion
 
 Finished all five native part steps without skipping (fist, open hand, lower right corner drag, flip, character A). The last two choices of part and character differed from the suggested examples and still passed. Studio now shows four corner controls on unlocked selected parts, computes radial scaling relative to the center even when rotated, and credits enlargement on pointer release. Mac regression uses mouse drag; emulated 390px Chromium uses touch drag. Both check size, center and completion. These checks cover the part course only.
+
+## Balloon exercise and independent tails
+
+Completed native empty ellipse placement, dragging, tip movement, jagged outline, speaker and flip without skipping. Implemented separate six-step practice with two figures, optional dialogue, tail handle and independent tail type. Native absolute tail coordinates convert to center-relative offsets; horizontal flip mirrors the horizontal offset. Mouse and 390px touch tests exercise all six and verify a jagged balloon with a bubble tail after reload and schema 2 conversion. Textless guide export remains separate from editing. In an isolated browser, the original application opened the synthetic Studio project and re-exported an identical tail endpoint (248.900090424, 872.109063964), tail type bubbles, jagged shape, flip flag and speaker ID.
