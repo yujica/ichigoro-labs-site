@@ -562,8 +562,8 @@ function readEditable(raw){
     if(group==='figures'){
      const c=cast.get(o.characterId),f=makeFigure(c?.id||'',c?.color||colors[0]);
      f.pose=draftPoses[o.pose?.preset]||'立つ';f.joints=o.pose?.joints?poseAngles(o.pose.joints):clone(poseLibrary[f.pose]);
-     Object.assign(f,pos,{flipped:!!o.flipX,rotation:clamp(o.rotation??0,-180,180),scale:clamp((o.scale??1)*380/Math.min(w,h),.01,60)});
-     f.v2=extraFigure(f,{owner,heads:o.body==="sd3"?3:o.body==="sd2"?2:0,locked:!!o.locked,facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing});
+     Object.assign(f,{x:clamp((o.x-x)/w,-12,13),y:clamp((o.y-y)/h,-12,13),flipped:!!o.flipX,rotation:clamp(o.rotation??0,-180,180),scale:clamp((o.scale??1)*380/Math.min(w,h),.01,60)});
+     f.v2=extraFigure(f,{owner,heads:o.body==="sd3"?3:o.body==="sd2"?2:0,locked:!!o.locked,facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing,crop:o.crop});
      layerIds.set(mid,f.id);pn.figures.push(f)
     }else if(group==='parts'){
      const kind=PARTS[draftParts.indexOf(o.kind)];if(!kind){warnings++;continue}
@@ -613,7 +613,7 @@ function editableFile(){
    z.panels[panelId]=o;q.panelIds.push(panelId);
    function add(group,kind,source,item){const id=uid(kind);layerKeys.set(id,source);z[group][id]={id,pageId,panelId,locked:false,...item};if((source.v2||source).owner)fixed.push([z[group][id],assignedIndex(pg.board,source,i)]);else o.memberIds.push(id);q.layerOrder.push(id)}
    for(const f of pn.figures){
-    add('figures','fig',f,{body:f.v2.heads?'sd'+f.v2.heads:undefined,locked:!!f.v2.locked,...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*(f.v2.exportFactor||1)*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
+    add('figures','fig',f,{body:f.v2.heads?'sd'+f.v2.heads:undefined,locked:!!f.v2.locked,...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*(f.v2.exportFactor||1)*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',crop:f.v2.crop||undefined,pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
    }
    for(const a of v.parts){
     const kind=draftParts[PARTS.indexOf(a.kind)];if(!kind)throw Error('対応外のパーツがあります。ページ設定JSONで保存してください。');

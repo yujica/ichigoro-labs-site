@@ -299,6 +299,36 @@ await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practic
 const b32=await check32();assert.ok(Math.abs(b32[2]+a32[2])<.001&&Math.abs(b32[4]-b32[2])<.001&&Math.abs(b32[5]-b32[3])<.001&&b32[6]==='bubbles'&&b32[7]==='',JSON.stringify(b32));
 await click('[data-v2=leaveParts]');
 console.log('PASS six balloon actions, empty text, independent tip, mirroring, style, reload and native exchange');
+const dir33=path.join(native,'exchange');
+const samples33=['measure33','frame-knee','frame-face','frame-upper','frame-bust','frame-lower','frame-full','frame-long'].map(folder=>{const base=dir33+'/'+folder;return JSON.parse(fs.readFileSync(base+'/'+fs.readdirSync(base).find(n=>n.endsWith('.json'))))});
+const audit33=await p.evaluate(samples=>{
+ const before=state.active,results=[];
+ for(const data of samples){
+  const a=Object.values(data.project.figures)[0],q=readEditable(data).p;
+  state.projects.push(q);state.active=q.id;hydrate();syncSelection();
+  const b=Object.values(editableFile().project.figures)[0],f=panel().figures[0],cv=document.createElement('canvas');cv.width=PW;cv.height=PH;
+  const ctx=cv.getContext('2d'),r=rectFor(0),g=cropGeometry(f,r);
+  paintBoardFigure(ctx,f,r,false,panel());const pixels=ctx.getImageData(0,0,PW,PH).data;
+  let painted=0,bad=0;for(let i=3;i<pixels.length;i+=4)if(pixels[i]){painted++;const y=Math.floor(i/4/PW);if(g&&(y<g.y+g.min-1||y>g.y+g.max+1))bad++}
+  results.push([a.framing===b.framing,JSON.stringify(a.crop)===JSON.stringify(b.crop),Math.hypot(a.x-b.x,a.y-b.y,a.scale-b.scale),painted,bad]);
+  state.projects.pop();state.active=before;syncSelection()
+ }
+ return results
+},samples33);
+assert.ok(audit33.every(x=>x[0]&&x[1]&&x[2]<.001&&x[3]>0&&!x[4]),JSON.stringify(audit33));
+console.log('PASS 8 native crop fixtures, coordinates, scale and clipped pixels');
+await p.evaluate(()=>{panelIndex=0;figureId=panel().figures[0].id;selectedOverlay='';boardPanelTab='objects';render()});
+if(await p.evaluate(()=>figure().v2.locked))await click('[data-v2=lockFigure]');
+for(const k of ['long','full','knee','face','bust'])await click('[data-v2=fitFigure][data-kind='+k+']');
+assert.deepEqual(await p.evaluate(()=>figure().v2.crop),{top:null,bottom:.52});
+await click('[data-v2=figureRange][data-kind=lower]');assert.equal(await p.evaluate(()=>figure().v2.framing),'lower');
+await click('[data-action=undoBoard]');assert.equal(await p.evaluate(()=>figure().v2.framing),'custom');
+await p.$eval('[data-boardfield="figure.cropTop"]',el=>{el.value='1.31';for(const t of ['input','change'])el.dispatchEvent(new Event(t,{bubbles:true}))});
+const prior33=await p.evaluate(()=>[figure().x,figure().y,figure().scale,figure().v2.crop]);
+assert.equal(prior33[3].top,1.31);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
+assert.deepEqual(await p.evaluate(()=>[figure().x,figure().y,figure().scale,figure().v2.crop]),prior33);
+console.log('PASS figure fit, crop, undo, manual crop and reload');
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
