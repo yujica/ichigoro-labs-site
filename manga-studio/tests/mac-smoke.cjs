@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), http=require(
 const pup=require(process.env.PUPPETEER_MODULE||'puppeteer-core');
 const root=path.resolve(__dirname,'..'), output=process.env.QA_OUTPUT||'/tmp/manga-studio-qa';
 fs.mkdirSync(output,{recursive:true});
-const server=http.createServer((req,res)=>{const file=({'/':'index.html','/style.css':'style.css','/app.js':'app.js'})[req.url];if(!file){res.statusCode=404;return res.end()}res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(path.join(root,file)))});
+const server=http.createServer((req,res)=>{const file=({'/':'index.html','/style.css':'style.css','/app.js':'app.js','/studio-core.js':'studio-core.js','/studio-features.js':'studio-features.js','/studio-board.js':'studio-board.js','/studio-parity.js':'studio-parity.js','/studio-v2.css':'studio-v2.css'})[req.url];if(!file){res.statusCode=404;return res.end()}res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(path.join(root,file)))});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
  const browser=await pup.launch({executablePath:process.env.CHROME_HEADLESS_SHELL,headless:'shell',args:['--disable-background-networking','--disable-sync','--no-first-run','--mute-audio','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']});

@@ -1,0 +1,36 @@
+# 3 production-app comparison and acceptance matrix
+
+Observed on 2027-01-01 (JST) using an isolated Chromium instance on Mac mini; no account login or user data, only public demo interactions. This is independent implementation, not redistribution of original code, assets, example projects, or interface. Reference versions can change.
+
+- CHARACTER BASE v1.21.0: https://character-base-app.heychuhbj.workers.dev/
+- MANGA MASTER BASE v0.75.0: https://manga-master-base-app.heychuhbj.workers.dev/
+- MANGA BLOCKING v1.50.1: https://manga-blocking-app.heychuhbj.workers.dev/
+
+Acceptance criterion: equivalent or better practical workflow, not a visually identical UI. Mark unverified functions explicitly; this release does not establish 100% parity.
+
+| Observed workflow | Studio V2 implementation | Evidence |
+|---|---|---|
+| 70 structured profile fields, custom fields, field statuses, filled filter, tags | all four profile groups, custom fields, fixed/confirmed/draft, metadata, history | v2-smoke: fields, lock, tags; other controls implemented |
+| Independent variants/world lines, timeline, work roles | cloned variant field records, comparison, explicit apply excluding locked fields, timeline and work roles | migration-parity: independent variant persisted |
+| Reference image library, categories, prompts, ratings | asset browser, custom categories, owners, search, prompt CRUD, ratings and copy | v2-smoke: prompt CRUD/rating; mac-smoke: uploaded reference |
+| Relationships and diagrams | multiple named graph arrangements, links and export | mac-smoke: relations; multiple diagram export not separately exercised |
+| Character production material, TXT/CSV/ZIP, import preview, recovery | dossier Markdown, CSV, images+data ZIP, CSV/TXT preview, own character ZIP, trash | v2-smoke: workspace ZIP; character ZIP and CSV import need direct UI tests |
+| Work design, chapter plot, page plot, story/final versions | chapter and page candidates, immutable revision history, explicit adoption, notes, publish guard, read-through, design/foreshadow/rules | v2-smoke: project fields, page adoption; migration-parity: chapter plot and publish guard |
+| AI response inbox and official adoption | raw paste/file import, pending/registered/reference/archive, explicit assignment and adoption | v2-smoke: inbox to candidate, no automatic adoption |
+| Cross-work resource search and AI request | search by work, type and text, source navigation; official data, rules and cast included in request | migration-parity: cross-work search/nav; more direct request and file tests pending |
+| Blocking: page and panel composition | original 2D skeleton, pose templates, custom rectangular split/merge/resize/free-add, multiple figures and body parts, text bubbles, SFX | mac-smoke: figure/pose; v2-smoke: split, overlays and undo/redo |
+| Blocking quality checks and production package | art/dialogue/thumbnail inspection, replacement images, PNG, Markdown instructions, ZIP including page data and refs | v2-smoke: inspection, art ZIP; individual replacement and drag gesture checks pending |
+| Transfer between three production workflows | one local workspace with shared IDs and data; direct page edition/candidate transfer instead of external files; own project/board/character/workspace imports | v2-smoke: board candidate export and ZIP roundtrip; reference app file interoperability not established |
+| Storage and actual V1 upgrade | IndexedDB, theme, backup/restore, no third-party requests, preserving V1 schema and original IDs | migration-parity: actual V1 code and stored data migration; mac-smoke: backup/restore |
+| Mobile | original responsive UI, 390px headless Chrome | 10 additional routes no horizontal overflow; real iPhone Safari, touch gestures, install/offline behavior unverified |
+
+## Release verification
+
+Run on isolated local browser, avoiding external CI and external network requests:
+- `node tests/mac-smoke.cjs`
+- `node tests/v2-smoke.cjs`
+- `node tests/migration-parity.cjs`
+
+Use environment variables PUPPETEER_MODULE and CHROME_HEADLESS_SHELL pointing to installed Puppeteer and Chrome Headless Shell. Tests use loopback only. The migration test reads the exact V1 Git commit and uses the same origin to upgrade the actual IndexedDB.
+
+Known unverified scope: third-party backup and exchange file formats, all of the reference apps' nuanced gestures and edge cases, semantic (as opposed to structural) consistency review, full fidelity of reference image handling, real-device Safari. Do not label this as full parity until those comparisons are completed. The published app uses distinct original design and original sample material.
