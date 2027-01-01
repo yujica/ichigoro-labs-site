@@ -1155,6 +1155,85 @@ assert.deepEqual(await p.evaluate(()=>[chapter().v2.arcId,page().dialogue,page()
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS arc order, outline, climax, art and safe removal',f63)
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';const ch=makeChapter('第一夜'),pg=ch.pages[0],q=makePage('2ページ');ch.pages.push(q);z.chapters=[ch];ch.v2=extraChapter(ch);pg.v2=extraPage(pg);q.v2=extraPage(q);q.dialogue='まだ下書き';
+ const proposal=(type,t,image='')=>createRecord(t,t,{type,source:'検証',image});
+ const story=proposal('plot','灯台が光る');ch.v2.plot=[story];ch.v2.adopted=story.id;
+ const img=practiceArt();pg.v2.versions=[proposal('text','旧稿'),proposal('text','新稿'),proposal('image','絵',img),proposal('final','完成',img)];
+ for(const a of pg.v2.versions)recordAdoption(pg,ch,a.type,a.id,'正式採用');
+  pg.dialogue='新稿';z.v2.arcs=[];save();location.hash='project'
+});
+const toggle64='[data-v2=outlineToggle]',art64='[data-v2=outlineUpload]';
+await p.waitForSelector(toggle64);if(!await p.$(art64))await click(toggle64);const folder64=fs.mkdtempSync(process.env.QA_OUTPUT+'/picture-out-');
+const png64=await p.evaluate(()=>practiceArt());
+fs.writeFileSync(folder64+'/card.png',Buffer.from(png64.split(',')[1],'base64'));
+const [choose64]=await Promise.all([p.waitForFileChooser(),click(art64)]);const dot64=await p.evaluate(()=>document.createElement('canvas').toDataURL());
+fs.writeFileSync(folder64+'/first.png',Buffer.from(dot64.split(',')[1],'base64'));
+await choose64.accept([folder64+'/first.png']);await p.waitForFunction(x=>chapter().v2.outlineImage===x,{timeout:6000},dot64);
+const [change64]=await Promise.all([p.waitForFileChooser(),click(art64)]);await change64.accept([folder64+'/card.png']);await p.waitForFunction(x=>chapter().v2.outlineImage===x,{timeout:6000},png64);
+await p.waitForSelector('[data-v2=outlineDetach]',{timeout:6000});await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(toggle64);
+assert.equal(await p.evaluate(()=>chapter().v2.outlineImage),png64);assert.match(await p.$eval(toggle64,e=>e.innerText),/1\/1/);
+await p.evaluate(()=>location.hash='settings');
+await p.waitForSelector('[data-v2=nativeMaster]');
+const session64=await p.createCDPSession();
+await session64.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder64});
+await click('[data-v2=nativeMaster]');await click('dialog button[value=ok]');
+for(let i=0;i<80&&!fs.readdirSync(folder64).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f64=folder64+'/'+fs.readdirSync(folder64).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async encoded=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await readMaster(files),ch=plan.projects[0].chapters[0],pg=ch.pages[0],s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ return [plan.warnings,plan.images,ch.v2.outlineImage===ch.pages[0].v2.versions.find(x=>x.type==='final').image,!!ch.v2.outlineImage]
+},fs.readFileSync(f64).toString('base64')),[0,3,true,true]);
+await p.evaluate(()=>location.hash='project');await p.waitForSelector(toggle64);await click(toggle64);await click('[data-v2=outlineDetach]');await click('dialog button[value=ok]');
+assert.deepEqual(await p.evaluate(()=>[chapter().v2.outlineImage,page().v2.versions.filter(x=>x.image).length]),['',2]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS episode picture upload, reload, archive and unlink',f64)
+}
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';const ch=makeChapter('第一夜'),pg=ch.pages[0],q=makePage('2ページ');ch.pages.push(q);z.chapters=[ch];ch.v2=extraChapter(ch);pg.v2=extraPage(pg);q.v2=extraPage(q);q.dialogue='まだ下書き';
+ const proposal=(type,t,image='')=>createRecord(t,t,{type,source:'検証',image});
+ const story=proposal('plot','灯台が光る');ch.v2.plot=[story];ch.v2.adopted=story.id;
+ const img=practiceArt();pg.v2.versions=[proposal('text','旧稿'),proposal('text','新稿'),proposal('image','絵',img),proposal('final','完成',img)];
+ for(const a of pg.v2.versions)recordAdoption(pg,ch,a.type,a.id,'正式採用');
+  pg.dialogue='新稿';z.v2.arcs=[];save();location.hash='project'
+});
+const toggle65='[data-v2=outlineToggle]',art65='[data-v2=outlineUpload]';
+await p.waitForSelector(toggle65);if(!await p.$(art65))await click(toggle65);const folder65=fs.mkdtempSync(process.env.QA_OUTPUT+'/picture-out-');
+const png65=await p.evaluate(()=>practiceArt());
+fs.writeFileSync(folder65+'/card.png',Buffer.from(png65.split(',')[1],'base64'));
+const [choose65]=await Promise.all([p.waitForFileChooser(),click(art65)]);const dot65=await p.evaluate(()=>document.createElement('canvas').toDataURL());
+fs.writeFileSync(folder65+'/first.png',Buffer.from(dot65.split(',')[1],'base64'));
+await choose65.accept([folder65+'/first.png']);await p.waitForFunction(x=>chapter().v2.outlineImage===x,{timeout:6000},dot65);
+const [change65]=await Promise.all([p.waitForFileChooser(),click(art65)]);await change65.accept([folder65+'/card.png']);await p.waitForFunction(x=>chapter().v2.outlineImage===x,{timeout:6000},png65);
+await p.waitForSelector('[data-v2=outlineDetach]',{timeout:6000});await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(toggle65);
+assert.equal(await p.evaluate(()=>chapter().v2.outlineImage),png65);assert.match(await p.$eval('[data-episode]',e=>e.innerText),/灯台が光る/);
+const view65='[data-v2=outlineView]',dlg65='#episodeViewer';
+await click(view65);await p.waitForSelector(dlg65);await click('#episodeViewer [data-zoom]');
+assert.equal(await p.$eval('#episodeViewer img',e=>e.style.width),'200%');
+await click('#episodeViewer [data-zoom]');await click('#episodeViewer [data-v2=outlineOpen]');
+await p.waitForSelector('.pages-list',{timeout:6000});assert.equal(await p.evaluate(()=>chapter().title),'第一夜');
+await p.evaluate(()=>location.hash='project');await p.waitForSelector(toggle65);
+assert.match(await p.$eval(toggle65,e=>e.innerText),/1\/1/);
+await p.evaluate(()=>location.hash='settings');
+await p.waitForSelector('[data-v2=nativeMaster]');
+const session65=await p.createCDPSession();
+await session65.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder65});
+await click('[data-v2=nativeMaster]');await click('dialog button[value=ok]');
+for(let i=0;i<80&&!fs.readdirSync(folder65).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f65=folder65+'/'+fs.readdirSync(folder65).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async encoded=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await readMaster(files),ch=plan.projects[0].chapters[0],pg=ch.pages[0],s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ return [plan.warnings,plan.images,ch.v2.outlineImage===ch.pages[0].v2.versions.find(x=>x.type==='final').image,!!ch.v2.outlineImage]
+},fs.readFileSync(f65).toString('base64')),[0,3,true,true]);
+await p.evaluate(()=>location.hash='project');await p.waitForSelector(toggle65);await click(view65);await click('#episodeViewer [data-v2=outlineDetach]');await click('dialog button[value=ok]');
+assert.deepEqual(await p.evaluate(()=>[chapter().v2.outlineImage,page().v2.versions.filter(x=>x.image).length]),['',2]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS outline viewer, zoom, story fallback, navigation and detach',f65)
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
