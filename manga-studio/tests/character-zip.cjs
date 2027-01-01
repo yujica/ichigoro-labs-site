@@ -176,6 +176,33 @@ if(native){
  await p.select('[data-boardfield="object.shape"]','wavy');await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
  assert.ok(await p.evaluate(()=>{const b=panel().v2.bubbles[0];return b.voice==='small'&&b.offscreen&&b.overflow&&b.shape==='wavy'}));
  console.log('PASS native 11 bubble outlines, five SFX styles, voice, tails, overflow, offscreen, metadata roundtrip and UI persistence');
+ await p.evaluate(()=>{
+  const old=URL.createObjectURL;window.guideDownloads=[];
+  URL.createObjectURL=function(b){window.guideDownloads.push(b);return old.call(URL,b)};
+  const cv=document.createElement('canvas');cv.width=5;cv.height=5;project().characters[0].refs=[cv.toDataURL()]
+ });
+ await click('[data-v2=boardTool][data-kind=review]');await click('[data-v2=guideExport]');
+ const picked=()=>p.evaluate(()=>document.querySelectorAll('[data-pick]:checked').length);
+ assert.equal(await picked(),10);await p.select('#guideLimit','14');assert.equal(await picked(),13);
+ await p.select('#guideLimit','10');
+ await p.evaluate(()=>{const more=document.querySelector('[data-pick]:not(:checked)');more.click()});
+ assert.ok(await p.$eval('dialog [value=ok]',b=>b.disabled));
+ await click('#autoGuide');await p.evaluate(()=>{for(const el of document.querySelectorAll('[data-pick]'))if(+el.dataset.pick>1&&el.checked)el.click()});
+ assert.equal(await picked(),2);
+ await click('dialog [value=ok]');await p.waitForFunction(()=>window.guideDownloads.some(b=>b.type==='application/zip'),{timeout:15000});
+ const sizes=await p.evaluate(async()=>{
+  const data=await zipRead(window.guideDownloads.find(b=>b.type==='application/zip')),png=Object.keys(data).filter(n=>n.endsWith('.png')),out=[];
+  if(!data['作画指示.txt']||!data['補助情報.md'])throw Error('missing guide text');
+  for(const f of png){
+   const img=await createImageBitmap(new Blob([data[f]],{type:'image/png'})),cv=document.createElement('canvas');cv.width=img.width;cv.height=img.height;
+   const ctx=cv.getContext('2d');ctx.drawImage(img,0,0);const a=ctx.getImageData(0,0,img.width,img.height).data;
+   let dark=0;for(let i=0;i<a.length;i+=4){if(a[i]!==a[i+1]||a[i]!==a[i+2]||a[i+3]!==255)throw Error('not opaque grayscale');if(a[i]<140)dark++}
+   out.push([img.width,img.height,dark>100]);img.close()
+  }
+  return out
+ });
+ assert.deepEqual(sizes,[[1152,2048,true],[1481,2048,true]]);
+ console.log('PASS selectable guide ZIP, 10/14 selection, limit enforcement and opaque gray full/panel PNG dimensions');
 }
 assert.ok(await p.evaluate(async()=>{
  const before=JSON.stringify(state);

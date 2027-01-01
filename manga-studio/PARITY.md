@@ -115,3 +115,7 @@ Compatibility limits: conversion uses the Studio canvas, 9:16 on export, approxi
 ## Balloon and SFX coverage
 
 Sent a new synthetic eleven-panel page through the Master inbox and converted it to an editable file. Mac browser imported, saved, reloaded and exported the result. For eleven balloons and five SFX entries, compared dialogue, outline kind, voice, offscreen, overflow, tail kind and SFX style. Rendered with identical geometry and no text for outline comparison, and the same string for each SFX. Eleven and five distinct PNG results, respectively. Changed voice, outline, offscreen and overflow in the UI and verified persistence. These are category and rendering checks. Exact original glyphs, linewidths, tail geometry and arbitrary overlaps are unverified.
+
+## Guide selection and rendering
+
+Original eleven-panel page with one reference offered 10 images in ChatGPT mode and 13 in Gemini mode (14 slots). These are UI settings. Original exports measured 1152x2048 full page and 1481x2048 first panel, opaque grayscale. Repeated in Studio using the same draft and a test reference. Tested selection counts, oversubscription guard and decoding two PNGs from a ZIP with instructions. Exact line rendering, reference ranking ties and arbitrary rotated objects remain unverified.

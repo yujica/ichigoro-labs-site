@@ -513,7 +513,7 @@ function readEditable(raw){
  for(const key of z.pageOrder){
   const src=get(z.pages,key),pg=makePage(String(Number(src.no)||ch.pages.length+1)+'ページ');
   check(!pages.has(key)&&Number.isFinite(src.width)&&src.width>0&&Number.isFinite(src.height)&&src.height>0&&Array.isArray(src.panelIds)&&src.panelIds.length&&src.panelIds.length<=40);pages.add(key);
-  const b=pg.board;b.panels=[];b.customRects=[];pg.v2=extraPage(pg);pg.v2.notes='原稿サイズ '+src.width+' × '+src.height;
+  const b=pg.board;b.panels=[];b.customRects=[];pg.v2=extraPage(pg);pg.v2.nativeCanvas=true;pg.v2.notes='原稿サイズ '+src.width+' × '+src.height;
   for(const pid of src.panelIds){
    const srcPanel=get(z.panels,pid),points=srcPanel.points,pn=makePanel();
    check(!panelKeys.has(pid)&&srcPanel.pageId===key&&Array.isArray(points)&&points.length>=3&&points.length<=64&&points.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));
