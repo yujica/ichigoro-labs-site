@@ -1,10 +1,45 @@
 'use strict';
 const X = (id)=>document.getElementById(id);
 function xSelectChar(){return '<select id="xCharSelect" aria-label="対象キャラクター">'+charOptions(cid)+'</select>'}
-function enhanceCast(){const target=$('.two-col>div:last-child');if(target){target.insertAdjacentHTML('afterbegin',section('制作プロフィール','<div class="actions">'+vb('70項目の詳細設定','go','data-route="details"','primary')+vb('素材一覧','go','data-route="assets"')+vb('制作資料を作る','go','data-route="dossier"')+'</div>'));}const list=$('.two-col>div:first-child .list');if(list){list.insertAdjacentHTML('beforebegin','<div class="x-pad"><input id="castFilter" placeholder="名前・設定・タグで検索" aria-label="キャラクター検索"></div>');X('castFilter').value=filterText;X('castFilter').oninput=e=>{filterText=e.target.value;for(const el of list.querySelectorAll('.list-item')){const c=project().characters.find(c=>c.id===el.dataset.id);el.hidden=!matches(filterText,c?.name,c?.role,c?.v2.tags,castFull(c))}};X('castFilter').dispatchEvent(new Event('input'));}}
+function enhanceCast(){const target=$('.two-col>div:last-child');if(target){target.insertAdjacentHTML('afterbegin',section('制作プロフィール','<div class="actions">'+vb('70項目の詳細設定','go','data-route="details"','primary')+vb('素材一覧','go','data-route="assets"')+vb('制作資料を作る','go','data-route="dossier"')+'</div>'));}const list=$('.two-col>div:first-child .list');if(list)rosterTools(list)}
+const rosterFilter={order:'updated',tag:'',favorite:false,layout:'list',work:''};
+function rosterStamp(c){return Math.max(Date.parse(c.v2.updated)||0,Date.parse(c.v2.history[0]?.created)||0)}
+function rosterEntry(c,home=false){
+ const count=Object.values(c.v2.fields).filter(x=>x.value?.trim()).length;
+ return '<button type="button" class="list-item '+(!home&&cid===c.id?'active':'')+'" '+(home?'data-v2="recentCast" '+xid(c.id):'data-action="selectChar" data-id="'+esc(c.id)+'"')+'>'+avatar(c)+'<span class="fill"><strong>'+esc(c.name)+'</strong><small>'+esc(c.role||'役割未設定')+'</small><small>'+(c.v2.favorite?'★ ':'')+count+'項目 '+esc(c.v2.tags.map(t=>'#'+t).join(' '))+'</small></span></button>'
+}
+function rosterTools(list){
+ const p=project(),tags=[...new Set(p.characters.flatMap(c=>c.v2.tags))].sort();
+ if(rosterFilter.work!==p.id){Object.assign(rosterFilter,{favorite:false,tag:'',work:p.id});filterText=''}
+ if(!tags.includes(rosterFilter.tag))rosterFilter.tag='';
+ list.insertAdjacentHTML('beforebegin','<div class="x-pad stack"><input type="search" id="castFilter" placeholder="名前・設定・タグで検索" aria-label="キャラクター検索"><details id="castTools"><summary style="padding:9px 0;cursor:pointer">絞り込み・並べ替え</summary><label class="field">並び順<select id="rosterOrder"><option value="updated">最近の更新順</option><option value="new">登録が新しい順</option><option value="name">名前順</option><option value="star">お気に入り優先</option></select></label><label class="field">タグ<select id="rosterTag"><option value="">すべて</option>'+outputOptions(tags,rosterFilter.tag)+'</select></label><label class="row output-choice"><input type="checkbox" id="rosterFav">お気に入りのみ</label><label class="field">表示<select id="rosterLayout"><option value="list">リスト</option><option value="cards">カード</option></select></label></details><small id="rosterCount"></small></div>');
+ X('castFilter').value=filterText;X('rosterOrder').value=rosterFilter.order;X('rosterLayout').value=rosterFilter.layout;X('rosterFav').checked=rosterFilter.favorite;
+ X('castTools').open=!!rosterFilter.tag||rosterFilter.favorite;
+ const draw=()=>{
+  filterText=X('castFilter').value;
+  const order=X('rosterOrder').value,tag=X('rosterTag').value,layout=X('rosterLayout').value,favorite=X('rosterFav').checked;
+  Object.assign(rosterFilter,{order,tag,layout,favorite});
+  const rows=p.characters.filter(c=>(!favorite||c.v2.favorite)&&(!tag||c.v2.tags.includes(tag))&&(!filterText||matches(filterText,c.name,c.role,c.v2.tags,castFull(c))));
+  if(order==='new')rows.reverse();
+  else rows.sort((a,b)=>order==='name'?a.name.localeCompare(b.name,'ja'):(order==='star'?Number(b.v2.favorite)-Number(a.v2.favorite):0)||rosterStamp(b)-rosterStamp(a));
+  X('rosterCount').textContent=rows.length+' / '+p.characters.length+'人';
+  list.classList.toggle('cast-cards',layout==='cards');
+  list.innerHTML=rows.map(c=>rosterEntry(c)).join('')||'<div class="empty">該当する人物はいません。</div>'
+ };
+ for(const k of ['castFilter','rosterOrder','rosterTag','rosterLayout','rosterFav'])X(k).oninput=draw;
+ draw()
+}
+function recentCastPanel(){
+ const p=project(),chars=[...p.characters].sort((a,b)=>rosterStamp(b)-rosterStamp(a)).slice(0,6);
+ const images=materialRecords().filter(x=>x.image).sort((a,b)=>(Date.parse(b.created)||0)-(Date.parse(a.created)||0)).slice(0,6);
+ const changes=p.characters.flatMap(c=>c.v2.history.slice(0,6).map(h=>({c,h}))).sort((a,b)=>Date.parse(b.h.created)-Date.parse(a.h.created)).slice(0,6);
+ return (chars.length?section('最近編集した人物','<div id="recentRoster" class="list '+(rosterFilter.layout==='cards'?'cast-cards':'')+'">'+chars.map(c=>rosterEntry(c,true)).join('')+'</div>',vb('カード','rosterView','data-kind="cards"')+vb('リスト','rosterView','data-kind="list"')):'')+
+ (images.length?section('最近追加した画像','<div class="recent-images">'+images.map(m=>'<button type="button" data-v2="viewAsset" data-owner="'+esc(m.owner)+'" '+xid(m.id)+'><img loading="lazy" alt="'+esc(m.title)+'" src="'+safeImage(m.image)+'"></button>').join('')+'</div>',vb('素材一覧','go','data-route="assets"')):'')+
+ (changes.length?section('最近更新した設定','<div class="list">'+changes.map(({c,h})=>'<button type="button" class="list-item" data-v2="recentChange" '+xid(c.id)+'><span class="fill"><strong>'+esc(c.name+' ／ '+h.title)+'</strong><small>'+esc((h.memo||'').replace(/^変更後：/,'').slice(0,120))+'</small><small>'+esc(dateLabel(h.created))+'</small></span></button>').join('')+'</div>'):'')
+}
 function enhanceStory(){const t=$('.two-col>div:last-child');if(t)t.insertAdjacentHTML('afterbegin',section('現在のページの制作状況','<div class="row">'+Object.entries(VTYPE).map(([k,v])=>'<span class="pill '+(v2pg().adopted[k]?'on':'')+'">'+v+'：'+(v2pg().adopted[k]?'採用済':'未採用')+'</span>').join('')+'</div><div class="actions" style="margin-top:10px">'+vb('正式版・候補・履歴を管理','go','data-route="versions"','primary')+vb('AI案を取り込む','go','data-route="inbox"')+'</div>'))}
 function renderExtra(rt){const p=project(),v=p.v2,c=character();switch(rt){
-case'home':{const stats=[['登録人物',p.characters.length,'cast'],['ページ',p.chapters.reduce((n,c)=>n+c.pages.length,0),'story'],['素材',v.assets.length+p.characters.reduce((n,c)=>n+c.refs.length+c.v2.materials.length,0),'assets'],['未整理AI案',v.inbox.filter(x=>x.status==='pending').length,'inbox']];xPage('cast',rt,'制作ダッシュボード','作品全体の進捗・素材・次の作業を把握します。',masterPanel()+'<div class="x-stats">'+stats.map(([name,val,route])=>'<a class="surface x-stat" href="#'+route+'"><span>'+name+'</span><strong>'+val+'</strong></a>').join('')+'</div><div class="split" style="margin-top:16px">'+section('次の作業',xfield('やること','project.next',v.next)+vb('作品設計へ','go','data-route="project"'))+section('制作の流れ','<div class="x-flow">'+[['人物設定','details'],['脚本・案','story'],['画像ネーム','board'],['作画指示','requests'],['完成原稿・採用','versions']].map(([n,r])=>'<a href="#'+r+'">'+n+'</a>').join('')+'</div>')+'</div>'+masterMenu()+practiceMenu()+section('バックアップ','<p class="muted">最終保存：'+dateLabel(state.v2.backupAt)+'</p>'+vb('ZIPを保存','zipBackup','','primary')));return}
+case'home':{const stats=[['登録人物',p.characters.length,'cast'],['ページ',p.chapters.reduce((n,c)=>n+c.pages.length,0),'story'],['素材',v.assets.length+p.characters.reduce((n,c)=>n+c.refs.length+c.v2.materials.length,0),'assets'],['未整理AI案',v.inbox.filter(x=>x.status==='pending').length,'inbox']];xPage('cast',rt,'制作ダッシュボード','作品全体の進捗・素材・次の作業を把握します。',masterPanel()+'<div class="x-stats">'+stats.map(([name,val,route])=>'<a class="surface x-stat" href="#'+route+'"><span>'+name+'</span><strong>'+val+'</strong></a>').join('')+'</div><div class="split" style="margin-top:16px">'+section('次の作業',xfield('やること','project.next',v.next)+vb('作品設計へ','go','data-route="project"'))+section('制作の流れ','<div class="x-flow">'+[['人物設定','details'],['脚本・案','story'],['画像ネーム','board'],['作画指示','requests'],['完成原稿・採用','versions']].map(([n,r])=>'<a href="#'+r+'">'+n+'</a>').join('')+'</div>')+'</div>'+recentCastPanel()+masterMenu()+practiceMenu()+section('バックアップ','<p class="muted">最終保存：'+dateLabel(state.v2.backupAt)+'</p>'+vb('ZIPを保存','zipBackup','','primary')));return}
 case'details':renderDetails();return;
 case'outputs':showOutputs();return;
 case'assets':renderAssets();return;
@@ -363,10 +398,12 @@ async function promptForm(a={}){
 async function versionForm(type,a={}){const r=await dialog('制作候補を登録','<label class="field">タイトル<input name="title" value="'+esc(a.title||VTYPE[type]+' 案')+'" required></label><label class="field">生成元・担当<input name="source" value="'+esc(a.source||'')+'" placeholder="ChatGPT・Claude・手作業など"></label><label class="field">テキスト・作画指示<textarea name="text" rows="7">'+esc(a.text||'')+'</textarea></label><label class="field">画像を'+(a.image?'更新':'添付')+'しますか<select name="attach"><option value="no">しない</option><option value="yes">画像を選ぶ</option></select></label>');if(!r)return null;let image=a.image||'';if(r.attach==='yes'){const [f]=await filePick('image/jpeg,image/png,image/webp');if(f)image=await resizeImage(f)}return createRecord(r.title||VTYPE[type],r.text,{source:r.source,type,image,memo:a.memo||''})}
 async function xact(e){if(e.dataset.v2.startsWith('master'))return masterAction(e);const a=e.dataset.v2,k=e.dataset.xid,kind=e.dataset.kind,p=project(),v=p.v2,c=character(),ch=chapter(),pg=page(),pv=pg.v2,fv=c?.v2;
 switch(a){
+case'rosterView':rosterFilter.layout=kind;X('recentRoster').classList.toggle('cast-cards',kind==='cards');return;
+case'recentCast':case'recentChange':if(!p.characters.some(c=>c.id===k))return;cid=k;routeDetail=a==='recentChange'?'history':'profile';setTab('details');return;
 case'go':setTab(e.dataset.route);return;
 case'detailTab':routeDetail=e.dataset.group;render();return;
-case'favorite':if(fv)fv.favorite=!fv.favorite;break;
-case'tags':{const r=await ask('タグを編集','タグ（カンマ区切り）',fv.tags.join(', '));if(r!==null)fv.tags=[...new Set(r.split(/[,、]/).map(s=>s.trim()).filter(Boolean))];else return;break}
+case'favorite':if(fv){fv.favorite=!fv.favorite;fv.updated=when()}break;
+case'tags':{const r=await ask('タグを編集','タグ（カンマ区切り）',fv.tags.join(', '));if(r!==null)fv.updated=when();if(r!==null)fv.tags=[...new Set(r.split(/[,、]/).map(s=>s.trim()).filter(Boolean))];else return;break}
 case'lockGroup':if(!fv)return;for(const f of [...FIELDS[routeDetail],...state.v2.customFields.filter(x=>x.group===routeDetail).map(x=>x.name)])if(fv.fields[f]?.status==='confirmed')fv.fields[f].status='locked';break;
 case'addField':{let r=await dialog('独自の設定項目','<label class="field">分類<select name="group">'+Object.keys(FIELDS).map(k=>'<option value="'+k+'" '+(routeDetail===k?'selected':'')+'>'+FNAME[k]+'</option>').join('')+'</select></label><label class="field">項目名<input name="name" required maxlength="80"></label>');if(!r||!r.name.trim()||['__proto__','constructor','prototype'].includes(r.name.trim()))return;if(!state.v2.customFields.some(x=>x.name===r.name.trim())&&!Object.values(FIELDS).flat().includes(r.name.trim()))state.v2.customFields.push({group:r.group,name:r.name.trim()});else toast('同名の項目があります');break}
 case'restoreField':{
@@ -474,7 +511,7 @@ default:if(typeof boardAction==='function'){const result=await boardAction(e);if
 done()
 }
 $('#app').addEventListener('click',e=>{const el=e.target.closest('[data-v2]');if(el&&!el.disabled)xact(el).catch(err=>{console.error(err);toast('操作に失敗しました。')})});
-$('#app').addEventListener('input',e=>{const el=e.target,key=el.dataset.xfield;if(key){const [scope,k]=key.split('.');if(scope==='project'){if(k==='name')project().name=el.value;else v2p()[k]=el.value}else if(scope==='page')v2pg()[k]=el.value;else if(scope==='settings')state.v2[k]=el.value;if(key==='settings.theme')applyTheme();save()}if(el.dataset.charField){const k=el.dataset.charField,c=character(),f=c.v2.fields[k]||(c.v2.fields[k]={value:'',status:'draft'});if(f.status==='locked')return;if(!el.dataset.orig)el.dataset.orig=JSON.stringify(f.value);f.value=el.value;save()}});
+$('#app').addEventListener('input',e=>{const el=e.target,key=el.dataset.xfield;if(key){const [scope,k]=key.split('.');if(scope==='project'){if(k==='name')project().name=el.value;else v2p()[k]=el.value}else if(scope==='page')v2pg()[k]=el.value;else if(scope==='settings')state.v2[k]=el.value;if(key==='settings.theme')applyTheme();save()}if(el.dataset.charField){const k=el.dataset.charField,c=character(),f=c.v2.fields[k]||(c.v2.fields[k]={value:'',status:'draft'});if(f.status==='locked')return;if(!el.dataset.orig)el.dataset.orig=JSON.stringify(f.value);f.value=el.value;c.v2.updated=when();save()}});
 $('#app').addEventListener('change',e=>{const el=e.target,k=el.dataset.charField;if(k){const f=character().v2.fields[k],old=el.dataset.orig?JSON.parse(el.dataset.orig):'';if(f.value!==old){character().v2.history.unshift(createRecord(k,old,{memo:'変更後：'+f.value}));if(character().v2.history.length>400)character().v2.history.pop();delete el.dataset.orig;save()}}if(el.dataset.fieldStatus){const k=el.dataset.fieldStatus,f=character().v2.fields[k]||(character().v2.fields[k]={value:'',status:'draft'});f.status=el.value;done()}});
 
 $('#app').addEventListener('input',e=>{

@@ -247,3 +247,7 @@ Observed CHARACTER BASE char46/ver51, ver51c through ver51f. Save body with opti
 ## Prompt duplication and material selection
 
 Observed CHARACTER BASE char46/dup52, pics52, pics52d. Duplicating a restored prompt starts at version 1. Two existing pictures selected sequentially appeared as separate removable references. Studio offers copies with or without revision history, retains the AI and model fields, and accepts material selections in both reference and output groups. Desktop and mobile tests cover filtering by category, two references, a result, clean copy, preservation of source history and reload. Studio stores image copies; cross-library synchronization after changing the source remains unverified.
+
+## Cast list and recent items
+
+Inspected CHARACTER BASE home53 and cast53b for recent settings, images, people, four sorting modes, tags, favorites and card/list layouts. Studio handles the active project. Desktop and 390px touch tests combine tag, favorite and multi-term search, verify each order, switch layout, edit a role, reload and open a recent image and the correct person's history. Updated order uses tracked profile edits and setting history timestamps. Registration order uses current array order. Legacy images without timestamps sort behind dated ones. Recent settings represent recorded history, not every keystroke. Cross-project recent items and precise ordering of imported data are not verified.

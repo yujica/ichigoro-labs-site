@@ -871,6 +871,20 @@ assert.deepEqual(await p.evaluate(()=>{const [a,b]=project().v2.prompts;return [
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS clean prompt copy, two filtered references, one generated result, source intact after reload')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{const z=project();z.characters=['C','A','B'].map((n,i)=>{const c=makeChar(n,'駅');c.v2=extraCharacter(c);c.v2.tags=i===1?['光']:['雨'];c.v2.favorite=i===2;c.v2.updated='2024-01-0'+(3-i)+'T12:00:00Z';return c});z.characters[0].refs=[practiceArt()];z.characters[0].v2.history.push(createRecord('年齢','十',{memo:'変更後：十一'}));save();location.hash='cast'});
+const names53=()=>p.$$eval('.two-col .list [data-action=selectChar] strong',xs=>xs.map(x=>x.innerText));
+await p.waitForSelector('#castTools');await click('#castTools summary');assert.deepEqual(await names53(),['C','A','B']);
+await p.select('#rosterOrder','name');assert.deepEqual(await names53(),['A','B','C']);await p.select('#rosterOrder','new');assert.deepEqual(await names53(),['B','A','C']);await p.select('#rosterOrder','star');assert.deepEqual(await names53(),['B','C','A']);
+await p.select('#rosterLayout','cards');await p.select('#rosterTag','雨');await click('#rosterFav');assert.deepEqual(await names53(),['B']);await click('#rosterFav');await p.type('#castFilter','B 駅');assert.deepEqual(await names53(),['B']);
+await click('.cast-cards [data-action=selectChar]');await p.type('[data-field=role]','広場');await p.evaluate(()=>flush());await p.evaluate(()=>location.hash='home');await p.waitForSelector('#recentRoster');
+assert.equal(await p.$eval('#recentRoster strong',e=>e.innerText),'B');await click('[data-v2=rosterView][data-kind=list]');assert.ok(!await p.$('#recentRoster.cast-cards'));
+await p.reload();await p.waitForSelector('#recentRoster');assert.equal(await p.$eval('#recentRoster strong',e=>e.innerText),'B');
+await click('.recent-images button');await p.waitForSelector('#matZoom');await click('dialog button[value=cancel]');await click('[data-v2=recentChange]');await p.waitForSelector('#xCharSelect');assert.deepEqual(await p.evaluate(()=>[character().name,routeDetail]),['C','history']);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS cast ordering, tag and favorite, multi-word search, card and list, recent edits and history navigation after reload')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
