@@ -271,6 +271,7 @@ function outlineSection(p){
   const list=eps.map((c,j)=>{
    const v=c.v2;
    if(arc?v.arcId!==arc.id:arcs.some(a=>a.id===v.arcId))return '';
+   const cast=v.characters.map(id=>{const c=p.characters.find(x=>x.id===id);return c?[c.name,v.roles?.find(x=>x.characterId===id)?.text].filter(Boolean).join(' ・ '):'参照切れ'}).join(' ／ ');
    const start=v.plot.find(x=>x.id===v.adopted)?.text?.trim()||'';
    const summary=v.synopsis?.trim()||(start?'物語の冒頭：'+start.slice(0,140)+(start.length>140?'…':''):'あらすじ未入力');
    const cover=v.outlineImage?vb('<img class="asset-preview" loading="lazy" style="width:100%;max-height:'+(outlineArt?'380':'135')+'px;object-fit:contain" alt="第'+(j+1)+'話の代表画像" src="'+safeImage(v.outlineImage)+'">','outlineView',xid(c.id)+' aria-label="第'+(j+1)+'話の代表画像を拡大" style="width:100%;height:auto"'):'';
@@ -279,7 +280,7 @@ function outlineSection(p){
     const a=pg.v2.adopted,item=['final','image'].map(t=>pg.v2.versions.find(x=>x.id===a[t]&&x.image)).find(Boolean);
     return item?'<img class="asset-preview" loading="lazy" alt="'+(n+1)+'ページ" src="'+safeImage(item.image)+'">':''
    }).join(''):'';
-   return '<article class="candidate" data-episode="'+esc(c.id)+'"><h4>第'+(j+1)+'話　'+esc(c.title)+(v.climax?' ◆ 山場':'')+'</h4><small>'+c.pages.length+'ページ ・ 物語 '+(v.adopted?'採用済み':'未採用')+'</small><p>'+esc(summary)+'</p>'+(outlineArt?cover||(panels?'<small>代表画像なし ・ 採用原稿のプレビュー</small>'+panels:'<p>代表画像なし</p>'):cover)+'<div class="actions">'+artActions+vb('話を開く','outlineOpen',xid(c.id))+vb('章・あらすじ・山場','outlineEdit',xid(c.id))+'</div></article>'
+   return '<article class="candidate" data-episode="'+esc(c.id)+'"><h4>第'+(j+1)+'話　'+esc(c.title)+(v.climax?' ◆ 山場':'')+'</h4><small>'+c.pages.length+'ページ ・ 物語 '+(v.adopted?'採用済み':'未採用')+'</small><p>'+esc(summary)+'</p><p>'+esc(cast)+'</p>'+(outlineArt?cover||(panels?'<small>代表画像なし ・ 採用原稿のプレビュー</small>'+panels:'<p>代表画像なし</p>'):cover)+'<div class="actions">'+artActions+vb('登場人物（'+v.characters.length+'）','episodeCast',xid(c.id))+vb('話を開く','outlineOpen',xid(c.id))+vb('章・あらすじ・山場','outlineEdit',xid(c.id))+'</div></article>'
   }).join('');
   return !arc&&!list?'':'<div class="stack" data-arc="'+esc(arc?.id||'')+'"><h3>'+esc(arc?.title||'章なし')+'</h3>'+buttons+(list||'<p>まだ話がありません</p>')+'</div>'
  }).join('');
@@ -571,6 +572,15 @@ case'arcUp':case'arcDown':{
  const i=v.arcs.findIndex(x=>x.id===k),j=i+(a==='arcUp'?-1:1);
  if(i<0||!v.arcs[j])return;
  [v.arcs[i],v.arcs[j]]=[v.arcs[j],v.arcs[i]];break
+}
+case'episodeCast':{
+ const t=p.chapters.find(x=>x.id===k);if(!t)return;
+ if(!p.characters.length){toast('先に人物を登録してください');return}
+ const v=t.v2;
+ const r=await dialog(t.title+'の登場人物','<p>出演する人物を選びます。役どころはこの話だけに適用します。</p>'+p.characters.map((c,i)=>'<div class="candidate"><label class="row"><input type="checkbox" id="inCast'+i+'" '+(v.characters.includes(c.id)?'checked':'')+'>'+esc(c.name)+'</label><label class="field">この話の役どころ<input name="role'+i+'" maxlength="300" value="'+esc(v.roles?.find(x=>x.characterId===c.id)?.text||'')+'" placeholder="'+esc(c.role||'任意')+'"></label></div>').join(''));
+ if(!r)return;
+ v.roles=p.characters.flatMap((c,i)=>X('inCast'+i).checked?[createRecord(c.name,r['role'+i],{characterId:c.id})]:[]);
+ v.characters=v.roles.map(x=>x.characterId);break
 }
 case'outlineView':{
  const item=p.chapters.find(t=>t.id===k);

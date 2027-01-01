@@ -1234,6 +1234,30 @@ assert.deepEqual(await p.evaluate(()=>[chapter().v2.outlineImage,page().v2.versi
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS outline viewer, zoom, story fallback, navigation and detach',f65)
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';const c=makeChar('海','主人公');c.appearance='帽子';c.background='夜の番人';c.refs=[practiceArt()];c.v2=extraCharacter(c);z.characters=[c];z.v2.foreshadow=[createRecord('青い灯','合図',{characterIds:[c.id],characterId:c.id,status:'張った'})];save();location.hash='project'
+});
+const cast66='[data-v2=episodeCast]',ok66='dialog button[value=ok]';
+await p.waitForSelector(cast66);await click(cast66);await click('#inCast0');await p.type('dialog input[name=role0]','案内人');await click(ok66);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(cast66);assert.match(await p.$eval('[data-episode]',e=>e.innerText),/案内人/);
+assert.deepEqual(await p.evaluate(()=>{const a=masterExchange(project());return [a.counts.ownChars,a.counts.charRefs]}),[0,0]);
+await p.evaluate(()=>location.hash='settings');
+await p.waitForSelector('[data-v2=nativeMaster]');
+const session66=await p.createCDPSession(),folder66=fs.mkdtempSync(process.env.QA_OUTPUT+'/master-out-');
+await session66.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder66});
+await click('[data-v2=nativeMaster]');await click('#includeMasterCast');await click(ok66);
+for(let i=0;i<80&&!fs.readdirSync(folder66).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f66=folder66+'/'+fs.readdirSync(folder66).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async encoded=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await readMaster(files),ch=plan.projects[0].chapters[0],pg=ch.pages[0],s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ const z=plan.projects[0],a=z.characters[0];
+ return [plan.warnings,a.name,a.role,a.appearance,a.background,a.refs.length,ch.v2.roles[0].text,ch.v2.characters[0]===a.id,z.v2.foreshadow[0].characterId===a.id]
+},fs.readFileSync(f66).toString('base64')),[0,'海','主人公','帽子','夜の番人',1,'案内人',true,true]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS local cast opt-in, portrait, dual roles and story links',f66)
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
