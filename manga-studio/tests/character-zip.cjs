@@ -350,6 +350,27 @@ await click('[data-v2=fitFigure][data-kind=bust]');await stage34(7);
 await p.select('[data-fig=characterId]',await p.evaluate(()=>project().characters[1].id));await stage34(8);
 await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practiceHint');await stage34(8);
 await click('[data-v2=leaveParts]');console.log('PASS all eight figure actions and reload');
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startCommon]');await click('[data-v2=startCommon]');
+const step35=async n=>assert.equal(await p.evaluate(()=>project().v2.lesson.step),n);
+const wait35=ms=>new Promise(r=>setTimeout(r,ms));
+const point35=async(i,x,y)=>{
+ await p.$eval('#paper',(e,k)=>window.scrollBy(0,e.getBoundingClientRect().y+e.getBoundingClientRect().height*k-innerHeight/2),i===0?.25:.7);
+ await wait35(320);
+ return p.evaluate((i,x,y)=>{const r=rectFor(i),c=X('paper').getBoundingClientRect();return [c.x+(r.x+r.w*x)*c.width/PW,c.y+(r.y+r.h*y)*c.height/PH]},i,x,y)
+};
+const base35=await p.evaluate(()=>[panel().figures[0].id,page().board.panels[1].v2.bubbles[0].id]);
+await click('[data-v2=zoomIn]');await step35(1);await click('[data-v2=zoomAll]');
+await p.mouse.click(...await point35(0,.595,.46));await wait35(240);await step35(2);
+await p.mouse.move(...await point35(0,.5,.46));await p.mouse.down();await wait35(700);await p.mouse.up();
+await p.waitForSelector('dialog[open] [data-v2=layerPick][data-index="1"]',{timeout:3000});await click('[data-v2=layerPick][data-index="1"]');await step35(3);
+assert.equal(await p.evaluate(()=>figureId),base35[0]);
+await click('[data-v2=objectLayer][data-target=figure][data-kind=front]');await step35(4);
+assert.equal(await p.evaluate(()=>page().board.layerOrder.at(-1)),base35[0]);
+await p.mouse.click(...await point35(1,.57,.4));await wait35(240);
+await click('[data-v2=deleteOverlay]');await step35(5);
+await click('[data-action=undoBoard]');await step35(6);
+assert.equal(await p.evaluate(()=>page().board.panels[1].v2.bubbles[0].id),base35[1]);
+await click('[data-v2=leaveParts]');console.log('PASS common practice, six steps, rear selection, front order, delete and exact undo');
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

@@ -215,7 +215,7 @@ function attachCanvas(){const cv=$('#paper');const coords=e=>{const r=cv.getBoun
  if(selected&&inFigureCrop(selected,r,x,y)){let best=17;for(const [k,j] of Object.entries(selected.joints)){let q=phys(selected,r,j),d=Math.hypot(x-q[0],y-q[1]);if(d<best){best=d;joint=k}}}
  if(!joint){selected=objectLayers(b).filter(t=>t.i===i&&t.kind==="figure").map(t=>t.x).reverse().find(f=>{if(!inFigureCrop(f,r,x,y))return false;const ps=Object.values(f.joints).map(j=>phys(f,r,j));const xx=ps.map(p=>p[0]),yy=ps.map(p=>p[1]);return x>Math.min(...xx)-20&&x<Math.max(...xx)+20&&y>Math.min(...yy)-25&&y<Math.max(...yy)+25})}
  if(!selected){figureId=pn.figures[0]?.id||'';render();return}
- figureId=selected.id;selectedOverlay='';if(selected.v2?.locked){render();return}pushUndo();drag={...dragStart(selected,'figures',r,x,y,e.pointerId),f:selected,joint};cv.setPointerCapture(e.pointerId);drawPaper(cv,true)
+ figureId=selected.id;selectedOverlay='';commonStep('select',selected);if(selected.v2?.locked){render();return}pushUndo();drag={...dragStart(selected,'figures',r,x,y,e.pointerId),f:selected,joint};cv.setPointerCapture(e.pointerId);drawPaper(cv,true)
  });
  cv.addEventListener('pointermove',e=>{if(!drag||drag.pointer!==e.pointerId)return;const [x,y]=coords(e),d=drag;if(d.resize){
   const {cx,cy,d:dist}=d.resize;
@@ -261,7 +261,7 @@ async function act(el){const a=el.dataset.action,k=el.dataset.id,idx=Number(el.d
  case 'flipFigure':if(!f||f.v2?.locked)return;pushUndo();f.flipped=!f.flipped;stepPart('flip',f,null,'figures');break;
  case 'resetPose':if(!f||f.v2?.locked)return;pushUndo();f.joints=clone(poseLibrary[f.pose]);break;
  case 'deleteFigure':if(!f||f.v2?.locked)return;pushUndo();pn.figures=pn.figures.filter(x=>x.id!==f.id);figureId='';break;
- case 'undoBoard':if(!undoBoard.length)return;pg.board=undoBoard.pop();restoreDragSelection(pg.board);figureId=figure()?.id||'';break;
+ case 'undoBoard':if(!undoBoard.length)return;pg.board=undoBoard.pop();restoreDragSelection(pg.board);if(p.v2.lesson?.course==='common'){const restored=pg.board.panels.flatMap(x=>x.v2.bubbles).find(o=>o.id===p.v2.lesson.target);if(restored)commonStep('undo',restored)}figureId=figure()?.id||'';break;
  case 'exportPNG':{const canvas=document.createElement('canvas');canvas.width=PW;canvas.height=PH;drawPaper(canvas,false);canvas.toBlob(blob=>{if(blob)download(fileName(p.name+'_'+pg.title)+'.png',blob,'image/png');else toast('PNGの生成に失敗しました')},'image/png');return}
  case 'renameProject':{const name=await ask('作品名を変更','作品名',p.name);if(!name)return;p.name=name;break}
  case 'deleteProject':if(!await confirmDelete(p.name+' を削除しますか？ バックアップを推奨します。'))return;state.projects=state.projects.filter(x=>x.id!==p.id);if(!state.projects.length)state.projects=[makeProject()];state.active=state.projects[0].id;cid='';chapterId='';pageId='';undoBoard=[];break;

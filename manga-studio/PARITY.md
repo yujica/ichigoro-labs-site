@@ -175,3 +175,7 @@ Inspected the native range picker and its SVG clipping planes. Captured eight na
 ## Interactive figure practice
 
 Completed the public figure course without skipping. Placed A, dragged and resized, chose the pointing pose, manipulated joints, flipped, selected bust and changed character to B. Studio now adds corner resizing for selected unlocked figures and a separate eight-step practice project with progress tracking. Tested actual mouse and simulated touch drags on the body, lower right corner and hand, pose selection, flip, bust, reassignment and reload. This does not establish equivalent joint kinematics or identical scaling anchors.
+
+## Common exercise
+
+Finished all six original common tasks in an isolated session without skipping. Zoomed, selected a figure, held the overlap and selected the rear figure, brought it to front, deleted the lower-panel balloon and restored it. Studio tracks those actions on a separate two-panel project. Desktop and 390px emulation exercise the selection dialog, confirm the targeted figure tops the layer stack and verify that undo restores the same balloon ID.
