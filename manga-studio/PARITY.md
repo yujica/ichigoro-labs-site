@@ -93,3 +93,9 @@ Mac mini public-page methods, 2027-01-01 JST. See yujica/hermes-agent-ops docs/1
 - Isolated Puppeteer with disposable data is used to test interactions and exported results. Public browser output cannot establish private server behavior.
 
 CHARACTER BASE: native life_events with free text date, type, body and linked people now import using remapped IDs. Replayed an event with one related person and changed both its period and links through the UI. Imported character_history before and after values for variant and world settings. Restored a design reading without changing the base or shared world and reversed that restore. Mac tests/character-zip.cjs passed with the private exported fixtures. History for palette changes and event metadata outside the tested fields are not certified. Relationship history from the source app is separate.
+
+## MANGA MASTER BASE backup import
+
+Tested format 16 with a private unmodified backup from version 0.75.0. A native episode maps to a Studio chapter. A story candidate goes in the chapter plot list. Text, image names and final art are separate page versions. Official manuscript pointers take precedence over candidate flags. The observed final image was adopted without any final manuscript record. A manuscript reusing a proposal with identical text does not add an extra version. Chapter adoption events are recorded on the opening page.
+
+Mac native file test verified cancellation, one added work, story adoption, three adopted page candidates, two distinct decodable images, four adoption records, page text and persistence. The importer adds works, leaves current selection alone and warns on unsupported stores. No public sample data is bundled. It is not a complete restore: source chapter groupings, character snapshots, ancillary stores, nonstandard metadata and other version formats are not certified. Separate single-work transfer, reverse and Blocking exchange remain open.

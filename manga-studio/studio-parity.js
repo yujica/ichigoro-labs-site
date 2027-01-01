@@ -309,6 +309,7 @@ case'editPalette':{
  if(!r)return;const rows=r.colors.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(rows.length>100||rows.some(x=>!/^#[a-f0-9]{6}(?:\s.{0,100})?$/i.test(x))){toast('6桁のカラーコードと任意の色名を100行以内で入力してください');return}
  c.v2.palette=rows.map(x=>({hex:x.slice(0,7),name:x.slice(7).trim()}));break}
+case'importMaster':await importMaster();return;
 case'importCharZip':await importCharacterArchive();return;
 case'restoreTrash':{const t=state.v2.trash.find(x=>x.id===k);if(!t)return;if(!['project','chapter','character'].includes(t.kind))return priorXact(e);const dest=state.projects.find(x=>x.id===t.projectId);if(t.kind==='project'){const z=normalize({projects:[t.payload],active:t.payload.id}).projects[0];if(state.projects.some(x=>x.id===z.id)){toast('同じIDの作品が存在します');return}state.projects.push(z);state.active=z.id;cid='';chapterId='';pageId=''}else if(!dest){toast('先に元の作品を復元してください');return}else if(t.kind==='chapter'){const z=normalize({projects:[{...dest,chapters:[t.payload]}],active:dest.id}).projects[0].chapters[0];if(dest.chapters.some(x=>x.id===z.id)){toast('同じIDの話が存在します');return}dest.chapters.push(z)}else{const raw=t.payload.character||t.payload,z=normalize({projects:[{...dest,characters:[raw]}],active:dest.id}).projects[0].characters[0];if(dest.characters.some(x=>x.id===z.id)){toast('同じIDの人物が存在します');return}dest.characters.push(z);const ids=new Set(dest.characters.map(x=>x.id));for(const r of t.payload.relations||[])if(ids.has(r.from)&&ids.has(r.to)&&!dest.relations.some(x=>x.id===r.id))dest.relations.push(r)}state.v2.trash=state.v2.trash.filter(x=>x.id!==k);break}
 default:return priorXact(e)
@@ -318,3 +319,97 @@ X('dialog').addEventListener('click',e=>{const el=e.target.closest('[data-v2]');
 const priorMakeArtZip=makeArtZip;
 makeArtZip=async function(){for(const pn of page().board.panels){const src=pn.v2.replacement;if(!src)continue;let img=imgCache.get(src);if(!img){img=new Image();img.src=src;imgCache.set(src,img)}try{await img.decode()}catch{}}return priorMakeArtZip()};
 init().catch(e=>{$('#app').textContent='制作データを読み込めませんでした。ブラウザを再読み込みしてください。';console.error(e)});
+
+async function readMaster(files){
+ const check=(ok,why='作品ZIPに不足・重複・範囲外の値があります')=>{if(!ok)throw Error(why)};
+ const json=key=>{check(Object.hasOwn(files,key));return JSON.parse(utf8d.decode(files[key]))};
+ const m=json('manifest.json'),d=json('data.json'),s=d.stores;
+ check(m.app==='MANGA MASTER BASE'&&m.formatVersion===16&&d.formatVersion===16&&s,'MANGA MASTER BASE 形式16のバックアップを選択してください');
+ const core=['works','episodes','manuscripts','candidates','adoptions'];
+ for(const key of core)check(Array.isArray(s[key])&&s[key].length<=20000);
+ check(s.works.length&&s.works.length<=100);
+ let warnings=Object.entries(s).reduce((n,[k,list])=>n+(!core.includes(k)&&k!=='meta'&&Array.isArray(list)?list.length:0),0);
+ const works=new Map(),episodes=new Map(),versions=new Map(),images=new Map(),names=new Set(state.projects.map(x=>x.name));
+ const kind=new Map([['story','plot'],['textname','text'],['imagename','image'],['finalart','final']]);
+ let total=0;
+ const put=(map,k,value)=>{check(typeof k==='string'&&k&&!map.has(k));map.set(k,value)};
+ for(const w of s.works){
+  const title=textLimit(w.title,150);check(title.trim());let name=title,i=1;
+  while(names.has(name))name=title.slice(0,130)+'（取込 '+i+++'）';names.add(name);
+  const p=makeProject(name);p.chapters=[];p.v2=extraProject(p,{phase:({active:'制作中',planning:'構想中',paused:'休止中',completed:'完結'})[w.status],theme:w.theme,next:w.nextAction,direction:w.direction,structure:w.structure,synopsis:w.synopsis});
+  put(works,w.id,p)
+ }
+ for(const ep of [...s.episodes].sort((a,b)=>a.number-b.number)){
+  const p=works.get(ep.workId);check(p&&p.chapters.length<200&&Number.isInteger(ep.pageCount)&&ep.pageCount>0&&ep.pageCount<=300);
+  total+=ep.pageCount;check(total<=2000,'ページの合計が2000を超えます');
+  const ch=makeChapter(textLimit(ep.title,200)||'第'+(p.chapters.length+1)+'話');ch.v2=extraChapter(ch);
+  ch.pages=Array.from({length:ep.pageCount},(_,i)=>{const pg=makePage((i+1)+'ページ');pg.v2=extraPage(pg);return pg});
+  p.chapters.push(ch);put(episodes,ep.id,{ep,ch})
+ }
+ for(const p of works.values())if(!p.chapters.length)p.chapters.push(makeChapter());
+ function target(row){
+  const e=episodes.get(row.episodeId),type=kind.get(row.kind);check(e&&e.ep.workId===row.workId);
+  if(!type)return null;
+  const pg=e.ch.pages[type==='plot'?0:Number(row.page)-1];check(pg);
+  return {type,pg,ch:e.ch,arr:type==='plot'?e.ch.v2.plot:pg.v2.versions}
+ }
+ async function picture(ref){
+  if(!ref)return '';
+  const key=ref.$image;check(typeof key==='string'&&Object.hasOwn(files,key)&&['image/jpeg','image/png','image/webp'].includes(ref.type)&&files[key].length<=20*1024*1024,'候補の画像が不足しているか形式が未対応です');
+  if(!images.has(key))images.set(key,await resizeImage(new File([files[key]],'art',{type:ref.type})));
+  return images.get(key)
+ }
+ for(const row of [...s.candidates,...s.manuscripts]){
+  const t=target(row);if(!t){warnings++;continue}
+  const {type,arr,pg}=t,src=versions.get(row.sourceProposalId);
+  check(typeof row.content==='string'&&row.content.length<=30000);
+  if(src)check(src.arr===arr&&src.type===type);
+  let item=src?.item;
+  if(!item||item.text!==row.content||row.image){
+   check(arr.length<(type==='plot'?300:1000));
+   item=createRecord(VTYPE[type]+' '+(arr.length+1),row.content,{type,image:await picture(row.image)||src?.item.image||'',source:textLimit(row.ai||row.sourceAi,300),memo:textLimit(row.memo),created:textLimit(row.createdAt,100)||when(),status:textLimit(row.status,50)});
+   arr.push(item)
+  }
+  put(versions,row.id,{...t,item});
+  if(row.status==='adopted')type==='plot'?t.ch.v2.adopted=item.id:pg.v2.adopted[type]=item.id
+ }
+ for(const {ep,ch} of episodes.values()){
+  for(const [key,v] of Object.entries(record(ep.official))){
+   if(!v)continue;
+   const ref=versions.get(v);if(!ref){warnings++;continue}
+   const [k,n]=key.split('|');check(ref.ch===ch&&ref.type===kind.get(k));
+   if(ref.type==='plot')ch.v2.adopted=ref.item.id;
+   else{check(ch.pages[Number(n)-1]===ref.pg);ref.pg.v2.adopted[ref.type]=ref.item.id}
+  }
+  for(const pg of ch.pages){
+   const a=pg.v2.adopted;
+   pg.dialogue=textLimit(pg.v2.versions.find(x=>x.id===a.text)?.text,20000);
+   pg.status=a.final?'作画完了':a.image?'ネーム完成':a.text?'脚本':'構想'
+  }
+ }
+ for(const row of [...s.adoptions].sort((a,b)=>String(b.at).localeCompare(String(a.at)))){
+  const t=target(row),to=versions.get(row.proposalId),from=versions.get(row.previousId);
+  if(!t||!to||to.arr!==t.arr||to.type!==t.type||from&&from.arr!==t.arr){warnings++;continue}
+  check(t.pg.v2.adoptions.length<5000);
+  t.pg.v2.adoptions.push(createRecord(VTYPE[t.type]+'の採用',(from?.item.title||'未採用')+' → '+to.item.title,{type:t.type,from:from?.item.id||'',to:to.item.id,source:to.item.source,created:textLimit(row.at,100)||when()}))
+ }
+ return {projects:[...works.values()],warnings,total,count:s.candidates.length,images:images.size}
+}
+async function importMaster(){
+ const [file]=await filePick('.zip');if(!file)return;
+ try{
+  const plan=await readMaster(await zipRead(file));
+  const r=await dialog('作品バックアップの取り込み','<p>新規作品として追加します。既存の作品は変更しません。大きな画像は圧縮します。</p><p>'+plan.total+' ページ ／ 候補 '+plan.count+' 件 ／ 画像 '+plan.images+' 枚</p><p>作品、話、候補、正式版、採用履歴が対象です。その他の記録 '+plan.warnings+' 件と未対応の設定は引き継ぎません。</p>'+plan.projects.map((x,i)=>'<label class="field">'+esc(x.name)+'<select name="master'+i+'"><option value="add">追加</option><option value="skip">除外</option></select></label>').join(''));
+  if(!r)return;
+  const added=plan.projects.filter((_,i)=>r['master'+i]==='add');if(!added.length)return;
+  if(storageBlocked||state.projects.length+added.length>100)throw Error('保存状態と作品数を確認してください');
+  const previous=state.projects,busy=X('dialog'),buttons=[...busy.querySelectorAll('button')],prevent=e=>e.preventDefault();
+  X('dialogContent').textContent='作品を保存しています…';buttons.forEach(b=>b.disabled=true);busy.addEventListener('cancel',prevent);busy.showModal();
+  try{
+   state.projects=previous.concat(added);hydrate();
+   if(!await flush())throw Error('保存できないため追加を取り消しました')
+  }catch(e){state.projects=previous;throw e}
+  finally{busy.removeEventListener('cancel',prevent);buttons.forEach(b=>b.disabled=false);busy.close('cancel')}
+  render();toast(added.length+' 作品を追加しました。上部の作品一覧から選べます。')
+ }catch(e){toast('作品の取り込みを中止しました。'+e.message,6000)}
+}

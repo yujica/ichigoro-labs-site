@@ -77,6 +77,20 @@ if(native){
  await p.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='端末内保存');await p.reload();await p.waitForSelector('#xCharSelect');await p.select('#xCharSelect',actor);
  assert.deepEqual(await p.evaluate(()=>[character().v2.life[0].date,character().v2.life[0].tags]),['冬休み',[]]);
  console.log('PASS native history, scoped restore and undo, timeline links, edit and reload');
+ await go('settings');
+ const masterFile=fileAt('master'),openMaster=async()=>{
+  const [fc]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=importMaster]')]);await fc.accept([masterFile]);await p.waitForSelector('dialog[open] [name=master0]',{timeout:6500})
+ };
+ const count=await p.evaluate(()=>state.projects.length);
+ await openMaster();await click('dialog button[value=cancel]');assert.equal(await p.evaluate(()=>state.projects.length),count);
+ await openMaster();await confirm();await p.reload();await p.waitForSelector('[data-v2=importMaster]');
+ assert.deepEqual(await p.evaluate(async()=>{
+  const w=state.projects.at(-1),ch=w.chapters[0],pg=ch.pages[0],v=pg.v2;
+  const a=['text','image','final'].map(type=>v.versions.find(x=>x.id===v.adopted[type]&&x.type===type));
+  for(const x of a.slice(1)){const im=new Image();im.src=x.image;await im.decode()}
+  return [state.projects.length,w.chapters.length,ch.pages.length,ch.v2.plot.length,ch.v2.plot[0].id===ch.v2.adopted,v.versions.length,v.adoptions.length,a[0].text===pg.dialogue&&!!pg.dialogue,a[1].image!==a[2].image,pg.status]
+ }),[count+1,1,1,1,true,3,4,true,true,'作画完了']);
+ console.log('PASS MANGA MASTER BASE 16 ZIP, cancel, adopted story, text, image, final, history and reload');
 }
 assert.ok(await p.evaluate(async()=>{
  const before=JSON.stringify(state);
