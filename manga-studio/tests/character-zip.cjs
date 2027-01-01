@@ -1089,6 +1089,35 @@ assert.deepEqual(await p.evaluate(async encoded=>{
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS story notes, filters, two episode links and ordering',f61)
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project();z.name='灯台の原稿';z.v2.rules=[];state.v2.sharedRules=[];save();location.hash='settings'
+});
+const write62=async(key,scope,name)=>{
+ const sel='[data-v2=addRecord][data-kind='+key+']';await p.waitForSelector(sel);await click(sel);
+ await p.select('dialog [name=purpose]',scope);await p.type('dialog [name=title]',name);await p.type('dialog [name=text]',name+'本文');await click('dialog button[value=ok]')
+};
+await write62('sharedRules','all','共通62');await p.evaluate(()=>location.hash='project');
+await write62('rules','textname','文字62');await write62('rules','story','物語62');await write62('rules','imagename','画像62');
+await click('[data-v2=switchRule][data-kind=rules]');await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('[data-v2=switchRule]');
+assert.deepEqual(await p.evaluate(()=>['ストーリー案','テキストネーム','画像ネームのプロンプト'].map(k=>requestText(k,'').match(/..62本文/g))),[['共通62本文','物語62本文'],['共通62本文'],['共通62本文','画像62本文']]);
+await p.evaluate(()=>location.hash='settings');
+await p.waitForSelector('[data-v2=nativeMaster]');
+const session62=await p.createCDPSession(),folder62=fs.mkdtempSync(process.env.QA_OUTPUT+'/master-out-');
+await session62.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder62});
+await click('[data-v2=nativeMaster]');await click('dialog button[value=ok]');
+for(let i=0;i<80&&!fs.readdirSync(folder62).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f62=folder62+'/'+fs.readdirSync(folder62).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async encoded=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await readMaster(files),ch=plan.projects[0].chapters[0],pg=ch.pages[0],s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ s.rules.reverse();files['data.json']=utf8.encode(JSON.stringify({formatVersion:16,stores:s}));
+ const rules=(await readMaster(files)).projects[0].v2.rules;return [plan.warnings,rules.length,rules[0].enabled,rules.map(x=>x.purpose)]
+},fs.readFileSync(f62).toString('base64')),[0,3,false,['textname','story','imagename']]);
+await p.evaluate(()=>{state.v2.sharedRules=[];save()});
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS scoped rules, disabled switch, shared text and archive isolation',f62)
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

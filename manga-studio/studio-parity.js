@@ -459,7 +459,7 @@ case'sendNames':{
 case'nativeMaster':{
  try{
   const z=project(),a=masterExchange(z);
-  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件、伏線 '+a.counts.foreshadows+'件、時系列 '+a.counts.timeline+'件を保存します。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、人物とその関連付け、伏線の自由入力日付、独自の状態、その他の制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'))download(fileName(z.name)+'-master-base.zip',a.blob)
+  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件、伏線 '+a.counts.foreshadows+'件、時系列 '+a.counts.timeline+'件、作品のルール '+a.counts.rules+'件を保存します。全作品共通のルールは含みません。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、人物とその関連付け、伏線の自由入力日付、独自の状態、その他の制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'))download(fileName(z.name)+'-master-base.zip',a.blob)
  }catch(err){toast('書き出しを中止しました。'+err.message)}
  return
 }
@@ -545,6 +545,7 @@ function masterExchange(p){
  }
  const ep=k=>p.chapters.some(ch=>ch.id===k)?'ep_'+k:null;
  const note=a=>({workId,title:a.title,detail:a.text,characterIds:[],createdAt:a.created,updatedAt:exportedAt});
+ s.rules=v.rules.map(a=>({id:'rule_'+a.id,workId,title:a.title,text:a.text,purpose:a.purpose||'all',enabled:a.enabled!==false,createdAt:a.created,updatedAt:exportedAt}));
  s.foreshadows=v.foreshadow.map(a=>({...note(a),id:'fs_'+a.id,status:threadCode(a.status),plantedEpisodeId:ep(a.chapterId),plantedPage:a.plantedPage||null,resolveEpisodeId:ep(a.resolveChapterId),resolvePage:a.resolvePage||null}));
  s.timeline=v.timeline.map((a,i)=>({...note(a),id:'tl_'+a.id,order:i+1,when:a.date,episodeIds:storyLinks(a,'chapterId').map(ep).filter(Boolean)}));
  const counts=Object.fromEntries(Object.entries(s).map(([k,a])=>[k,a.length]));
@@ -563,7 +564,7 @@ async function readMaster(files){
  const core=['works','episodes','manuscripts','candidates','adoptions'];
  for(const key of core)check(Array.isArray(s[key])&&s[key].length<=20000);
  check(s.works.length&&s.works.length<=100);
- let warnings=Object.entries(s).reduce((n,[k,list])=>n+(!core.includes(k)&&!['meta','foreshadows','timeline'].includes(k)&&Array.isArray(list)?list.length:0),0);
+ let warnings=Object.entries(s).reduce((n,[k,list])=>n+(!core.includes(k)&&!['meta','foreshadows','timeline','rules'].includes(k)&&Array.isArray(list)?list.length:0),0);
  const works=new Map(),episodes=new Map(),versions=new Map(),images=new Map(),names=new Set(state.projects.map(x=>x.name));
  const kind=new Map([['story','plot'],['textname','text'],['imagename','image'],['finalart','final']]);
  let total=0;
@@ -582,6 +583,15 @@ async function readMaster(files){
   p.chapters.push(ch);put(episodes,ep.id,{ep,ch})
  }
  for(const p of works.values())if(!p.chapters.length)p.chapters.push(makeChapter());
+ const rules=s.rules??[];check(Array.isArray(rules)&&rules.length<=20000);
+ for(const a of [...rules].sort((x,y)=>String(x.createdAt).localeCompare(String(y.createdAt)))){
+  const targets=a.workId===null?[...works.values()]:[works.get(a.workId)];
+  for(const p of targets){
+   check(p&&p.v2.rules.length<300);
+   const known=Object.hasOwn(rulePurposes,a.purpose);if(!known)warnings++;
+   p.v2.rules.push(createRecord(textLimit(a.title,300),textLimit(a.text),{purpose:known?a.purpose:'all',enabled:known&&a.enabled===true,created:textLimit(a.createdAt,100)||when()}))
+  }
+ }
  for(const key of ['foreshadows','timeline']){
   const rows=s[key]??[],f=key==='foreshadows';
   check(Array.isArray(rows)&&rows.length<=20000);
@@ -653,7 +663,7 @@ async function importMaster(){
  const [file]=await filePick('.zip');if(!file)return;
  try{
   const plan=await readMaster(await zipRead(file));
-  const r=await dialog('作品バックアップの取り込み','<p>新規作品として追加します。既存の作品は変更しません。大きな画像は圧縮します。</p><p>'+plan.total+' ページ ／ 候補 '+plan.count+' 件 ／ 画像 '+plan.images+' 枚</p><p>作品、話、候補、正式版、採用履歴、伏線、時系列が対象です。人物の関連付けなど対象外の記録・参照 '+plan.warnings+' 件と未対応の設定は引き継ぎません。</p>'+plan.projects.map((x,i)=>'<label class="field">'+esc(x.name)+'<select name="master'+i+'"><option value="add">追加</option><option value="skip">除外</option></select></label>').join(''));
+  const r=await dialog('作品バックアップの取り込み','<p>新規作品として追加します。既存の作品は変更しません。大きな画像は圧縮します。</p><p>'+plan.total+' ページ ／ 候補 '+plan.count+' 件 ／ 画像 '+plan.images+' 枚</p><p>作品、話、候補、正式版、採用履歴、伏線、時系列、制作ルールが対象です。共通ルールは取り込む各作品内だけに追加します。人物の関連付けなど対象外の記録・参照 '+plan.warnings+' 件と未対応の設定は引き継ぎません。</p>'+plan.projects.map((x,i)=>'<label class="field">'+esc(x.name)+'<select name="master'+i+'"><option value="add">追加</option><option value="skip">除外</option></select></label>').join(''));
   if(!r)return;
   const added=plan.projects.filter((_,i)=>r['master'+i]==='add');if(!added.length)return;
   if(storageBlocked||state.projects.length+added.length>100)throw Error('保存状態と作品数を確認してください');
