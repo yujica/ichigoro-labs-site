@@ -536,14 +536,14 @@ function readEditable(raw){
      const c=cast.get(o.characterId),f=makeFigure(c?.id||'',c?.color||colors[0]);
      f.pose=draftPoses[o.pose?.preset]||'立つ';f.joints=o.pose?.joints?poseAngles(o.pose.joints):clone(poseLibrary[f.pose]);
      Object.assign(f,pos,{flipped:!!o.flipX,rotation:clamp(o.rotation??0,-180,180),scale:clamp((o.scale??1)*380/Math.min(w,h),.2,2.5)});
-     f.v2=extraFigure(f,{facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing});
+     f.v2=extraFigure(f,{locked:!!o.locked,facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing});
      pn.figures.push(f)
     }else if(group==='parts'){
      const kind=PARTS[draftParts.indexOf(o.kind)];if(!kind){warnings++;continue}
-     v.parts.push({...pos,id:id(),kind,characterId:ref(o.characterId),scale:clamp(o.scale??1,.1,3),rotation:clamp(o.rotation??0,-180,180),flip:!!o.flipX})
+     v.parts.push({...pos,id:id(),locked:!!o.locked,kind,characterId:ref(o.characterId),scale:clamp(o.scale??1,.1,3),rotation:clamp(o.rotation??0,-180,180),flip:!!o.flipX})
     }else{
      check(Number.isFinite(o.w)&&Number.isFinite(o.h));
-     const at={id:id(),x:clamp(pos.x+.5*o.w/w,.02,.98),y:clamp(pos.y+.5*o.h/h,.02,.98),text:textLimit(o.dialogue||o.text,o.shape==='sfx'?200:1000)};
+     const at={id:id(),locked:!!o.locked,x:clamp(pos.x+.5*o.w/w,.02,.98),y:clamp(pos.y+.5*o.h/h,.02,.98),text:textLimit(o.dialogue||o.text,o.shape==='sfx'?200:1000)};
      if(o.shape==='sfx')v.effects.push({...at,size:28,rotation:0,style:Object.hasOwn(effectStyles,o.sfxStyle)?o.sfxStyle:'bold',vertical:false});
      else v.bubbles.push({...at,speaker:ref(o.speakerId),shape:Object.hasOwn(sourceShapes,o.shape)?sourceShapes[o.shape]:'round',voice:Object.hasOwn(voiceOptions,o.voice)?o.voice:'normal',offscreen:!!o.offscreen,overflow:!!o.overflow,w:clamp(o.w/w,.12,.96),h:clamp(o.h/h,.08,.93),size:16,vertical:o.h>o.w,flip:!!o.flipX,tail:o.tailType!=='none'})
     }
@@ -583,15 +583,15 @@ function editableFile(){
    z.panels[panelId]=o;q.panelIds.push(panelId);
    function add(group,kind,item){const id=uid(kind);z[group][id]={id,pageId,panelId,locked:false,...item};o.memberIds.push(id);q.layerOrder.push(id)}
    for(const f of pn.figures){
-    add('figures','fig',{...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
+    add('figures','fig',{locked:!!f.v2.locked,...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
    }
    for(const a of v.parts){
     const kind=draftParts[PARTS.indexOf(a.kind)];if(!kind)throw Error('対応外のパーツがあります。ページ設定JSONで保存してください。');
-    add('parts','prt',{...point(a.x,a.y),characterId:refs.get(a.characterId)||null,kind,scale:a.scale,rotation:a.rotation,flipX:a.flip})
+    add('parts','prt',{locked:!!a.locked,...point(a.x,a.y),characterId:refs.get(a.characterId)||null,kind,scale:a.scale,rotation:a.rotation,flipX:a.flip})
    }
    function bubble(b,sound){
     const w=b.w||.24,h=b.h||.16;
-    add('bubbles',sound?'sfx':'bub',{...point(b.x-w/2,b.y-h/2),w:w*r.w*sx,h:h*r.h*sy,tail:point(b.x+(b.flip?.45:-.45)*w,b.y+.7*h),tailType:b.tail?(b.shape==='thought'?'bubbles':'normal'):'none',shape:sound?'sfx':reverse(sourceShapes,b.shape)||'ellipse',voice:b.voice&&b.voice!=='normal'?b.voice:undefined,overflow:b.overflow||undefined,offscreen:b.offscreen||undefined,flipX:!!b.flip,speakerId:refs.get(b.speaker)||null,text:'',dialogue:b.text||'',sfxStyle:sound?(b.style||'bold'):undefined})
+    add('bubbles',sound?'sfx':'bub',{locked:!!b.locked,...point(b.x-w/2,b.y-h/2),w:w*r.w*sx,h:h*r.h*sy,tail:point(b.x+(b.flip?.45:-.45)*w,b.y+.7*h),tailType:b.tail?(b.shape==='thought'?'bubbles':'normal'):'none',shape:sound?'sfx':reverse(sourceShapes,b.shape)||'ellipse',voice:b.voice&&b.voice!=='normal'?b.voice:undefined,overflow:b.overflow||undefined,offscreen:b.offscreen||undefined,flipX:!!b.flip,speakerId:refs.get(b.speaker)||null,text:'',dialogue:b.text||'',sfxStyle:sound?(b.style||'bold'):undefined})
    }
    for(const a of v.bubbles)bubble(a,false);
    if(pn.bubble)bubble({x:pn.bubbleX,y:pn.bubbleY,text:pn.bubble,tail:true});

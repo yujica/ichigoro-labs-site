@@ -127,3 +127,7 @@ MANGA BLOCKING 1.50.1 exported an eleven-panel test project with a triangle and 
 ## Mixed page sizes and chapter art ZIP
 
 MANGA BLOCKING 1.50.1 created a three-page fixture (9:16 1000x1778, manuscript 1000x1414, 1:1 1000x1000). Imported and reloaded in Studio. Reopened Studio export in the original, saved backup, compared sizes, IDs of ratios and every frame coordinate. Chapter ZIP has nine PNGs matching the measured dimensions including four 2048x966, one 1450x2048 and one 2048x2004 detail. The 3% padding on each side is inferred from these measurements. The earlier 1481x2048 detail comparison used an older file. Remeasured at corrected 280x387 coordinates: 1514x2048. This supersedes the earlier detail size. Tests check dimensions, not identical pixels. Chapter selection covers up to 40 pages. Other styles, mixed bleed and out-of-bounds layers still need comparison.
+
+## Independent locks
+
+Tested a page with three figures, one part, a speech balloon and an SFX. Locked the first figure and each overlay, verified another figure remained editable, checked disabled editing controls, saved and reloaded. Checked editable JSON import and export, unlocking and undo. Re-imported into MANGA BLOCKING 1.50.1 and compared the lock flags of all six objects in its new backup. Studio additionally protects locked objects from direct deletion and attribute edits. Changes to the parent frame may still reposition the contents. Layer order and reassignment are separate comparisons.

@@ -137,6 +137,29 @@ if(native){
  fs.writeFileSync(path.join(out,'studio-editable.json'),JSON.stringify(edited));
  assert.ok(await p.evaluate(()=>{const r=editableFile(),z=readEditable(r);if(z.p.chapters[0].pages[0].board.panels[0].figures[0].v2.outfit!=='緑の上着')return false;r.project.pageOrder.push(r.project.pageOrder[0]);try{readEditable(r);return false}catch{return true}}));
  console.log('PASS editable draft: native import, right-to-left panels, pose, dialogue, speaker, SFX, parts, gaze, outfit, camera, export, reload and malformed file rejection');
+ await click('[data-v2=boardTool][data-kind=objects]');
+ await click('[data-v2=lockFigure]');
+ assert.ok(await p.evaluate(()=>figure().v2.locked&&document.querySelector('[data-fig=x]').disabled&&document.querySelector('[data-action=deleteFigure]').disabled));
+ const figure23=await p.evaluate(()=>JSON.stringify(figure()));
+ await p.evaluate(()=>{const el=document.querySelector('[data-fig=x]');el.value='.12';el.dispatchEvent(new Event('input',{bubbles:true}))});
+ assert.equal(await p.evaluate(()=>JSON.stringify(figure())),figure23);
+ await p.evaluate(()=>document.querySelectorAll('[data-action=selectFigure]')[1].click());
+ assert.ok(await p.evaluate(()=>!figure().v2.locked&&!document.querySelector('[data-fig=x]').disabled));
+ await click('[data-action=flipFigure]');
+ assert.equal(await p.evaluate(()=>JSON.stringify(panel().figures[0])),figure23);
+ for(const group of ['bubbles','effects','parts']){
+  const key=await p.evaluate(g=>{panelIndex=page().board.panels.findIndex(p=>p.v2[g].length);render();return panel().v2[g][0].id},group);
+  await click('[data-v2=selectOverlay][data-xid="'+key+'"]');await click('[data-v2=lockOverlay]');
+  assert.ok(await p.evaluate(()=>findOverlay().x.locked&&document.querySelector('[data-boardfield="object.x"]').disabled&&document.querySelector('[data-v2=deleteOverlay]').disabled));
+ }
+ await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
+ const locks23=await p.evaluate(()=>{const file=editableFile(),b=readEditable(file).p.chapters[0].pages[0].board;
+ return [file,b.panels.flatMap(p=>p.figures.map(f=>f.v2.locked)),...['parts','bubbles','effects'].map(k=>b.panels.flatMap(p=>p.v2[k].map(o=>o.locked)))]});
+ assert.deepEqual(locks23.slice(1),[[true,false,false],[true],[true],[true]]);
+ fs.writeFileSync(path.join(out,'studio-locks.json'),JSON.stringify(locks23[0]));
+ await click('[data-v2=lockFigure]');assert.equal(await p.evaluate(()=>figure().v2.locked),false);
+ await click('[data-action=undoBoard]');assert.equal(await p.evaluate(()=>figure().v2.locked),true);
+ console.log('PASS four independent object locks, unaffected second figure, undo and exchange');
  await go('inbox');await click('[data-v2=pasteDraft]');await fill('dialog [name=draft]',fs.readFileSync(path.join(folder,'test.md'),'utf8'));
  await click('dialog button[value=ok]');await p.waitForSelector('#draftCounts',{timeout:5000});await confirm();await p.waitForSelector('#paper');
  expected[6]='青い上着';assert.deepEqual(await check17(),expected);
