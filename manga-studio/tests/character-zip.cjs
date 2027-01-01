@@ -235,6 +235,21 @@ console.log('PASS cross-panel mouse drag, automatic and fixed membership, visual
  await click('[data-v2=lockFigure]');assert.equal(await p.evaluate(()=>figure().v2.locked),false);
  await click('[data-action=undoBoard]');assert.equal(await p.evaluate(()=>figure().v2.locked),true);
  console.log('PASS four independent object locks, unaffected second figure, undo and exchange');
+const part29=await p.evaluate(()=>{panelIndex=page().board.panels.findIndex(p=>p.v2.parts.length);boardPanelTab='objects';selectedOverlay=v2pn().parts[0].id;render();const x=findOverlay().x;return {id:x.id,kind:x.kind,locked:x.locked,flip:x.flip,c:project().characters.find(c=>c.id!==x.characterId)}});
+if(part29.locked){assert.ok(await p.$eval('[data-boardfield="object.kind"]',e=>e.disabled));await click('[data-v2=lockOverlay]')}
+const kind29=part29.kind==='手（指さす）'?'足（正面）':'手（指さす）';
+await p.select('[data-boardfield="object.kind"]',kind29);
+await p.select('[data-boardfield="object.characterId"]',part29.c.id);
+await click('[data-action=undoBoard]');
+assert.notEqual(await p.evaluate(()=>v2pn().parts[0].characterId),part29.c.id);
+await click('[data-v2=redoBoard]');
+await p.evaluate(()=>{selectedOverlay=v2pn().parts[0].id;render()});
+await click('[data-v2=flipOverlay]');
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');
+const round29=await p.evaluate(()=>{const pg=readEditable(editableFile()).p.chapters[0].pages[0],x=pg.board.panels.flatMap(p=>p.v2.parts)[0],saved=page().board.panels.flatMap(p=>p.v2.parts)[0];return [x.kind,x.flip,saved.characterId,supplement().includes(saved.kind+'／'+project().characters.find(c=>c.id===saved.characterId)?.name),!!Object.values(editableFile().project.parts)[0].characterId]});
+assert.deepEqual(round29,[kind29,!part29.flip,part29.c.id,true,true]);
+console.log('PASS part type, attribution, undo, flip, supplement, reload and exchange');
+assert.equal(await p.evaluate(()=>new Set(PARTS.slice(0,14).map(kind=>{const cv=document.createElement('canvas');cv.width=cv.height=400;drawPart(cv.getContext('2d'),makePart(kind,''),{x:0,y:0,w:400,h:400},false);return cv.toDataURL()})).size),14);
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

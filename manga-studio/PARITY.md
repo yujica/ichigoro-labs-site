@@ -151,3 +151,7 @@ Dragged the pointing figure from upper right to upper left in MANGA BLOCKING 1.5
 ## Zoom and overlapping selection
 
 Inspected the six practice courses by stepping through the public guide (40 steps, not a completion test). Observed the original zoom using Ctrl+wheel, including clamping at 0.05 and 8 canvas units and resetting with the full-page control. Studio uses a viewport transform, pinch/pan, wheel, individual panel fit and long-press selection. Desktop and emulated 390px tests exercise wheel, reset, pinch, overlap selection and verify that view gestures leave page data unchanged. The existing layer commands remain independent. Testing on physical touch hardware and guided practice tracking remain outstanding.
+
+## Part editing and attribution
+
+Inspected the public part picker (14 kinds, named characters and unassigned) and placed a fist in the sample page, revealing kind, character and mirror controls. Changed the inspector to allow reassignment and kind changes after placement and include owner, position and mirroring in the text handoff. Separate front/side feet, grasp/fist, oblique face guides and the face icon. Chrome automation checks all 14 render to distinct pixels, lock state, assignment undo/redo, type, mirroring, reload, supplement and schema 2 exchange. 390px touch emulation repeated on local HTTP. Distinctness is not pixel parity. Course completion logic remains outstanding.
