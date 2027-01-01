@@ -255,3 +255,7 @@ Inspected CHARACTER BASE home53 and cast53b for recent settings, images, people,
 ## CHARACTER BASE prompt import
 
 Two real format 2 backups, char46/export54d and export54e, were created in isolated sessions with a synthetic prompt and sample characters. Confirmed roles ref and result. Added explicit prompt choice in the character ZIP preview. Import applies to the active project, preserves service, model, note, titles, versions and pictures, and remaps links to selected people. Desktop and mobile tests cover two reference images and a separate result image, cancellation, simulated write failure with state comparison, skipping one person, opt-out and reload. Pictures are copied as part of the prompt even if a subject was skipped. Unsupported variant links count as warnings. Import limits remain 100 versions and 30 images per prompt. Full round-trip native backup export is unverified.
+
+## CHARACTER BASE finished works import
+
+Captured char46/out55, cover55 and export55b: two images selected, second designated cover, one cast member, date, memo and URL. Studio imports contents into the current project and puts the saved cover first. Real ZIP regression checks compare the complete cover bytes to the original and exercise opt-out, rollback, linked cast, type, date, status, URL and reload. Limits: 100 files per entry, 20 MiB each and about 48 MB combined per entry. Non-image file types, deleted material and cross-work mapping are not certified.

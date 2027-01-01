@@ -921,6 +921,32 @@ await p.waitForFunction(()=>project().characters.length===3&&!X('dialog').open,{
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS native prompt ZIP, cancellation, filtered cast, history, pictures, reload and opt-out')
 }
+if(native&&fs.existsSync(path.join(native,'exchange/char46/export55b'))){
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{const z=project();z.characters=[];z.v2.outputs=[];save();location.hash='settings'});
+await p.waitForSelector('[data-v2=importCharZip]');
+const dir55=path.resolve(native,'exchange/char46/export55b'),f55=path.join(dir55,fs.readdirSync(dir55).find(x=>x.endsWith('.zip')));
+async function load55(){
+ const [ch]=await Promise.all([p.waitForFileChooser(),click('[data-v2=importCharZip]')]);await ch.accept([f55]);
+ await p.waitForSelector('dialog[open] [name=includeOutputs]',{timeout:6500});
+}
+const packet55=fs.readFileSync(f55).toString('base64');
+assert.ok(await p.evaluate(async data=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(data),x=>x.charCodeAt(0))])),plan=await prepareCharacterArchive(files);
+ const before=JSON.stringify(state),real=flush;
+ try{flush=async()=>false;await commitCastPlan(plan,{includeOutputs:'yes'});return false}
+ catch(e){return e.message.includes('保存')&&before===JSON.stringify(state)}
+ finally{flush=real}
+},packet55));
+await load55();await click('dialog button[value=ok]');await p.waitForFunction(()=>project().v2.outputs.length===1&&!X('dialog').open,{timeout:6000});await p.reload();await p.waitForSelector('[data-v2=importCharZip]');
+assert.deepEqual(await p.evaluate(async b64=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(b64),x=>x.charCodeAt(0))])),read=k=>JSON.parse(utf8d.decode(files[k])),row=read('data.json').stores.contents[0],cover=files[read('manifest.json').files.find(x=>x.assetId===row.coverAssetId).original];
+ const z=project(),a=z.v2.outputs[0],raw=atob(a.files[0].bytes);return [a.title,a.type,a.status,a.text,a.memo,a.tags[0]===z.characters[read('data.json').stores.characters.findIndex(x=>x.id===row.characterIds[0])].id,a.date===row.fields.date,a.files.length,raw.length===cover.length&&cover.every((x,i)=>raw.charCodeAt(i)===x)]
+},packet55),['雨粒の記録','漫画','制作中','夜の場面','https://example.org/record',true,true,2,true]);
+await load55();await p.select('[name=includeOutputs]','no');await click('dialog button[value=ok]');await p.waitForFunction(()=>project().characters.length===4&&!X('dialog').open,{timeout:5500});assert.equal(await p.evaluate(()=>project().v2.outputs.length),1);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS native outputs ZIP, second image as cover byte for byte, status, cast, rollback and opt-out')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
