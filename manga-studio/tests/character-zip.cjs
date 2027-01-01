@@ -1007,6 +1007,30 @@ assert.ok(exported58.length>500);fs.writeFileSync(process.env.QA_OUTPUT+'/check-
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS exchange ZIP, single scope, age lock, tag, variant, event and image bytes')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project(),v=z.v2;z.name='検証の灯台';z.characters=['星見','波音'].map(n=>{const c=makeChar(n);c.v2=extraCharacter(c);return c});const [a,b]=z.characters,links=[a.id,b.id],image=practiceArt();
+ z.relations=[{id:id(),from:a.id,to:b.id,label:'友人',detail:{trust:4,surface:'親しい'}}];
+ v.graphs=[{id:id(),title:'灯台組',members:links,positions:{}}];
+ v.assets=[createRecord('灯台','',{image,category:'背景',links,official:[a.id]})];
+ v.prompts=[createRecord('雨の線','夜の雨',{links,type:'イラスト',rating:4,model:'M59',source:'画材',revisions:[{text:'雨',note:'初稿',created:when()}],pictures:[{kind:0,name:'灯台',image}]})];
+ v.outputs=[createRecord('灯台の絵','夜',{from:z.id,tags:links,status:'制作中',type:'漫画',date:'2026-01-02',memo:'https://example.org/book',files:[{name:'tower.png',mime:'image/png',bytes:image.split(',')[1]}]})];
+ cid=a.id;save();location.hash='settings'
+});
+await p.waitForSelector('[data-v2=nativeProject]');
+const session59=await p.createCDPSession(),folder59=fs.mkdtempSync(process.env.QA_OUTPUT+'/full-out-');
+await session59.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder59});
+await click('[data-v2=nativeProject]');await click('dialog button[value=ok]');
+for(let i=0;i<80&&!fs.readdirSync(folder59).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f59=folder59+'/'+fs.readdirSync(folder59).find(x=>x.endsWith('.zip'));
+assert.deepEqual(await p.evaluate(async encoded=>{
+ const files=await zipRead(new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))])),plan=await prepareCharacterArchive(files),s=JSON.parse(utf8d.decode(files['data.json'])).stores;
+ return [plan.items.length,plan.edges,plan.maps,plan.promptCount,plan.outputCount,s.assets.length,s.asset_links.length,s.contents[0].coverAssetId===s.assets[0].id,s.prompts[0].versions[0].body]
+},fs.readFileSync(f59).toString('base64')),[2,1,1,1,1,1,4,true,'雨']);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS whole project character ZIP, two people, graph, relationship, prompt and cover sharing one image',f59)
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');

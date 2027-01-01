@@ -463,6 +463,12 @@ case'transferAll':case'transferOne':{
  if(a==='transferOne'&&!X('dossierTarget')?.value){toast('対象から人物を選んでください');return}
  try{await copy(characterTransfer(selected))}catch(err){toast(err.message)}return
 }
+case'nativeProject':{
+ if(!character()){toast('人物を登録してください');return}
+ if(!await dialog('作品内の人物資料をまとめて書き出す','<p>現在の作品の人物設定・素材・関係・相関図のメンバー・プロンプト・成果物をCHARACTER BASE形式のZIPにまとめます。メモや画像、文書も含まれます。</p><p>原稿、ネーム、独自項目、相関図の位置などは含みません。工房のバックアップは別に保存してください。取り込み先では既存のデータを残す「追加」を選べます。</p>'))return;
+ try{download(fileName(project().name)+'-character-base.zip',await nativePersonZip(character(),true))}catch(err){toast('書き出しを中止しました。'+err.message)}
+ return
+}
 case'nativePerson':{
  const who=character();if(!who)return;
  if(!await dialog('人物の交換用ZIP','<p>'+esc(who.name)+' の標準設定・派生・世界線・年表・対応する履歴・関連素材と作品の基本情報を書き出します。</p><p>他の人物、独自項目、相関図、プロンプト、成果物は含みません。全データの保存には工房のバックアップを使ってください。</p>'))return;
@@ -951,9 +957,9 @@ function characterTransfer(chars){
  return 'いちごろ漫画工房 ・ 人物設定 '+chars.length+'人\n<<<CHARACTER-BASE-HANDOFF v1>>>\n'+JSON.stringify(packet)+'\n<<<END CHARACTER-BASE-HANDOFF>>>\n'
 }
 
-async function nativePersonZip(c){
+async function nativePersonZip(c,whole=false){
  if(!c)throw Error('人物を選択してください');
- const p=project(),t=Date.now(),stores=characterPacket([c]).stores,info=stores.characters[0];
+ const p=project(),t=Date.now(),chars=whole?p.characters:[c],stores=characterPacket(chars).stores,byId=new Map(chars.map((x,i)=>[x.id,{person:x,info:stores.characters[i]}]));
  const files={},manifest=[],tags=new Map(),keys=new Map([...archiveKeys].map(([k,v])=>[v,k]));
  const stamp={createdAt:t,updatedAt:t,isSample:false};
  Object.assign(stores,{assets:[],asset_links:[],tags:[],life_events:[],character_history:[],world_overrides:[],relationships:[],relationship_history:[],prompts:[],contents:[]});
@@ -961,20 +967,53 @@ async function nativePersonZip(c){
   if(!tags.has(name)){const row={name,id:id(),createdAt:t};tags.set(name,row.id);stores.tags.push(row)}
   return tags.get(name)
  });
- Object.assign(info,stamp,{tagIds:tagIds(c.v2.tags)});
+
  for(const row of stores.character_settings){row.id=id();row.updatedAt=t}
  for(const [i,row] of stores.character_variants.entries())Object.assign(row,stamp,{order:i});
  for(const row of [...stores.works,...stores.worlds])Object.assign(row,stamp);
  for(const row of stores.work_characters)row.id=id();
- for(const [i,x] of c.v2.life.entries())stores.life_events.push({...stamp,id:x.id,characterId:c.id,title:x.title,when:x.date||'',body:x.text||'',kind:x.status||'その他',relatedIds:[],sortKey:i});
+ for(const {person:c,info} of byId.values()){
+ Object.assign(info,stamp,{tagIds:tagIds(c.v2.tags)});
+ for(const [i,x] of c.v2.life.entries())stores.life_events.push({...stamp,id:x.id,characterId:c.id,title:x.title,when:x.date||'',body:x.text||'',kind:x.status||'その他',relatedIds:(x.tags||[]).filter(k=>byId.has(k)),sortKey:i});
  for(const h of c.v2.history){
   const fieldKey=keys.get(h.title);if(!fieldKey||fieldKey==='imageColors')continue;
   const variantId=h.type==='variants'?h.from:null,worldId=h.type==='worlds'?h.from:null;
   if(variantId&&!stores.character_variants.some(v=>v.id===variantId)||worldId&&!stores.worlds.some(w=>w.id===worldId))continue;
   stores.character_history.push({id:h.id,characterId:c.id,variantId,worldId,fieldKey,before:h.text||'',after:(h.memo||'').replace(/^変更後：/,''),afterStatus:h.status||'draft',reason:h.category||'',relatedNote:h.date||'',changedAt:Date.parse(h.created)||t})
  }
+ }
  let total=0;
- const pictures=materialRecords().filter(x=>x.links.includes(c.id)&&(x.image||x.files?.length));
+ const pictures=materialRecords().filter(x=>(whole||x.links.includes(c.id))&&(x.image||x.files?.length));
+ if(whole){
+  stores.relation_maps=p.v2.graphs.map(g=>({...stamp,id:g.id,name:g.title,workId:p.id,autoCast:false,memberIds:g.members.filter(k=>byId.has(k)),excludedIds:[],worldId:null,positions:{}}));
+  for(const r of p.relations)if(byId.has(r.from)&&byId.has(r.to))stores.relationships.push({...stamp,id:r.id||id(),fromId:r.from,toId:r.to,kind:r.label,worldId:null,fields:relationFields(r.detail)});
+  const known=new Map();
+  for(const a of pictures)if(a.image&&!known.has(a.image))known.set(a.image,a);
+  function link(a,type,targetId,order,role){
+   let asset=known.get(a.image);
+   if(!asset){asset=a;pictures.push(asset);if(a.image)known.set(a.image,asset)}
+   (asset.related??=[]).push({targetType:type,targetId,order,...(role?{role}:{})})
+  }
+  const types=['基本キャラクター再現','イラスト生成','漫画生成','アニメーション生成','動画生成','3Dモデル生成','LINEスタンプ生成','グッズ制作','衣装変更','表情変更','ネガティブプロンプト'];
+  for(const a of p.v2.prompts){
+   const versions=(a.revisions||[]).map((r,i)=>({no:i+1,body:r.text,note:r.note,savedAt:Date.parse(r.created)||t}));
+   stores.prompts.push({...stamp,id:a.id,title:a.title,body:a.text,kind:types[PROMPT_TYPES.indexOf(a.type)]||a.type||types[0],fields:{service:a.source||'',model:a.model||'',memo:a.memo||''},characterIds:promptMembers(a).filter(k=>byId.has(k)),variantIds:[],rating:a.rating||0,version:versions.length+1,versions,createdAt:Date.parse(a.created)||t,updatedAt:Date.parse(a.updated)||t});
+   for(const [i,x] of (a.pictures||[]).entries())link({title:x.name||a.title,image:x.image},'prompt',a.id,i,x.kind?'result':'ref')
+  }
+  for(const a of p.v2.outputs){
+   const row={...stamp,id:a.id,title:a.title,kind:a.type,status:a.status,fields:{date:a.date,memo:a.text,url:a.memo},characterIds:a.tags.filter(k=>byId.has(k)),createdAt:Date.parse(a.created)||t};
+   if(a.from===p.id)row.workId=p.id;
+   stores.contents.push(row);
+   for(const [i,f] of a.files.entries()){
+    const image=['image/png','image/jpeg','image/webp'].includes(f.mime)?'data:'+f.mime+';base64,'+f.bytes:'';
+    link({title:f.name||a.title,image,files:[f]},'content',a.id,i)
+   }
+  }
+  for(const a of pictures)for(const k of a.promptIds||[]){
+   if(!a.image||!stores.prompts.some(x=>x.id===k)||a.related?.some(x=>x.targetType==='prompt'&&x.targetId===k))continue;
+   (a.related??=[]).push({targetType:'prompt',targetId:k,order:0,role:'ref'})
+  }
+ }
  for(const [order,a] of pictures.entries()){
   const assetId=id(),f=a.files?.[0],mimeType=a.image?a.image.split(';')[0].slice(5):f.mime;
   const data=atob(a.image?a.image.split(',')[1]:f.bytes),size=data.length;
@@ -991,20 +1030,27 @@ async function nativePersonZip(c){
    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
    const thumb=await new Promise(r=>canvas.toBlob(r,'image/webp',.85));
    if(thumb){row.thumb='thumbs/'+assetId+(thumb.type==='image/webp'?'.webp':'.png');files[row.thumb]=new Uint8Array(await thumb.arrayBuffer())}
-   if(!info.mainAssetId&&a.image===c.refs[0])info.mainAssetId=assetId
+
   }
   manifest.push(row);
   stores.assets.push({id:assetId,name:a.title,category:a.category||'その他',mimeType,size,width,height,tagIds:tagIds(a.tags),favorite:!!a.favorite,memo:a.memo||'',createdAt:Date.parse(a.created)||t,updatedAt:t});
-  stores.asset_links.push({id:id(),assetId,targetType:'character',targetId:c.id,official:!!a.official?.includes(c.id),order,createdAt:t})
+  for(const k of a.links||[]){
+   const entry=byId.get(k);if(!entry)continue;
+   if(a.image&&!entry.info.mainAssetId&&a.image===entry.person.refs[0])entry.info.mainAssetId=assetId;
+   stores.asset_links.push({id:id(),assetId,targetType:'character',targetId:k,official:!!a.official?.includes(k),order,createdAt:t})
+  }
+  for(const l of a.related||[]){
+   stores.asset_links.push({id:id(),assetId,...l,official:false,createdAt:t});
+   if(l.targetType==='content'&&!l.order)stores.contents.find(x=>x.id===l.targetId).coverAssetId=assetId
+  }
  }
  const counts=Object.fromEntries(Object.entries(stores).map(([k,v])=>[k,v.length]));
- files['manifest.json']=JSON.stringify({app:'CHARACTER BASE',kind:'character',formatVersion:2,appVersion:'ichigoro',exportedAt:t,title:c.name,counts,files:manifest});
+ files['manifest.json']=JSON.stringify({app:'CHARACTER BASE',kind:whole?'full':'character',formatVersion:2,appVersion:'ichigoro',exportedAt:t,title:whole?p.name:c.name,counts,files:manifest});
  files['data.json']=JSON.stringify({formatVersion:2,stores});
  const blob=zipStore(files);
  if(blob.size>80*1024*1024)throw Error('ZIPの容量が80MiBを超えています');
  return blob
 }
-
 async function receiveTransfer(){
  const input=await dialog('人物設定の受け取り','<label class="field">CHARACTER BASE のコピーを貼り付け<textarea name="packet" id="castTransfer" rows="9" required maxlength="16000000"></textarea></label>');
  if(!input)return;
