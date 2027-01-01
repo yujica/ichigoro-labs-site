@@ -750,7 +750,64 @@ function panelStep(action){
  if(l?.course!=='panels'||l.paused||['template','reshape','add','delete','focus','camera','bleed','memo'][l.step]!==action)return;
  l.step++;l.target=v2pn().frameKey;save();if(X('practiceHint'))X('practiceHint').innerHTML=partHint()
 }
+const rehearsalSteps=[
+ ['switch','ChatGPTに切り替える','画像と文章を用意できました。作画アプリに移る練習をします。'],
+ ['attach','＋ 画像を添付','入力欄のそばにある「＋」から画像を選びます。'],
+ ['choose','画像を追加','ページと上下のコマを選んで追加します。'],
+ ['paste','文章を貼り付ける','コピーした作画指示文を入力欄に貼り付けます。'],
+ ['send','送信を練習','添付した画像とセリフを確認し、練習用の送信ボタンを押します。']
+];
+function rehearsalItems(){
+ const items=chapterGuides([page()]);
+ const chosen=guideChoice(items,10);return items.filter((x,i)=>chosen.includes(i))
+}
+function rehearsalCard(key){
+ const i=rehearsalSteps.findIndex(a=>a[0]===key);
+ if(i<0)return '';
+ const files=i>=2?rehearsalItems():[];
+ const list=files.map((x,j)=>i===2?'<label class="row"><input type="checkbox" data-rehearse="'+j+'">'+esc(x.label)+'</label>':'<span>'+esc(x.name)+'</span>').join('');
+ return '<section class="stack"><strong>作画アプリの操作体験</strong><small>練習画面です。外部への送信やクリップボードの読み取りはありません。</small>'+list+
+ (i>0?'<textarea aria-label="作画依頼の練習" rows="4" readonly placeholder="作画の指示">'+(i>=4?esc(guideInstructions(files)):'')+'</textarea>':'')+
+ vb(rehearsalSteps[i][1],'rehearse', 'data-kind="'+key+'"','primary')+'</section>'
+}
+const introTitles=['作品をつくる','2段に割る','人物を配置する','セリフを書く','作画を依頼する'];
+const introTasks=[
+ [1,'next','1ページ目を開きました。次はコマ割りです。'],
+ [2,'two','「コマ割りを選ぶ」で「2段」を選び、確定します。'],
+ [2,'next','上下にコマができました。人物を入れましょう。'],
+ [3,'first','上段で「＋ 人物」を押して、ミナを選びます。'],
+ [3,'face','ミナを選び、「構図に合わせる」で「顔」を押します。'],
+ [3,'second','下段で「＋ 人物」を押して、同じミナを選びます。'],
+ [3,'pose','下段の人物の「ポーズ」を「挙手」などに変えます。'],
+ [3,'move','下段の人物の胴体を指で引いて、位置を変えます。'],
+ [3,'undo','「元に戻す」で今の移動を取り消します。'],
+ [3,'next','人物の配置ができました。'],
+ [4,'line2','下段の「＋ 吹き出し」でセリフを入れます。'],
+ [4,'next','セリフが入りました。作画資料を用意しましょう。'],
+ [5,'export','「作画用画像を選ぶ・保存」を開き、画像を保存します。'],
+ [5,'copy','「作画用画像を選ぶ・保存」で「文章をコピー」を押します。'],
+ ...rehearsalSteps.map(([key,,text])=>[5,key,text])
+];
+function introFocus(){
+ const act=introAction();
+ boardPanelTab=['export','copy'].includes(act)?'review':'objects';
+ panelIndex=['second','pose','move','undo','line2'].includes(act)&&page().board.panels.length>1?1:0;
+ selectedOverlay='';figureId=panel().figures.at(-1)?.id||''
+}
+function introAction(){const l=project().v2.lesson;return l?.course==='intro'&&!l.paused?introTasks[l.step]?.[1]:''}
+function introAdvance(action){
+ if(introAction()!==action)return;
+ const l=project().v2.lesson;l.step++;save();
+ if(X('practiceHint'))X('practiceHint').innerHTML=partHint()
+}
+function introHint(l){
+ if(introTasks[l.step]?.[1]==='undo'&&!undoBoard.length)l.step--;
+ const row=introTasks[l.step],stage=row?.[0]||5;
+ const buttons=(!row?vb('もう一度','startIntro'):l.paused?vb('再開','resumeParts',xid(project().id)):((row[1]==='next'?vb('つづける','introNext','','primary'):'')+(l.step?vb('ひとつ前へ','introBack'):'')+vb('ここで休む','leaveParts')))+(!row||l.paused?vb('元の作品へ','leaveParts'):'');
+ return '<div class="stack" role="status"><strong>入門 '+stage+' / 5　'+introTitles[stage-1]+'</strong><progress style="width:100%" max="'+introTasks.length+'" value="'+l.step+'"></progress><span>'+(row?row[2]:'入門を完了しました。作画アプリに保存した画像を添付し、文章を貼り付けてください。送信はご自身で行います。')+'</span>'+(l.paused?'':rehearsalCard(row?.[1]))+'<div class="actions">'+buttons+'</div></div>'
+}
 const courses={
+ intro:['入門','startIntro',introTasks],
  common:['共通操作','startCommon',commonTasks],
  figures:['人物','startFigures',figureTasks],
  parts:['パーツ','startParts',partTasks],
@@ -761,13 +818,13 @@ const courses={
 const tasksFor=l=>courses[l.course][2];
 function practiceMenu(){
  const active=state.projects.filter(p=>p.v2?.lesson&&p.v2.lesson.step<tasksFor(p.v2.lesson).length);
- return section('画像ネームの練習','<p>練習専用の作品で、6つのコースから操作を選べます。</p><div class="actions">'+active.map(p=>vb(esc(p.name)+' を再開（'+(p.v2.lesson.step+1)+'/'+tasksFor(p.v2.lesson).length+'）','resumeParts',xid(p.id))).join('')+Object.values(courses).map(([title,action])=>vb(title+'を練習',action)).join('')+'</div>')
+ return section('画像ネームの練習','<p>入門で最初の1ページを仕上げるか、6つのコースで操作を練習できます。</p><div class="actions">'+active.map(p=>vb(esc(p.name)+' を再開（'+(p.v2.lesson.step+1)+'/'+tasksFor(p.v2.lesson).length+'）','resumeParts',xid(p.id))).join('')+vb('はじめてのコマ割り','startIntro','','primary')+Object.values(courses).filter(c=>c[1]!=='startIntro').map(([title,action])=>vb(title+'を練習',action)).join('')+'</div>')
 }
 function openPractice(z){
  state.active=z.id;cid=chapterId=pageId=figureId=selectedOverlay='';panelIndex=0;undoBoard=[];redoStack=[];boardMode='normal';boardPanelTab='objects';
  hydrate();syncSelection();
  const l=z.v2.lesson;
- if(l?.course==='panels'){
+ if(l?.course==='intro'){l.paused=false;introFocus()}else if(l?.course==='panels'){
   l.paused=false;boardPanelTab='panels';panelIndex=Math.max(0,page().board.panels.findIndex(p=>p.v2.frameKey===l.target))
  }else if(l?.course==='pages'){
   l.paused=false;boardPanelTab='page';
@@ -777,6 +834,7 @@ function openPractice(z){
 }
 function partHint(){
  const l=project().v2.lesson;if(!l)return '';
+ if(l.course==='intro')return introHint(l);
  const tasks=tasksFor(l),n=tasks.length,over=l.step===n;
  const msg=over?(l.skips?'最後まで進みました。スキップ '+l.skips+' 件':n+'つの操作をすべて完了しました。'):tasks[l.step];
  return '<div role="status" class="stack"><strong>'+courses[l.course][0]+'練習 '+Math.min(l.step+1,n)+' / '+n+'</strong><progress style="width:100%" max="'+n+'" value="'+l.step+'"></progress><span>'+msg+'</span><div class="actions">'+
@@ -916,10 +974,27 @@ async function boardAction(e){const a=e.dataset.v2,kind=e.dataset.kind,k=e.datas
 if(found?.x.locked&&['toggleOutside','toggleOverflow','toggleVertical','toggleTail','flipOverlay','deleteOverlay'].includes(a))return false;
 if(['splitHorizontal','splitVertical','deletePanel','mergePanel'].includes(a)&&pn.locked){toast('先にコマの固定を解除してください');return false}
 switch(a){
-case'startPanels':case'startPages':case'startCommon':case'startFigures':case'startBubbles':case'startParts':{
+case'rehearse':{
+ if(introAction()!==kind||!rehearsalSteps.some(([key])=>key===kind))return false;
+ if(kind==='choose'&&document.querySelector('[data-rehearse]:not(:checked)')){toast('お手本の画像をすべて選んでください');return false}
+ introAdvance(kind);return false
+}
+case'introBack':{
+ const l=project().v2.lesson;if(l?.course!=='intro'||!l.step)return false;
+ l.step--;introFocus();break}
+case'introNext':introAdvance('next');introFocus();break;
+case'startIntro':case'startPanels':case'startPages':case'startCommon':case'startFigures':case'startBubbles':case'startParts':{
  if(state.projects.length>=100){toast('作品数が上限に達しました');return false}
  const course=Object.keys(courses).find(k=>courses[k][1]===a);const z=makeProject('練習・'+courses[course][0]+' '+(state.projects.filter(p=>p.v2.lesson).length+1));
  z.characters=[makeChar('ミナ'),makeChar('蓮','',colors[2])];z.chapters[0].pages[0].board=makeBoard('single');
+ if(course==='intro'){
+  const result=await dialog('入門 1 / 5　作品をつくる','<p>4コマを2段に変え、人物とセリフを入れて、作画用の資料を作ります。練習用の作品は端末に残ります。</p><label class="field">作品名<input maxlength="140" name="introTitle" placeholder="例　雨あがり"></label><button type="button" id="introExample">お手本を入れる</button>',d=>{
+    const input=d.querySelector('[name=introTitle]');X('introExample').onclick=()=>{input.value='雨あがり';input.focus()}
+  });
+  if(!result)return false;
+  z.name='練習・'+(result.introTitle.trim()||'雨あがり');
+  const b=z.chapters[0].pages[0].board;b.paper=paperSpec({aspectId:'9:16'});applyComposition(b,6,false)
+ }
  if(course==='pages')z.chapters[0].pages[0].board.paper=paperSpec({aspectId:'manuscript'});
  if(course==='common'){
   const board=z.chapters[0].pages[0].board=makeBoard('two');
@@ -952,7 +1027,7 @@ case'resetQuad':if(pn.locked)return false;pushUndo();pn.corners=null;break;
 case'fitFigure':case'figureRange':{
  const f=figure();if(!f||f.v2.locked)return false;
  pushUndo();
- if(kind==='bust')stepPart('bust',f,null,'figures');if(a==='fitFigure')fitFigure(f,rectFor(panelIndex),kind);
+ if(kind==='bust')stepPart('bust',f,null,'figures');if(a==='fitFigure'){fitFigure(f,rectFor(panelIndex),kind);if(kind==='face'&&panelIndex===0)introAdvance('face')}
  else{
   f.v2.crop=kind==='custom'?(figureCut(f)||{top:null,bottom:null}):null;
   f.v2.framing=kind
@@ -980,7 +1055,7 @@ case'overflowPanel':pushUndo();pn.overflow=!pn.overflow;break;
 case'borderPanel':pushUndo();pn.border=pn.border?0:3;break;
 case'boardTool':boardPanelTab=kind;render();return false;
 case'reviewMode':boardMode=kind;render();return false;
-case'addBubble':{const r=await dialog('吹き出しを配置','<label class="field">文字（後で入力できます）<textarea name="text"></textarea></label><label class="field">話者<select name="speaker"><option value="">語り</option>'+charOptions('')+'</select></label><label class="field">形<select name="shape">'+Object.entries(SHAPES).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')+'</select></label>');if(!r)return false;pushUndo();const x=makeBubble(r.text,r.speaker,r.shape);pn.bubbles.push(x);selectedOverlay=x.id;stepPart('place',x,null,'bubbles');break}
+case'addBubble':{const sample=introAction()==='line2'&&panelIndex===1;const r=await dialog('吹き出しを配置',(sample?'<button type="button" id="introLine">お手本を入れる</button>':'')+'<label class="field">文字（後で入力できます）<textarea name="text"></textarea></label><label class="field">話者<select name="speaker"><option value="">語り</option>'+charOptions('')+'</select></label><label class="field">形<select name="shape">'+Object.entries(SHAPES).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')+'</select></label>',d=>{if(sample)X('introLine').onclick=()=>{d.querySelector('[name=text]').value='雨、やんだよ！'}});if(!r)return false;pushUndo();const x=makeBubble(r.text,r.speaker,r.shape);pn.bubbles.push(x);selectedOverlay=x.id;if(panelIndex===1&&x.text.trim())introAdvance('line2');stepPart('place',x,null,'bubbles');break}
 case'addPart':{const r=await dialog('パーツを配置','<label class="field">パーツ<select name="kind">'+PARTS.map(t=>'<option>'+esc(t)+'</option>').join('')+'</select></label><label class="field">対象人物<select name="characterId">'+charOptions('',true)+'</select></label>');if(!r)return false;pushUndo();const x=makePart(r.kind,r.characterId);pn.parts.push(x);selectedOverlay=x.id;stepPart('place',x);break}
 case'addEffect':{const r=await ask('描き文字を追加','擬音・効果音','ドン');if(!r)return false;pushUndo();const x={id:id(),text:r,x:.45,y:.4,size:34,rotation:0,vertical:false};pn.effects.push(x);selectedOverlay=x.id;break}
 case'selectOverlay':selectedOverlay=k;render();return false;
@@ -1017,7 +1092,7 @@ case'chooseComposition':{
  if(frameMetrics[index].length<b.panels.length&&!await confirmDelete('後ろのコマのメモと差し替え画像が外れます。配置した人物や吹き出しは残ります。変更しますか？'))return false;
  const next=reframePage(pg,index);
  if(!next){toast('1コマの配置上限を超えるため変更できません');return false}
- pushUndo();pg.board=next;panelIndex=0;selectedOverlay=figureId='';panelStep('template');break}
+ pushUndo();pg.board=next;panelIndex=0;selectedOverlay=figureId='';panelStep('template');if(index===1)introAdvance('two');break}
 case'addBoardPage':{
  const result=await dialog('ページ追加','<label class="field">タイトル<input name="title" required maxlength="150" value="ページ '+(chapter().pages.length+1)+'"></label><label class="field">用紙<select name="ratio">'+paperOptions(paperSpec(b.paper).aspectId)+'</select></label>'+gallery36(),galleryEvents);
  if(!result?.title.trim())return false;
@@ -1037,7 +1112,7 @@ default:return false
 }return true}
 let boardInputUndo=null;
 $('#app').addEventListener('pointerdown',e=>{if(e.target.matches('input[type=range][data-boardfield]')){pushUndo();boardInputUndo=e.target}});
-$('#app').addEventListener('input',e=>{let el=e.target,key=el.dataset.boardfield;if(!key||el.disabled)return;let[scope,k]=key.split('.'),value=el.type==='range'?+el.value:el.value;if(el.type==='range'&&boardInputUndo!==el){pushUndo();boardInputUndo=el}if(scope==='object'){let f=findOverlay();if(f&&!f.x.locked){if(el.tagName==='SELECT'&&f.x[k]!==value)pushUndo();const old=f.x[k];f.x[k]=value;if(f.kind==='part')stepPart(k,f.x,old);else if(f.kind==='bubble'&&old!==value)stepPart(k,f.x,old,'bubbles')}}else if(scope==='figure'&&figure()){const v=figure().v2;
+$('#app').addEventListener('input',e=>{let el=e.target,key=el.dataset.boardfield;if(!key||el.disabled)return;let[scope,k]=key.split('.'),value=el.type==='range'?+el.value:el.value;if(el.type==='range'&&boardInputUndo!==el){pushUndo();boardInputUndo=el}if(scope==='object'){let f=findOverlay();if(f&&!f.x.locked){if(el.tagName==='SELECT'&&f.x[k]!==value)pushUndo();const old=f.x[k];f.x[k]=value;if(f.kind==='bubble'&&k==='text'&&value.trim()&&panelIndex===1)introAdvance('line2');if(f.kind==='part')stepPart(k,f.x,old);else if(f.kind==='bubble'&&old!==value)stepPart(k,f.x,old,'bubbles')}}else if(scope==='figure'&&figure()){const v=figure().v2;
  if(k==='cropTop'||k==='cropBottom'){
   const c=v.crop||{top:null,bottom:null};
   if(k==='cropTop')c.top=value===2?null:Math.max(value,(c.bottom??-2)+.01);
@@ -1119,29 +1194,69 @@ async function guideBlob(item,aspect){
 function guideInstructions(items){
  return ['添付ファイル',...items.map(x=>x.name+'　'+x.label),'ページ全体のコマ順と位置を基準にしてください。個別のコマ画像は詳細を確認するためのものです。空の吹き出しと点線の擬音枠には補助資料の文言を使用してください。',guideText(items,buildPrompt),guideText(items,supplement),guideText(items,templateName)].join('\n\n')
 }
+function guideHandoff(d,items,boxes){
+ const button=X('saveGuides'),note=X('handoffNote'),ok=d.querySelector('[value=ok]');
+ const update=()=>note.textContent=introAction()==='copy'?'次に「文章をコピー」を押します。':introAction()==='export'?'まず画像を保存します。複数ファイルが許可されていない場合は各行の「保存」を使えます。':'画像を添付し、コピーした文章を作画アプリに貼り付けてください。';
+ update();
+ const saved=new Set();
+ function mark(indices){
+  for(const i of indices)saved.add(i);
+  if(boxes.every((b,i)=>!b.checked||saved.has(i))){introAdvance('export');update()}
+ }
+ button.onclick=async()=>{
+  if(ok.disabled||button.disabled)return;
+  const selected=items.flatMap((item,i)=>boxes[i].checked?[i]:[]);
+  const controls=[...d.querySelectorAll('button,input,select')],prev=controls.map(e=>e.disabled);
+  controls.forEach(e=>e.disabled=true);
+  try{
+   for(const [n,i] of selected.entries()){
+    note.textContent=(n+1)+' / '+selected.length+' 枚を準備中';
+    const blob=await guideBlob(items[i],X('guideRatio').value);
+    if(!d.open||!note.isConnected)return;
+    download(items[i].name,blob);await new Promise(r=>setTimeout(r,230))
+   }
+   mark(selected);note.textContent=selected.length+' 枚の保存を開始しました。ダウンロード一覧で枚数を確認してください。'+(introAction()==='copy'?' 次に「文章をコピー」を押します。':'')
+  }catch(e){note.textContent=e.message}
+  finally{controls.forEach((e,i)=>e.disabled=prev[i])}
+ };
+ X('copyGuide').onclick=async()=>{
+  const area=X('guideText');
+  let copied=false;
+  try{await navigator.clipboard.writeText(area.value);copied=true}catch{
+   area.closest('details').open=true;area.focus();area.select();
+   try{copied=document.execCommand('copy')}catch{}
+  }
+  if(!copied){note.textContent='文章を選択しました。端末のコピー操作を使ってください。';return}
+  if(!note.isConnected)return;
+  const finish=introAction()==='copy';introAdvance('copy');
+  note.textContent='コピーしました。作画アプリで画像を添付し、文章を貼り付けてください。';
+  if(finish&&d.open)d.close('copied')
+ };
+ return mark
+}
 async function guideExport(all=false){
  const pg=page(),pages=all?chapter().pages:[pg],names=fileName(all?chapter().title:pg.title);
  if(pages.length>40){toast('一括書き出しは40ページまでです。ページごとに保存してください。');return}
  const items=chapterGuides(pages);
  const rows=items.map((x,i)=>'<div class="row"><label class="row fill"><input type="checkbox" data-pick="'+i+'" '+(x.index===-1?'checked disabled':'')+'>'+esc(x.label)+'</label><button type="button" class="secondary" data-single="'+i+'">保存</button></div>').join('');
- const result=await dialog('作画用の画像を選ぶ','<div class="row"><label class="field">添付枚数の目安<select id="guideLimit"><option value="10">ChatGPT ・ 10枚</option><option value="14">Gemini ・ 14枚</option><option value="40">まとめて ・ 40枚</option></select></label><label class="field">用紙<select id="guideRatio">'+(all?'<option value="">各ページの設定</option>':'')+paperOptions(all?'':paperSpec(page().board.paper).aspectId,true)+'</select></label></div><p>ネームは長辺2048pxの白黒PNGです。人物名とセリフは作画指示文に入ります。参照画像は元の色で保存します。</p><div class="row"><button class="secondary" type="button" id="autoGuide">おまかせ選択</button><strong id="guideCount" aria-live="polite"></strong></div><div class="stack">'+rows+'</div><details><summary>作画指示文を確認</summary><textarea rows="8" id="guideText" readonly></textarea><button type="button" id="copyGuide">文章をコピー</button></details><p id="guideNotice" role="status">確定すると選んだ画像と作画指示文をZIPに保存します。</p>',d=>{
+ const result=await dialog('作画用の画像を選ぶ','<div class="row"><label class="field">添付枚数の目安<select id="guideLimit"><option value="10">ChatGPT ・ 10枚</option><option value="14">Gemini ・ 14枚</option><option value="40">まとめて ・ 40枚</option></select></label><label class="field">用紙<select id="guideRatio">'+(all?'<option value="">各ページの設定</option>':'')+paperOptions(all?'':paperSpec(page().board.paper).aspectId,true)+'</select></label></div><p>ネームは長辺2048pxの白黒PNGです。人物名とセリフは作画指示文に入ります。参照画像は元の色で保存します。</p><div class="row"><button class="secondary" type="button" id="autoGuide">おまかせ選択</button><strong id="guideCount" aria-live="polite"></strong></div><div class="stack">'+rows+'</div><div class="actions"><button type="button" class="primary" id="saveGuides">選択した画像を保存</button><button type="button" id="copyGuide">文章をコピー</button></div><p role="status" id="handoffNote"></p><details><summary>作画指示文を確認</summary><textarea rows="8" id="guideText" readonly></textarea></details><p id="guideNotice" role="status">確定すると選んだ画像と作画指示文をZIPに保存します。</p>',d=>{
   pageStep('export');const boxes=[...d.querySelectorAll('[data-pick]')],ok=d.querySelector('[value=ok]'),limit=X('guideLimit'),notice=X('guideNotice');
   let active=false;
   const update=()=>{
    const chosen=items.filter((_,i)=>boxes[i].checked);
    X('guideCount').textContent=chosen.length+' / '+limit.value+' 枚';
    X('guideText').value=guideInstructions(chosen);
-   ok.disabled=active||chosen.length>+limit.value;
+   ok.disabled=active||chosen.length>+limit.value;X('saveGuides').disabled=ok.disabled;
    notice.textContent=chosen.length>+limit.value?'選んだ枚数が目安を超えています。枚数を減らすか上限を変更してください。':'確定すると画像と作画指示文をZIPに保存します。'
   };
   const select=()=>{const picks=guideChoice(items,+limit.value);boxes.forEach((x,i)=>x.checked=picks.includes(i));update()};
   for(const box of boxes)box.onchange=update;
   X('autoGuide').onclick=select;limit.onchange=select;select();
-  X('copyGuide').onclick=()=>copy(X('guideText').value);
+  const markSaved=guideHandoff(d,items,boxes);
   for(const btn of d.querySelectorAll('[data-single]'))btn.onclick=async()=>{
    if(active)return;active=true;ok.disabled=true;
    const item=items[Number(btn.dataset.single)];
-   try{const blob=await guideBlob(item,X('guideRatio').value);if(d.open&&notice.isConnected)download(item.name,blob)}
+   try{const blob=await guideBlob(item,X('guideRatio').value);if(d.open&&notice.isConnected){download(item.name,blob);markSaved([+btn.dataset.single])}}
    catch(e){toast(e.message)}finally{active=false;if(notice.isConnected)update()}
   }
  });

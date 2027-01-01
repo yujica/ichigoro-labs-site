@@ -449,6 +449,51 @@ await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practic
 const check38=await p.evaluate(()=>{const q=Object.values(editableFile().project.panels)[0];return [q.points[0].y,q.points[1].y,q.camera,q.textName,supplement().includes('テキストネーム：Aが窓を開ける'),supplement().includes('カメラ：俯瞰')]});
 assert.deepEqual(check38,[0,0,'high','Aが窓を開ける',true,true]);
 await click('[data-v2=leaveParts]');console.log('PASS 8 panel tasks, actual shape drag, bleed coordinates, camera, notes and supplement after reload');
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startIntro]');
+const step39=async n=>p.waitForFunction(n=>project().v2.lesson?.course==='intro'&&project().v2.lesson.step===n,{timeout:4000},n);
+const ok39=()=>click('dialog button[value=ok]'),next39=()=>click('[data-v2=introNext]');
+await click('[data-v2=startIntro]');await click('#introExample');await ok39();await step39(0);
+assert.deepEqual(await p.evaluate(()=>[project().name,page().board.panels.length]),['練習・雨あがり',4]);
+await next39();await step39(1);await click('[data-v2=introBack]');await step39(0);await next39();
+await click('[data-v2=chooseComposition]');await click('[data-template="1"]');await ok39();await ok39();await step39(2);await next39();
+const put39=async()=>{await click('[data-action=addFigure]');await p.select('dialog [name=char]',await p.evaluate(()=>project().characters[0].id));await ok39()};
+await put39();await step39(4);
+await click('[data-v2=fitFigure][data-kind=face]');await step39(5);
+await click('[data-action=selectPanel][data-index="1"]');await put39();await step39(6);
+const sid39=await p.evaluate(()=>state.active);await click('[data-v2=leaveParts]');await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#paper');await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=resumeParts]');
+await click('[data-v2=resumeParts][data-xid="'+sid39+'"]');await step39(6);
+assert.equal(await p.evaluate(()=>panelIndex),1);
+await p.select('select[data-fig=pose]','挙手');await step39(7);
+{
+await p.$eval('#paper',e=>e.scrollIntoView({block:'center'}));await new Promise(r=>setTimeout(r,390));
+const [x,y]=await p.evaluate(()=>{const r=rectFor(panelIndex),f=figure(),c=X('paper').getBoundingClientRect(),[a,b]=phys(f,r,[0,-.43]);return [c.x+a*c.width/PW,c.y+b*c.height/PH]});
+assert.equal(await p.evaluate((x,y)=>document.elementFromPoint(x,y)?.id,x,y),'paper');
+if(p.viewport().hasTouch){
+ const session=await p.createCDPSession(),touch=(type,x,y)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y,id:1}]});
+ await touch('touchStart',x,y);for(let i=1;i<=8;i++)await touch('touchMove',x+i*4,y+i);await touch('touchEnd')
+}else{await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+36,y+12,{steps:10});await p.mouse.up()}
+}
+await step39(8);
+await click('[data-action=undoBoard]');await step39(9);await next39();await step39(10);
+await click('[data-v2=addBubble]');await click('#introLine');await ok39();await step39(11);
+await next39();await step39(12);
+await click('[data-v2=guideExport]');await p.waitForSelector('#saveGuides');
+await p.evaluate(()=>{
+ window.test39={files:[],text:''};
+ Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>test39.text=t}});
+ document.addEventListener('click',window.keep39=e=>{if(e.target.matches('a[download]')){e.preventDefault();test39.files.push(e.target.download)}},true)
+});
+await click('#saveGuides');await p.waitForFunction(()=>project().v2.lesson.step===13&&!X('saveGuides').disabled,{timeout:15000});
+await click('#copyGuide');await step39(14);
+assert.deepEqual(await p.evaluate(()=>{document.removeEventListener('click',keep39,true);delete navigator.clipboard;return [test39.files.length,test39.files.every(n=>test39.text.includes(n)),test39.text.includes('雨、やんだよ！'),!X('dialog').open]}),[3,true,true,true]);
+const sim39=async key=>click('[data-v2=rehearse][data-kind='+key+']');
+await sim39('switch');await step39(15);await sim39('attach');await step39(16);await sim39('choose');await step39(16);
+for(let i=0;i<3;i++)await click('[data-rehearse="'+i+'"]');
+await sim39('choose');await step39(17);await sim39('paste');await step39(18);
+assert.match(await p.$eval('#practiceHint textarea',e=>e.value),/雨、やんだよ！/);
+await sim39('send');await step39(19);
+await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('#practiceHint');await step39(19);
+await click('[data-v2=leaveParts]');console.log('PASS intro, 4 to 2 panels, focus, pose, resume, drag undo, speech, 3 filenames, clipboard payload, practice handoff and reload');
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
