@@ -108,7 +108,7 @@ function materialRecords(){
   c.refs.forEach((image,i)=>{
    const shared=library.get(c.v2.refInfo?.[i]?.sharedAsset);
    if(shared&&shared.image===image){shared.profileImage=true;return}
-   records.push({category:'参照画像',title:c.name+' 参照 '+(i+1),...c.v2.refInfo?.[i],image,id:'ref-'+i,owner:c.id,reference:true})})
+   records.push({category:'参照画像',title:c.name+' 参照 '+(i+1),...c.v2.refInfo?.[i],image,materialId:c.v2.refInfo?.[i]?.id,id:'ref-'+i,owner:c.id,reference:true})})
  }
  const available=new Set(p.characters.map(c=>c.id));
  return records.map(a=>({...a,links:(a.links||[a.owner]).filter(x=>available.has(x))}))
@@ -136,11 +136,58 @@ function renderAssets(){
 }
 
 
+function pictureRoles(prompt,a){
+ const key=a.materialId||a.id;
+ return (prompt.pictures||[]).filter(x=>x.materialId===key&&x.image===a.image)
+}
+function promptConnections(a,p){
+ return p.v2.prompts.map((x,i)=>{
+  const rows=pictureRoles(x,a),ref=rows.some(x=>!x.kind),result=rows.some(x=>x.kind);
+  const checked=rows.length||a.promptIds?.includes(x.id);
+  return '<div class="split"><label class="row output-choice"><input type="checkbox" id="matPrompt'+i+'" '+(checked?'checked':'')+'>'+esc(x.title)+'</label>'+(a.image?'<label class="field">用途<select id="matUse'+i+'">'+outputOptions(['参考画像','生成結果','両方'],ref&&result?'両方':ref||!result&&checked?'参考画像':'生成結果')+'</select></label>':'')+'</div>'
+ }).join('')
+}
+function updatePictureLinks(a,p,data,key){
+ if(!a.image)return true;
+ const edits=[];
+ for(const [i,x] of p.v2.prompts.entries()){
+  const current=pictureRoles(x,a);
+  if(!data.promptIds.includes(x.id)&&!current.length)continue;
+  const use=X('matUse'+i).value;
+  const kinds=!data.promptIds.includes(x.id)?[]:use==='両方'?[0,1]:[Number(use==='生成結果')];
+  const keep=(x.pictures||[]).filter(pic=>!current.includes(pic)||kinds.includes(pic.kind));
+  for(const kind of kinds)if(!current.some(pic=>pic.kind===kind))keep.push({kind,image:a.image,name:data.title,materialId:key});
+  if(keep.length>30){toast('「'+x.title+'」の画像は30枚までです');return false}
+  edits.push([x,keep.map(pic=>current.includes(pic)?{...pic,name:data.title,materialId:key}:pic)])
+ }
+ for(const [x,pictures] of edits)x.pictures=pictures;
+ return true
+}
+function savePictureLinks(z,r,old){
+ const keys=new Set((old?.pictures||[]).map(pic=>pic.materialId).filter(Boolean));
+ const included=new Set();
+ for(const pic of r.pictures){
+  if(pic.pendingRef){
+   const [owner,i]=pic.pendingRef,c=z.characters.find(c=>c.id===owner);
+   if(c?.refs[i]===pic.image){
+    const meta=c.v2.refInfo[i]??=createRecord(pic.name,'',{category:'参照画像'});
+    pic.materialId=meta.id
+   }
+   delete pic.pendingRef
+  }
+  if(pic.materialId)included.add(pic.materialId)
+ }
+ if(!old)return;
+ for(const a of [...z.v2.assets,...z.characters.flatMap(c=>[...c.v2.materials,...c.v2.refInfo])]){
+  if(!a||!keys.has(a.id)||included.has(a.id))continue;
+  if(a.promptIds)a.promptIds=a.promptIds.filter(k=>k!==old.id)
+ }
+}
 async function editMaterial(a){
  if(!a)return;
  const p=project(),owner=p.characters.find(x=>x.id===a.owner);
  const categories=[...new Set([...categoryOptions(),a.category].filter(Boolean))];
- const html=(a.image?'<button type="button" id="matZoom" style="display:block;width:100%;min-width:0;overflow:auto;max-height:48vh;padding:0"><img id="matPhoto" style="max-width:100%" src="'+safeImage(a.image)+'" alt="'+esc(a.title)+'"></button><small id="matDetails"></small>':'<div>'+docLabel(a)+'</div>')+'<label class="row output-choice"><input type="checkbox" id="matStar" '+(a.favorite?'checked':'')+'>お気に入り</label><label class="field">素材名<input required name="title" maxlength="300" value="'+esc(a.title)+'"></label><label class="field">カテゴリー<select name="category">'+outputOptions(categories,a.category)+'</select></label><label class="field">新しいカテゴリー名（入力時に優先）<input name="custom" maxlength="80"></label><label class="field">タグ（カンマ区切り）<input name="labels" value="'+esc((a.tags||[]).join('、'))+'"></label><label class="field">メモ<textarea name="memo" rows="3" maxlength="30000">'+esc(a.memo||'')+'</textarea></label><fieldset><legend>使用キャラ</legend>'+p.characters.map((c,i)=>'<div class="split"><label class="row output-choice"><input type="checkbox" id="matCast'+i+'" '+(a.links.includes(c.id)?'checked':'')+'>'+esc(c.name)+'</label><label class="row output-choice"><input type="checkbox" id="matOfficial'+i+'" '+(a.official?.includes(c.id)?'checked':'')+'>公式デザイン</label></div>').join('')+'</fieldset><fieldset><legend>関連プロンプト</legend>'+p.v2.prompts.map((x,i)=>'<label class="row output-choice"><input type="checkbox" id="matPrompt'+i+'" '+(a.promptIds?.includes(x.id)?'checked':'')+'>'+esc(x.title)+'</label>').join('')+'</fieldset>';
+ const html=(a.image?'<button type="button" id="matZoom" style="display:block;width:100%;min-width:0;overflow:auto;max-height:48vh;padding:0"><img id="matPhoto" style="max-width:100%" src="'+safeImage(a.image)+'" alt="'+esc(a.title)+'"></button><small id="matDetails"></small>':'<div>'+docLabel(a)+'</div>')+'<label class="row output-choice"><input type="checkbox" id="matStar" '+(a.favorite?'checked':'')+'>お気に入り</label><label class="field">素材名<input required name="title" maxlength="300" value="'+esc(a.title)+'"></label><label class="field">カテゴリー<select name="category">'+outputOptions(categories,a.category)+'</select></label><label class="field">新しいカテゴリー名（入力時に優先）<input name="custom" maxlength="80"></label><label class="field">タグ（カンマ区切り）<input name="labels" value="'+esc((a.tags||[]).join('、'))+'"></label><label class="field">メモ<textarea name="memo" rows="3" maxlength="30000">'+esc(a.memo||'')+'</textarea></label><fieldset><legend>使用キャラ</legend>'+p.characters.map((c,i)=>'<div class="split"><label class="row output-choice"><input type="checkbox" id="matCast'+i+'" '+(a.links.includes(c.id)?'checked':'')+'>'+esc(c.name)+'</label><label class="row output-choice"><input type="checkbox" id="matOfficial'+i+'" '+(a.official?.includes(c.id)?'checked':'')+'>公式デザイン</label></div>').join('')+'</fieldset><fieldset><legend>関連プロンプト</legend>'+promptConnections(a,p)+'</fieldset>';
  const r=await dialog('素材の詳細',html,d=>{
   prepareMerge(d);
   const image=X('matPhoto');if(image){
@@ -162,10 +209,12 @@ async function editMaterial(a){
  const data={title:r.title.trim(),memo:r.memo,category,tags,favorite:X('matStar').checked,links:ids('matCast'),official:ids('matOfficial'),promptIds:p.v2.prompts.filter((x,i)=>X('matPrompt'+i).checked).map(x=>x.id)};
  if(a.reference){
   const i=Number(a.id.slice(4));owner.v2.refInfo??=[];
+  const key=owner.v2.refInfo[i]?.id||id();if(!updatePictureLinks(a,p,data,key))return;data.id=key;
   owner.v2.refInfo[i]={...createRecord(),...owner.v2.refInfo[i],...data}
  }else{
   const arr=owner?owner.v2.materials:p.v2.assets,target=arr.find(x=>x.id===a.id);
   if(!target)return;
+  if(!updatePictureLinks(a,p,data,target.id))return;
   Object.assign(target,data);
   if(a.profileImage)for(const c of p.characters)for(const m of c.v2.refInfo||[]){
    if(m?.sharedAsset===a.id)Object.assign(m,data,{links:data.links.filter(k=>k===c.id),official:data.official.filter(k=>k===c.id)})
@@ -819,7 +868,7 @@ async function promptForm(a={}){
    submit.onclick=()=>{
     const group=selected();
     if(files.some(f=>f.disabled)){status.textContent='読み込み中です';return}if(group.length+pictures.length>30){status.textContent='画像は合計30枚までです';return}
-    for(const m of group)pictures.push({kind,name:m.title,image:m.image});
+    for(const m of group)pictures.push({kind,name:m.title,image:m.image,...(m.reference&&!m.materialId?{pendingRef:[m.owner,Number(m.id.slice(4))]}:{materialId:m.materialId||m.id})});
     for(const box of boxes)box.checked=false;
     query.value='';picker.oninput();picker.open=false;show()
    }
@@ -1032,7 +1081,7 @@ case'freshPrompt':case'clonePrompt':{
  const stamp=when(),fresh=e.dataset.v2==='freshPrompt';
  v.prompts.push({...clone(src),...(fresh?{revisions:[]}:{}),id:id(),created:stamp,updated:stamp,title:src.title.slice(0,290)+(fresh?'（コピー）':'（複製）')});break}
 case'addPrompt':case'editPrompt':{let old=v.prompts.find(x=>x.id===k),r=await promptForm(old||{});if(!r||!r.title.trim())return;if(!old&&v.prompts.length>=1000){toast('プロンプトは1000件までです');return}
-r.links=p.characters.filter((c,i)=>X('promptWho'+i).checked).map(c=>c.id);r.characterId=r.links[0]||'';r.updated=when();r.rating=Number(r.rating);if(old)Object.assign(old,r);else v.prompts.push(createRecord(r.title,r.text,r));break}
+savePictureLinks(p,r,old);r.links=p.characters.filter((c,i)=>X('promptWho'+i).checked).map(c=>c.id);r.characterId=r.links[0]||'';r.updated=when();r.rating=Number(r.rating);if(old)Object.assign(old,r);else v.prompts.push(createRecord(r.title,r.text,r));break}
 case'copyDossier':await copy(X('dossierPreview').value);return;
 case'mdDossier':{const i=X('briefFormat').selectedIndex;download(fileName(p.name)+'_制作資料.'+['md','txt','json'][i],X('dossierPreview').value,['text/markdown','text/plain','application/json'][i])};return;
 case'zipDossier':download(fileName(p.name)+'_制作資料.zip',briefBundle(),'application/zip');return;

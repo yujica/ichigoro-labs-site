@@ -48,6 +48,8 @@ async function editDirection(old,reverse=false,source){
 const archiveKeys=new Map('reading nickname intro catchcopy age birthday gender species height weight job affiliation residence family hobby skill ability likes dislikes free hairStyle hairColor bangs eyeShape eyeColor face skin bodyType headRatio outfit outfitVariations accessory extra imageColors silhouette mustKeep mustNot voice motion personality strengths weaknessTrait weakPoint complex values belief desire fear dream lifeGoal principle emotion stress treatOthers past trauma contradiction growth firstPerson secondPerson speechStyle catchphrase ending oftenWords neverWords lineHappy lineAngry lineSad callOthers lineSamples'.split(' ').map((key,i)=>[key,Object.values(FIELDS).flat()[i]]));
 async function prepareCharacterArchive(files){
  const p=project(),items=[],prompts=[],outputs=[],loose=[],imagePrompts=new Map(),unknown=new Set();
+ const keysByAsset=new Map();
+ const assetKey=k=>{if(!keysByAsset.has(k))keysByAsset.set(k,id());return keysByAsset.get(k)};
  const catalog=new Map();let native=null,warnings=0,scaled=0;
  const check=(test,reason='人物ZIPの構成が正しくありません')=>{if(!test)throw Error(reason)};
  const readJson=name=>{check(Object.hasOwn(files,name));return JSON.parse(utf8d.decode(files[name]))};
@@ -127,7 +129,7 @@ async function prepareCharacterArchive(files){
    const ids=new Set([row.mainAssetId,...linked.map(a=>a.assetId)].filter(Boolean));
    for(const assetId of ids){
     const a=assets.get(assetId),content=await readMaterial(assetId),image=content.image;
-    const meta=createRecord(textLimit(a.name,300)||'人物素材','',{category:textLimit(a.category,100),memo:textLimit(a.memo),tags:tagNames(a),favorite:!!a.favorite,_nativeAsset:assetId,_official:linked.some(x=>x.assetId===assetId&&x.official)});
+    const meta=createRecord(textLimit(a.name,300)||'人物素材','',{category:textLimit(a.category,100),memo:textLimit(a.memo),tags:tagNames(a),favorite:!!a.favorite,id:assetKey(assetId),_nativeAsset:assetId,_official:linked.some(x=>x.assetId===assetId&&x.official)});
     if(image&&assetId===row.mainAssetId){c.v2.refInfo.push(meta);c.refs.push(image)}
     else c.v2.materials.push({...meta,...content,characterId:c.id})
    }
@@ -151,7 +153,7 @@ async function prepareCharacterArchive(files){
    for(const l of links){
     if(!['ref','result'].includes(l.role)){warnings++;continue}
     const image=await readAsset(l.assetId);
-    pictures.push({kind:l.role==='ref'?0:1,name:textLimit(assets.get(l.assetId).name,300),image})
+    pictures.push({materialId:assetKey(l.assetId),kind:l.role==='ref'?0:1,name:textLimit(assets.get(l.assetId).name,300),image})
    }
    const type=PROMPT_TYPES[promptTypes.indexOf(row.kind)]||textLimit(row.kind,100);
    warnings+=(row.variantIds||[]).length;
@@ -166,7 +168,7 @@ async function prepareCharacterArchive(files){
    const path=assetFiles.get(key);
    if(!['image/jpeg','image/png','image/webp'].includes(a.mimeType)&&!(/\.(pdf|txt|zip|clip|psd)$/i.test(path||'')))continue;
    const data=await readMaterial(key);
-   loose.push(createRecord(textLimit(a.name,300)||'素材','',{...data,links:[],category:textLimit(a.category,100),tags:tagNames(a),memo:textLimit(a.memo),created:stamp(a.createdAt)||when(),favorite:!!a.favorite,promptIds:imagePrompts.get(key)||[]}));
+   loose.push(createRecord(textLimit(a.name,300)||'素材','',{...data,id:assetKey(key),links:[],category:textLimit(a.category,100),tags:tagNames(a),memo:textLimit(a.memo),created:stamp(a.createdAt)||when(),favorite:!!a.favorite,promptIds:imagePrompts.get(key)||[]}));
    usedFiles.add(key)
   }
   const seenContent=new Set(),fileCache=new Map();
@@ -300,7 +302,7 @@ async function prepareCharacterArchive(files){
     if(promptIds.length)for(const r of rows)r.meta.promptIds=promptIds;
     if(rows.length<2)continue;
     const links=rows.map(r=>r.c.id),official=rows.filter(r=>r.meta.official?.includes(r.c.id)).map(r=>r.c.id);
-    const first=rows[0],asset={...first.meta,id:id(),characterId:'',image:first.image,links,official};
+    const first=rows[0],asset={...first.meta,characterId:'',image:first.image,links,official};
     shared.push(asset);
     for(const {c,meta,ref} of rows){
      if(ref)meta.sharedAsset=asset.id;
@@ -406,8 +408,8 @@ function retainShared(p,c,onlyIndex){
  function stage(m,image,i){
   if(!m||m.sharedAsset&&p.v2.assets.some(a=>a.id===m.sharedAsset&&a.image===image))return;
   const links=(m.links||[]).filter(k=>k!==c.id&&p.characters.some(x=>x.id===k));
-  if(!links.length&&!m.promptIds?.some(k=>p.v2.prompts.some(x=>x.id===k)))return;
-  const asset={...m,id:id(),image,characterId:'',links,official:(m.official||[]).filter(k=>links.includes(k))};
+  if(!links.length&&!p.v2.prompts.some(x=>m.promptIds?.includes(x.id)||x.pictures?.some(pic=>pic.materialId===m.id)))return;
+  const asset={...m,id:m.id||id(),image,characterId:'',links,official:(m.official||[]).filter(k=>links.includes(k))};
   delete asset.sharedAsset;
   keep.push({m,asset,i})
  }
@@ -1310,7 +1312,7 @@ async function nativePersonZip(c,whole=false){
   const known=new Map();
   for(const a of pictures)if(a.image&&!known.has(a.image))known.set(a.image,a);
   function link(a,type,targetId,order,role){
-   let asset=known.get(a.image);
+   let asset=a.materialId?pictures.find(x=>(x.materialId||x.id)===a.materialId&&x.image===a.image):known.get(a.image);
    if(!asset){asset=a;pictures.push(asset);if(a.image)known.set(a.image,asset)}
    (asset.related??=[]).push({targetType:type,targetId,order,...(role?{role}:{})})
   }
@@ -1318,7 +1320,7 @@ async function nativePersonZip(c,whole=false){
   for(const a of p.v2.prompts){
    const versions=(a.revisions||[]).map((r,i)=>({no:i+1,body:r.text,note:r.note,savedAt:Date.parse(r.created)||t}));
    stores.prompts.push({...stamp,id:a.id,title:a.title,body:a.text,kind:types[PROMPT_TYPES.indexOf(a.type)]||a.type||types[0],fields:{service:a.source||'',model:a.model||'',memo:a.memo||''},characterIds:promptMembers(a).filter(k=>byId.has(k)),variantIds:[],rating:a.rating||0,version:versions.length+1,versions,createdAt:Date.parse(a.created)||t,updatedAt:Date.parse(a.updated)||t});
-   for(const [i,x] of (a.pictures||[]).entries())link({title:x.name||a.title,image:x.image},'prompt',a.id,i,x.kind?'result':'ref')
+   for(const [i,x] of (a.pictures||[]).entries())link({title:x.name||a.title,image:x.image,materialId:x.materialId},'prompt',a.id,i,x.kind?'result':'ref')
   }
   for(const a of p.v2.outputs){
    const row={...stamp,id:a.id,title:a.title,kind:a.type,status:a.status,fields:{date:a.date,memo:a.text,url:a.memo},characterIds:a.tags.filter(k=>byId.has(k)),createdAt:Date.parse(a.created)||t};

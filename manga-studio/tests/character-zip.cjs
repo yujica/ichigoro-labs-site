@@ -1608,6 +1608,32 @@ assert.deepEqual(await p.evaluate(()=>{const r=materialRecords().find(a=>a.title
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS shared reference survives owner removal, cancellation, restore and native export')
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project(),v=z.v2;z.characters=[makeChar('検証')];hydrate();const image=practiceArt();v.assets=['空一','空二'].map(title=>createRecord(title,'',{image,category:'背景',links:[z.characters[0].id]}));v.prompts=[createRecord('夜の駅','夜')];save();location.hash='prompts'
+});
+const edit85='#promptList [data-v2=editPrompt]',ok85='dialog button[value=ok]';
+await p.waitForSelector(edit85);await click(edit85);await click('#prLibrary0 summary');await click('#prLibrary0 [data-prasset="1"]');await click('#prLibrary0 button');await click(ok85);await p.waitForFunction(()=>project().v2.prompts[0].pictures?.length===1);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(edit85);
+const id85=await p.evaluate(()=>project().v2.assets[1].id);
+const asset85='[data-v2=editAsset][data-xid="'+id85+'"]';await p.evaluate(()=>location.hash='assets');await p.waitForSelector(asset85);await click(asset85);assert.equal(await p.$eval('#matPrompt0',el=>el.checked),true);assert.equal(await p.$eval('#matUse0',el=>el.value),'参考画像');
+await p.$eval('dialog input[name=title]',el=>el.value='月明かり');await p.select('#matUse0','両方');await click(ok85);await p.waitForFunction(()=>project().v2.prompts[0].pictures.length===2);await p.evaluate(()=>flush());await p.reload();await p.waitForSelector(asset85);
+assert.deepEqual(await p.evaluate(async()=>{
+ const z=project(),f=await zipRead(await nativePersonZip(z.characters[0],true)),s=JSON.parse(utf8d.decode(f['data.json'])).stores;
+ const source=z.id,copy=makeProject('再読込');state.projects.push(copy);state.active=copy.id;hydrate();
+ let restored;
+ try{
+  const plan=await prepareCharacterArchive(f);plan.apply({includePrompts:'yes'});
+  const m=materialRecords().find(x=>x.title==='月明かり'),pics=copy.v2.prompts[0].pictures;
+  restored=[pics.length,pics.every(x=>x.materialId===m.id),m.id!==z.v2.assets[1].id]
+ }finally{state.projects.pop();state.active=source}
+ const rows=s.asset_links.filter(a=>a.targetType==='prompt');
+ return [restored,s.assets.length,rows.map(a=>[s.assets.find(x=>x.id===a.assetId).name,a.role]),z.v2.prompts[0].pictures.map(x=>x.name)]
+}),[[2,true,true],2,[['月明かり','ref'],['月明かり','result']],['月明かり','月明かり']]);
+await click(asset85);await click('#matPrompt0');await click(ok85);await p.waitForFunction(()=>!project().v2.prompts[0].pictures.length);assert.equal(await p.evaluate(()=>materialRecords().length),2);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS prompt material identity, rename, dual use, native roles and detach')
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
