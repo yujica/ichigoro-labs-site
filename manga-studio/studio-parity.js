@@ -457,10 +457,11 @@ case'sendNames':{
  if(!await confirmDelete('この話の全ページを、編集中のコマ割りから画像と作画指示に変換します。人物設定を含むため共有前に内容を確認してください。'))return;
  try{download(fileName(ch.title)+'_画像ネーム.json',JSON.stringify(makeNameReturn()))}catch(e){toast(e.message)}
  return}
+case'pickMasterSnapshot':await pickMasterSnapshot();return;
 case'nativeMaster':{
  try{
   const z=project(),a=masterExchange(z);
-  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.counts.chapters+'章・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、代表画像を含む画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件、伏線 '+a.counts.foreshadows+'件、時系列 '+a.counts.timeline+'件、作品のルール '+a.counts.rules+'件を保存します。全作品共通のルールは含みません。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、伏線の自由入力日付、独自の状態、その他の制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'+(z.characters.length?'<label class="row"><input type="checkbox" id="includeMasterCast">人物 '+z.characters.length+'人の名前・外見・過去の経験・先頭の参照画像・作品と話の役どころ・伏線と時系列の人物リンクも含める</label>':'')))download(fileName(z.name)+'-master-base.zip',X('includeMasterCast')?.checked?masterExchange(z,true).blob:a.blob)
+  if(await dialog('原稿の交換用ZIP','<p>'+esc(z.name)+' ／ '+a.counts.episodes+'話・'+a.counts.chapters+'章・'+a.pages+'ページ</p><p>物語・文字ネーム・絵ネーム・完成画の候補 '+a.counts.candidates+'件、代表画像を含む画像 '+a.images+'枚、採用記録 '+a.counts.adoptions+'件、伏線 '+a.counts.foreshadows+'件、時系列 '+a.counts.timeline+'件、作品のルール '+a.counts.rules+'件を保存します。全作品共通のルールは含みません。候補にない編集中の台詞は未採用で追加します。</p><p>編集用のコマ、伏線の自由入力日付、独自の状態、その他の制作資料、解除・削除などの履歴（対象外 '+a.skipped+'件）は含みません。工房のバックアップも保存してください。</p><p>相手側でZIPを復元するときは、既存データの上書きに注意してください。</p>'+(z.characters.length?'<label class="row"><input type="checkbox" id="includeMasterCast">人物 '+z.characters.length+'人の名前・外見・過去の経験・先頭の参照画像・作品と話の役どころ・伏線と時系列の人物リンクも含める</label><label class="row"><input type="checkbox" id="includeSnapshot">全人物の標準設定・派生・世界線を画像なしの写しとして含める（別途取り込み用）</label>':'')))download(fileName(z.name)+'-master-base.zip',X('includeMasterCast')?.checked||X('includeSnapshot')?.checked?masterExchange(z,X('includeMasterCast').checked,X('includeSnapshot').checked).blob:a.blob)
  }catch(err){toast('書き出しを中止しました。'+err.message)}
  return
 }
@@ -493,7 +494,28 @@ const priorMakeArtZip=makeArtZip;
 makeArtZip=async function(){for(const pn of page().board.panels){const src=pn.v2.replacement;if(!src)continue;let img=imgCache.get(src);if(!img){img=new Image();img.src=src;imgCache.set(src,img)}try{await img.decode()}catch{}}return priorMakeArtZip()};
 init().catch(e=>{$('#app').textContent='制作データを読み込めませんでした。ブラウザを再読み込みしてください。';console.error(e)});
 
-function masterExchange(p,withCast=false){
+function masterSnapshot(chars,stamp){
+ const a=characterPacket(chars).stores;
+ const variants=a.character_variants.map((x,order)=>({...x,order})),worlds=a.worlds,settings=a.character_settings;
+ return {id:'cbsnap_'+id(),importedAt:stamp,exportedAt:stamp,appVersion:'ichigoro',formatVersion:2,kind:'all',fileName:'character-base.zip',
+ counts:{characters:chars.length,variants:variants.length,worlds:worlds.length,works:a.works.length,settings:settings.length},
+ characters:a.characters,variants,worlds,works:a.works.map(({id,title})=>({id,title})),workCharacters:a.work_characters,settings,customFieldLabels:{}}
+}
+async function pickMasterSnapshot(){
+ const [file]=await filePick('.zip');if(!file)return;
+ try{
+  const files=await zipRead(file),m=JSON.parse(utf8d.decode(files['manifest.json'])),d=JSON.parse(utf8d.decode(files['data.json']));
+  if(m.app!=='MANGA MASTER BASE'||m.formatVersion!==16||d.formatVersion!==16)throw Error('MANGA MASTER BASE 形式16の原稿ZIPを選んでください');
+  const rows=listLimit(d.stores?.charSnapshots,200).filter(a=>a.formatVersion===2&&Array.isArray(a.characters)&&a.characters.length);
+  if(!rows.length)throw Error('この原稿ZIPに人物設定の写しはありません');
+  const r=await dialog('人物設定の写しを選択','<p>原稿や画像は読み込みません。このあと現在の作品に追加する人物を選べます。</p><label class="field">CHARACTER BASE の写し<select name="snapshot">'+rows.map((x,i)=>'<option value="'+i+'">'+esc(x.fileName||'名称なし')+' ・ '+x.characters.length+'人 ・ '+esc(x.exportedAt||'日時不明')+'</option>').join('')+'</select></label>');
+  if(!r)return;
+  const x=rows[+r.snapshot],stores={characters:x.characters,character_variants:x.variants||[],worlds:x.worlds||[],works:x.works||[],work_characters:x.workCharacters||[],character_settings:x.settings||[]};
+  if(!Object.values(stores).every(a=>Array.isArray(a)&&a.length<=20000))throw Error('写しの形式または件数が未対応です');
+  await importCharacterArchive({'manifest.json':utf8.encode(JSON.stringify({app:'CHARACTER BASE',formatVersion:2,files:[]})),'data.json':utf8.encode(JSON.stringify({formatVersion:2,stores}))})
+ }catch(e){toast('取り込みを中止しました。'+e.message)}
+}
+function masterExchange(p,withCast=false,withSnapshot=false){
  const exportedAt=when(),v=extraProject(p),workId='work_'+p.id,dates={createdAt:exportedAt,updatedAt:exportedAt};
  const files={},s={works:[{id:workId,title:p.name,theme:v.theme,nextAction:v.next,direction:v.direction,structure:v.structure,synopsis:v.synopsis,status:({'構想中':'planning','休止中':'paused','完結':'completed'})[v.phase]||'active',isSample:false,...dates}],chapters:[],episodes:[],manuscripts:[],sources:[],candidates:[],adoptions:[],decisions:[],memories:[],foreshadows:[],timeline:[],requests:[],rules:[],charSnapshots:[],ownChars:[],charRefs:[],pageRefs:[],aiPermissions:[],trash:[],meta:[{key:'formatVersion',value:16}]};
  let images=0,size=0,pages=0,skipped=0;
@@ -546,6 +568,7 @@ function masterExchange(p,withCast=false){
   }
  }
  const ep=k=>p.chapters.some(ch=>ch.id===k)?'ep_'+k:null;
+ if(withSnapshot&&p.characters.length)s.charSnapshots.push(masterSnapshot(p.characters,exportedAt));
  const cast=new Map();
  if(withCast)for(const c of p.characters){
   const characterId='own_'+c.id;
@@ -713,7 +736,7 @@ async function importMaster(){
  const [file]=await filePick('.zip');if(!file)return;
  try{
   const plan=await readMaster(await zipRead(file));
-  const r=await dialog('作品バックアップの取り込み','<p>新規作品として追加します。既存の作品は変更しません。大きな画像は圧縮します。</p><p>'+plan.total+' ページ ／ 候補 '+plan.count+' 件 ／ 画像 '+plan.images+' 枚</p><p>作品、章、話、あらすじ、山場、候補、正式版、採用履歴、伏線、時系列、制作ルール、作品に紐づく自作人物と役どころが対象です。共通ルールは取り込む各作品内だけに追加します。外部人物の参照など対象外の記録・参照 '+plan.warnings+' 件と未対応の設定は引き継ぎません。</p>'+plan.projects.map((x,i)=>'<label class="field">'+esc(x.name)+'<select name="master'+i+'"><option value="add">追加</option><option value="skip">除外</option></select></label>').join(''));
+  const r=await dialog('作品バックアップの取り込み','<p>新規作品として追加します。既存の作品は変更しません。大きな画像は圧縮します。</p><p>'+plan.total+' ページ ／ 候補 '+plan.count+' 件 ／ 画像 '+plan.images+' 枚</p><p>作品、章、話、あらすじ、山場、候補、正式版、採用履歴、伏線、時系列、制作ルール、作品に紐づく自作人物と役どころが対象です。共通ルールは取り込む各作品内だけに追加します。人物設定の写しは設定から別途取り込めます。外部人物の参照など対象外の記録・参照 '+plan.warnings+' 件と未対応の設定は引き継ぎません。</p>'+plan.projects.map((x,i)=>'<label class="field">'+esc(x.name)+'<select name="master'+i+'"><option value="add">追加</option><option value="skip">除外</option></select></label>').join(''));
   if(!r)return;
   const added=plan.projects.filter((_,i)=>r['master'+i]==='add');if(!added.length)return;
   if(storageBlocked||state.projects.length+added.length>100)throw Error('保存状態と作品数を確認してください');

@@ -1289,6 +1289,28 @@ assert.deepEqual(await p.evaluate(async encoded=>{
 await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
 console.log('PASS episode zero, duplicate guard and blank-only page reduction',f67)
 }
+{
+await p.evaluate(()=>location.hash='home');await p.waitForSelector('[data-v2=startPanels]');await click('[data-v2=startPanels]');await p.waitForSelector('#paper');
+await p.evaluate(()=>{
+ const z=project(),c=makeChar('検証の灯','案内人');z.name='灯台の原稿';z.characters=[c];c.v2=extraCharacter(c);c.v2.fields['年齢']={value:'17歳',status:'locked'};
+ c.v2.variants=[createRecord('冬服','',{fields:{'基本衣装':{value:'青い上着',status:'confirmed'}}})];
+ c.v2.worlds=[createRecord('海の町','',{fields:{'年齢':{value:'18歳',status:'confirmed'}}})];cid=c.id;save();location.hash='settings'
+});
+const ok68='dialog button[value=ok]';
+await p.waitForSelector('[data-v2=nativeMaster]');
+const session68=await p.createCDPSession(),folder68=fs.mkdtempSync(process.env.QA_OUTPUT+'/master-out-');
+await session68.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:folder68});
+await click('[data-v2=nativeMaster]');await click('#includeSnapshot');await click(ok68);
+for(let i=0;i<80&&!fs.readdirSync(folder68).some(x=>x.endsWith('.zip'));i++)await new Promise(r=>setTimeout(r,100));
+const f68=folder68+'/'+fs.readdirSync(folder68).find(x=>x.endsWith('.zip'));
+const [choose68]=await Promise.all([p.waitForFileChooser(),click('[data-v2=pickMasterSnapshot]')]);await choose68.accept([f68]);
+await p.waitForSelector('dialog [name=snapshot]',{timeout:5000});await click(ok68);
+await p.waitForSelector('dialog [name=row0]',{timeout:5000});await click(ok68);
+await p.waitForFunction(()=>project().characters.length===2,{timeout:6000});await p.evaluate(()=>flush());await p.reload();await p.waitForSelector('[data-v2=pickMasterSnapshot]');
+assert.deepEqual(await p.evaluate(()=>{const [a,b]=project().characters,v=b.v2;return [a.id!==b.id,v.fields['年齢'].status,v.variants[0].fields['基本衣装'].value,v.worlds[0].fields['年齢'].value,b.refs.length]}),[true,'locked','青い上着','18歳',0]);
+await p.evaluate(()=>location.hash='board');await p.waitForSelector('[data-v2=leaveParts]');await click('[data-v2=leaveParts]');
+console.log('PASS snapshot ZIP, duplicate isolation, lock, variant and world',f68)
+}
  await go('settings');
  const d24=path.join(native,'exchange/mini24'),f24=path.join(d24,fs.readdirSync(d24).find(n=>n.startsWith('project-backup')));
  const [fc24]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc24.accept([f24]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
