@@ -139,7 +139,7 @@ function renderStory(){
 function characterText(c){return [c.name+(c.role?'（'+c.role+'）':''),c.age?'属性: '+c.age:'',c.appearance?'容姿: '+c.appearance:'',c.outfit?'服装: '+c.outfit:'',c.personality?'性格: '+c.personality:'',c.background?'背景: '+c.background:'',c.prompt?'作画特徴: '+c.prompt:''].filter(Boolean).join('\n')}
 function buildPrompt(pg=page()){
   const p=project(),ch=chapter(),adopted=pg.alternatives.find(a=>a.id===pg.chosen);
-  return ['漫画作画指示：'+p.name,'話数：'+ch.title+' ／ '+pg.title,'作品の共通設定：'+p.setting,'【登場人物】\n'+p.characters.map(characterText).join('\n\n'),'【ページの展開】\n'+pg.summary,'【セリフ】\n'+pg.dialogue,adopted?'【採用案】\n'+adopted.title+'\n'+adopted.text:'','【コマ構成】\n右から左、上から下の順に読みます。\n'+pg.board.panels.map((pn,i)=>'コマ'+(i+1)+'：'+[pn.shot,pn.scene,pn.caption,pn.bubble?'セリフ「'+pn.bubble+'」':'',pn.figures.map(f=>{let c=p.characters.find(c=>c.id===f.characterId);return (c?.name||'人物')+'・'+f.pose+'（位置 '+Math.round(f.x*100)+'%, '+Math.round(f.y*100)+'%、倍率 '+f.scale.toFixed(2)+'、向き '+(f.flipped?'左':'右')+'）'}).join(' / ')].filter(Boolean).join(' ／ ')).join('\n'),'添付する画像ネームの構図・人物の位置・ポーズ・読み順を維持する。キャラクター参照画像を別途添付し、顔、髪型、衣装の一貫性を保つ。'].filter(Boolean).join('\n\n')
+  return ['漫画作画指示：'+p.name,'話数：'+ch.title+' ／ '+pg.title,'作品の共通設定：'+p.setting,'【登場人物】\n'+p.characters.map(characterText).join('\n\n'),'【ページの展開】\n'+pg.summary,'【セリフ】\n'+pg.dialogue,adopted?'【採用案】\n'+adopted.title+'\n'+adopted.text:'','【コマ構成】\n右から左、上から下の順に読みます。\n'+groupedPanels(pg).map((pn,i)=>(pn.scene===undefined?'所属なし':'コマ'+(i+1))+'：'+[pn.shot,pn.scene,pn.caption,pn.bubble?'セリフ「'+pn.bubble+'」':'',pn.figures.map(f=>{let c=p.characters.find(c=>c.id===f.characterId);return (c?.name||'人物')+'・'+f.pose+'（位置 '+Math.round(f.x*100)+'%, '+Math.round(f.y*100)+'%、倍率 '+f.scale.toFixed(2)+'、向き '+(f.flipped?'左':'右')+'）'}).join(' / ')].filter(Boolean).join(' ／ ')).join('\n'),'添付する画像ネームの構図・人物の位置・ポーズ・読み順を維持する。キャラクター参照画像を別途添付し、顔、髪型、衣装の一貫性を保つ。'].filter(Boolean).join('\n\n')
 }
 const PW=800,PH=1120,M=28;
 function rectFor(i,b=page().board){const [x,y,w,h]=layouts[b.layout][i],a=PW-2*M,z=PH-2*M;return {x:M+x*a,y:M+y*z,w:w*a,h:h*z}}
@@ -240,7 +240,7 @@ async function act(el){const a=el.dataset.action,k=el.dataset.id,idx=Number(el.d
  case 'flipFigure':if(!f||f.v2?.locked)return;pushUndo();f.flipped=!f.flipped;break;
  case 'resetPose':if(!f||f.v2?.locked)return;pushUndo();f.joints=clone(poseLibrary[f.pose]);break;
  case 'deleteFigure':if(!f||f.v2?.locked)return;pushUndo();pn.figures=pn.figures.filter(x=>x.id!==f.id);figureId='';break;
- case 'undoBoard':if(!undoBoard.length)return;pg.board=undoBoard.pop();panelIndex=clamp(panelIndex,0,pg.board.panels.length-1);figureId='';break;
+ case 'undoBoard':if(!undoBoard.length)return;pg.board=undoBoard.pop();panelIndex=clamp(panelIndex,0,pg.board.panels.length-1);figureId=figure()?.id||'';break;
  case 'exportPNG':{const canvas=document.createElement('canvas');canvas.width=PW;canvas.height=PH;drawPaper(canvas,false);canvas.toBlob(blob=>{if(blob)download(fileName(p.name+'_'+pg.title)+'.png',blob,'image/png');else toast('PNGの生成に失敗しました')},'image/png');return}
  case 'renameProject':{const name=await ask('作品名を変更','作品名',p.name);if(!name)return;p.name=name;break}
  case 'deleteProject':if(!await confirmDelete(p.name+' を削除しますか？ バックアップを推奨します。'))return;state.projects=state.projects.filter(x=>x.id!==p.id);if(!state.projects.length)state.projects=[makeProject()];state.active=state.projects[0].id;cid='';chapterId='';pageId='';undoBoard=[];break;

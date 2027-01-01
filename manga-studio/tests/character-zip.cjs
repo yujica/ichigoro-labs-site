@@ -218,6 +218,35 @@ if(native){
   }finally{page().board=saved}
  }),[true,true]);
  console.log('PASS native page order across six objects, four moves, overlay, undo, reload and screen/guide overlap');
+ const info26=z=>{
+  const pg=z.pages[z.pageOrder[0]],f=z.figures[pg.layerOrder[0]];
+  return [f.x.toFixed(6),f.y.toFixed(6),!!f.panelFixed,pg.panelIds.indexOf(f.panelId),pg.panelIds.map(k=>z.panels[k].memberIds.includes(f.id)),pg.layerOrder.length]
+ };
+ for(const dir of ['auto26','fixed26','none26']){
+  await go('settings');
+  const folder26=path.join(native,'exchange',dir),input26=path.join(folder26,fs.readdirSync(folder26).find(n=>n.startsWith('project-backup')));
+  const [fc26]=await Promise.all([p.waitForFileChooser(),p.click('[data-v2=openEditable]')]);await fc26.accept([input26]);await p.waitForSelector('#draftCounts',{timeout:6000});await confirm();await p.waitForSelector('#paper');
+  await p.reload();await p.waitForSelector('#paper');
+  const file26=await p.evaluate(()=>editableFile());
+  assert.deepEqual(info26(file26.project),info26(JSON.parse(fs.readFileSync(input26)).project));
+  fs.writeFileSync(path.join(out,'studio-'+dir+'.json'),JSON.stringify(file26));
+ }
+ await p.evaluate(()=>{figureId=objectLayers(page().board)[0].x.id;render()});
+ assert.equal(await p.$eval('[data-owner=figure]',e=>e.value),'none');
+ const snap26=async()=>p.evaluate(()=>{const c=document.createElement('canvas');c.width=PW;c.height=PH;drawPaper(c,false);return c.toDataURL()});
+ const img26=await snap26();
+ const own26=async value=>{await p.select('[data-owner=figure]',value);await click('[data-v2=setOwner][data-target=figure]')};
+ await own26('1');
+ assert.equal(await snap26(),img26);
+ const group26=()=>p.evaluate(()=>groupedPanels(page()).map(p=>p.figures.length));
+ assert.deepEqual(await group26(),[1,1,1]);assert.ok(await p.evaluate(()=>supplement().split('コマ 2')[1].split('コマ 3')[0].includes('星野')));
+ await own26('');assert.deepEqual(await group26(),[2,0,1]);
+ await click('[data-action=undoBoard]');assert.deepEqual(await group26(),[1,1,1]);
+ await own26('none');assert.deepEqual(await group26(),[1,0,1,1]);assert.equal(await snap26(),img26);
+ await click('[data-v2=boardTool][data-kind=objects]');await click('[data-v2=selectOverlay]');
+ await p.select('[data-owner=overlay]','2');await click('[data-v2=setOwner][data-target=overlay]');
+ assert.equal(await p.evaluate(()=>groupedPanels(page())[2].v2.bubbles.length),1);
+ console.log('PASS original auto/fixed/unassigned membership, stable coordinates, rendering, undo and overlay reassignment');
  await go('inbox');await click('[data-v2=pasteDraft]');await fill('dialog [name=draft]',fs.readFileSync(path.join(folder,'test.md'),'utf8'));
  await click('dialog button[value=ok]');await p.waitForSelector('#draftCounts',{timeout:5000});await confirm();await p.waitForSelector('#paper');
  expected[6]='青い上着';assert.deepEqual(await check17(),expected);

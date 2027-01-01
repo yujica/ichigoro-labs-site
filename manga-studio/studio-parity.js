@@ -514,6 +514,33 @@ function readEditable(raw){
   const src=get(z.pages,key),pg=makePage(String(Number(src.no)||ch.pages.length+1)+'ページ');
   check(!pages.has(key)&&Number.isFinite(src.width)&&src.width>0&&Number.isFinite(src.height)&&src.height>0&&Array.isArray(src.panelIds)&&src.panelIds.length&&src.panelIds.length<=40);pages.add(key);
   const layerIds=new Map(),b=pg.board;b.panels=[];b.customRects=[];pg.v2=extraPage(pg);pg.v2.nativeCanvas=true;b.paper=paperSpec(src);pg.v2.notes='原稿サイズ '+src.width+' × '+src.height;
+  const keys=new Map(),boxes=new Map(),byHome=new Map(),assigned=new Set();
+  for(const pid of src.panelIds){
+   const p=get(z.panels,pid);
+   check(Array.isArray(p.memberIds)&&p.memberIds.length<=280&&Array.isArray(p.points)&&p.points.length>=3&&p.points.length<=64&&p.points.every(t=>t&&Number.isFinite(t.x)&&Number.isFinite(t.y)));
+   const xs=p.points.map(t=>t.x),ys=p.points.map(t=>t.y);
+   boxes.set(pid,[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]);
+   keys.set(pid,id());byHome.set(pid,[])
+  }
+  const place=(mid,pid)=>{
+   check(typeof mid==='string'&&!assigned.has(mid));assigned.add(mid);
+   const g=['figures','parts','bubbles'].find(k=>Object.hasOwn(z[k]||{},mid));
+   if(!g){warnings++;return}
+   const o=get(z[g],mid);
+   check(o.panelId===pid&&o.pageId===key&&Number.isFinite(o.x)&&Number.isFinite(o.y));
+   let home=pid;
+   if(o.panelFixed||pid===null){
+    const cx=o.x+(o.w||0)/2,cy=o.y+(o.h||0)/2;
+    let best=Infinity;
+    for(const [k,[l,t,r,bottom]] of boxes){
+     const gap=Math.hypot(Math.max(l-cx,0,cx-r),Math.max(t-cy,0,cy-bottom));
+     if(gap<best||gap===best&&pid===k){home=k;best=gap}
+    }
+   }
+   check(byHome.has(home));byHome.get(home).push(mid)
+  };
+  for(const pid of src.panelIds)for(const mid of z.panels[pid].memberIds)place(mid,pid);
+  if(Array.isArray(src.layerOrder))for(const mid of src.layerOrder)if(!assigned.has(mid))place(mid,null);
   for(const pid of src.panelIds){
    const srcPanel=get(z.panels,pid),points=srcPanel.points,pn=makePanel();
    check(!panelKeys.has(pid)&&srcPanel.pageId===key&&Array.isArray(points)&&points.length>=3&&points.length<=64&&points.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));
@@ -524,26 +551,26 @@ function readEditable(raw){
    check(validPolygon(quad));
    b.customRects.push(safeRect([x/src.width,y/src.height,w/src.width,h/src.height]));
    pn.scene=textLimit(srcPanel.textName,20000);
-   const v=pn.v2=extraPanel(pn,{backdrop:draftBgs[srcPanel.bg],overflow:srcPanel.allowOverflow,locked:srcPanel.locked,corners:quad,border:srcPanel.frame==='none'?0:3});
+   const v=pn.v2=extraPanel(pn,{frameKey:keys.get(pid),backdrop:draftBgs[srcPanel.bg],overflow:srcPanel.allowOverflow,locked:srcPanel.locked,corners:quad,border:srcPanel.frame==='none'?0:3});
    v.camera=textLimit(srcPanel.camera,60);
    check(Array.isArray(srcPanel.memberIds)&&srcPanel.memberIds.length<=280);
-   for(const mid of srcPanel.memberIds){
+   for(const mid of byHome.get(pid)){
     check(!members.has(mid));members.add(mid);
     const group=['figures','parts','bubbles'].find(k=>Object.hasOwn(z[k]||{},mid));if(!group){warnings++;continue}
-    const o=get(z[group],mid);check(o.panelId===pid&&o.pageId===key&&Number.isFinite(o.x)&&Number.isFinite(o.y));
+    const o=get(z[group],mid),owner=o.panelId===null?'none':o.panelFixed?keys.get(o.panelId):'';
     const pos={x:clamp((o.x-x)/w,.01,.99),y:clamp((o.y-y)/h,.01,.99)};
     if(group==='figures'){
      const c=cast.get(o.characterId),f=makeFigure(c?.id||'',c?.color||colors[0]);
      f.pose=draftPoses[o.pose?.preset]||'立つ';f.joints=o.pose?.joints?poseAngles(o.pose.joints):clone(poseLibrary[f.pose]);
      Object.assign(f,pos,{flipped:!!o.flipX,rotation:clamp(o.rotation??0,-180,180),scale:clamp((o.scale??1)*380/Math.min(w,h),.2,2.5)});
-     f.v2=extraFigure(f,{heads:o.body==="sd3"?3:o.body==="sd2"?2:0,locked:!!o.locked,facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing});
+     f.v2=extraFigure(f,{owner,heads:o.body==="sd3"?3:o.body==="sd2"?2:0,locked:!!o.locked,facing:draftViews[o.view],outfit:o.outfit,lookAt:o.lookAt==='reader'?'reader':ref(o.lookAt),framing:o.framing});
      layerIds.set(mid,f.id);pn.figures.push(f)
     }else if(group==='parts'){
      const kind=PARTS[draftParts.indexOf(o.kind)];if(!kind){warnings++;continue}
-     layerIds.set(mid,id());v.parts.push({...pos,id:layerIds.get(mid),locked:!!o.locked,kind,characterId:ref(o.characterId),scale:clamp(o.scale??1,.1,3),rotation:clamp(o.rotation??0,-180,180),flip:!!o.flipX})
+     layerIds.set(mid,id());v.parts.push({...pos,id:layerIds.get(mid),owner,locked:!!o.locked,kind,characterId:ref(o.characterId),scale:clamp(o.scale??1,.1,3),rotation:clamp(o.rotation??0,-180,180),flip:!!o.flipX})
     }else{
      check(Number.isFinite(o.w)&&Number.isFinite(o.h));
-     layerIds.set(mid,id());const at={id:layerIds.get(mid),locked:!!o.locked,x:clamp(pos.x+.5*o.w/w,.02,.98),y:clamp(pos.y+.5*o.h/h,.02,.98),text:textLimit(o.dialogue||o.text,o.shape==='sfx'?200:1000)};
+     layerIds.set(mid,id());const at={id:layerIds.get(mid),owner,locked:!!o.locked,x:clamp(pos.x+.5*o.w/w,.02,.98),y:clamp(pos.y+.5*o.h/h,.02,.98),text:textLimit(o.dialogue||o.text,o.shape==='sfx'?200:1000)};
      if(o.shape==='sfx')v.effects.push({...at,size:28,rotation:0,style:Object.hasOwn(effectStyles,o.sfxStyle)?o.sfxStyle:'bold',vertical:false});
      else v.bubbles.push({...at,speaker:ref(o.speakerId),shape:Object.hasOwn(sourceShapes,o.shape)?sourceShapes[o.shape]:'round',voice:Object.hasOwn(voiceOptions,o.voice)?o.voice:'normal',offscreen:!!o.offscreen,overflow:!!o.overflow,w:clamp(o.w/w,.12,.96),h:clamp(o.h/h,.08,.93),size:16,vertical:o.h>o.w,flip:!!o.flipX,tail:o.tailType!=='none'})
     }
@@ -575,14 +602,14 @@ function editableFile(){
   const key=uid('chr');refs.set(c.id,key);z.characters.push({id:key,label:(i>=26?String.fromCharCode(64+Math.floor(i/26)):'')+String.fromCharCode(65+i%26),name:c.name,look:c.appearance||''})
  }
  for(const [n,pg] of ch.pages.entries()){
-  const layerKeys=new Map(),pageId=uid('pg'),q={id:pageId,...paperSpec(pg.board.paper),no:n+1,panelIds:[],layerOrder:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
+  const fixed=[],layerKeys=new Map(),pageId=uid('pg'),q={id:pageId,...paperSpec(pg.board.paper),no:n+1,panelIds:[],layerOrder:[]};z.pages[pageId]=q;z.pageOrder.push(pageId);
   for(const [i,pn] of pg.board.panels.entries()){
    const r=rectFor(i,pg.board),margin=pg.v2.nativeCanvas?M:0;
    r.x-=margin;r.y-=margin;
-   const sx=q.width/(PW-2*margin),sy=q.height/(PH-2*margin),point=(x,y)=>({x:Math.round((r.x+x*r.w)*sx),y:Math.round((r.y+y*r.h)*sy)});
+   const sx=q.width/(PW-2*margin),sy=q.height/(PH-2*margin),point=(x,y)=>({x:+((r.x+x*r.w)*sx).toFixed(9),y:+((r.y+y*r.h)*sy).toFixed(9)});
    const panelId=uid('pnl'),v=pn.v2,o={id:panelId,pageId,points:(v.corners||[[0,0],[1,0],[1,1],[0,1]]).map(([x,y])=>({x:+((r.x+x*r.w)*sx).toFixed(6),y:+((r.y+y*r.h)*sy).toFixed(6)})),memberIds:[],allowOverflow:v.overflow,locked:v.locked,textName:pn.scene||'',camera:v.camera||undefined,bg:reverse(draftBgs,v.backdrop),frame:v.border===0?'none':undefined};
    z.panels[panelId]=o;q.panelIds.push(panelId);
-   function add(group,kind,source,item){const id=uid(kind);layerKeys.set(id,source);z[group][id]={id,pageId,panelId,locked:false,...item};o.memberIds.push(id);q.layerOrder.push(id)}
+   function add(group,kind,source,item){const id=uid(kind);layerKeys.set(id,source);z[group][id]={id,pageId,panelId,locked:false,...item};if((source.v2||source).owner)fixed.push([z[group][id],assignedIndex(pg.board,source,i)]);else o.memberIds.push(id);q.layerOrder.push(id)}
    for(const f of pn.figures){
     add('figures','fig',f,{body:f.v2.heads?'sd'+f.v2.heads:undefined,locked:!!f.v2.locked,...point(f.x,f.y),characterId:refs.get(f.characterId)||null,scale:f.scale*Math.min(r.w*sx,r.h*sy)/380,rotation:f.rotation,flipX:f.flipped,view:reverse(draftViews,f.v2.facing)||'front',framing:f.v2.framing||'full',pose:{preset:reverse(draftPoses,f.pose)||'stand',joints:jointAngles(f.joints)},lookAt:f.v2.lookAt==='reader'?'reader':refs.get(f.v2.lookAt),outfit:f.v2.outfit||undefined})
    }
@@ -597,6 +624,10 @@ function editableFile(){
    for(const a of v.bubbles)bubble(a,false);
    if(pn.bubble)bubble({x:pn.bubbleX,y:pn.bubbleY,text:pn.bubble,tail:true});
    for(const a of v.effects)bubble(a,true)
+  }
+  for(const [item,index] of fixed){
+   item.panelFixed=true;item.panelId=q.panelIds[index]??null;
+   if(item.panelId)z.panels[item.panelId].memberIds.push(item.id)
   }
   const ranks=new Map(objectLayers(pg.board).map(({x},k)=>[x,k]));
   q.layerOrder.sort((a,b)=>(ranks.get(layerKeys.get(a))??Infinity)-(ranks.get(layerKeys.get(b))??Infinity));

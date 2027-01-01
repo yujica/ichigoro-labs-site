@@ -292,11 +292,35 @@ function objectLayers(b){
  const ranks=new Map((b.layerOrder||[]).map((id,k)=>[id,k]));
  return items.sort((a,b)=>(ranks.get(a.x.id)??Infinity)-(ranks.get(b.x.id)??Infinity))
 }
+function assignedIndex(b,item,home){
+ const key=(item.v2||item).owner;
+ if(key==='none')return -1;
+ if(!key)return home;
+ const index=b.panels.findIndex(p=>p.v2.frameKey===key);
+ return index<0?home:index
+}
+function ownerTools(item,type){
+ const b=page().board,owner=(item.v2||item).owner;
+ return '<label class="field">所属コマ<select data-owner="'+type+'"><option value="">自動（配置したコマ）</option>'+
+ b.panels.map((p,i)=>'<option value="'+i+'" '+(p.v2.frameKey===owner?'selected':'')+'>コマ '+(i+1)+' に固定</option>').join('')+
+ '<option value="none" '+(owner==='none'?'selected':'')+'>どのコマにも属さない</option></select></label>'+
+ vb('所属を変更','setOwner','data-target="'+type+'"')+'<p class="muted">位置は変わりません。配置したコマで引き続き編集できます。</p>'
+}
+function groupedPanels(pg){
+ const b=pg.board,groups=b.panels.map(p=>({...p,figures:[],v2:{...p.v2,parts:[],effects:[],bubbles:[]}}));
+ const free={figures:[],v2:{parts:[],effects:[],bubbles:[]}};
+ for(const {x,i,kind} of objectLayers(b)){
+  const to=groups[assignedIndex(b,x,i)]||free;
+  if(kind==='figure')to.figures.push(x);else to.v2[kind+'s'].push(x)
+ }
+ if(free.figures.length||free.v2.parts.length||free.v2.effects.length||free.v2.bubbles.length)groups.push(free);
+ return groups
+}
 function objectLayerControls(x,type){
  const list=objectLayers(page().board),at=list.findIndex(entry=>entry.x===x);
  if(at<0)return '';
  const last=list.length-1;
- return '<div class="stack"><span class="muted">ページの重なり順　背面から '+(at+1)+' / '+list.length+'</span><div class="actions">'+
+ return ownerTools(x,type)+'<div class="stack"><span class="muted">ページの重なり順　背面から '+(at+1)+' / '+list.length+'</span><div class="actions">'+
  [['front','最前面'],['up','前面へ'],['down','背面へ'],['back','最背面']].map(([mode,label],i)=>vb(label,'objectLayer','data-target="'+type+'" data-kind="'+mode+'" '+((i<2?at===last:!at)?'disabled':''))).join('')+'</div></div>'
 }
 function moveObjectLayer(b,x,kind){
@@ -359,13 +383,13 @@ cv.addEventListener('pointermove',e=>{if(!overlayDrag||e.pointerId!==overlayDrag
 cv.addEventListener('pointerup',e=>{if(!overlayDrag)return;e.stopImmediatePropagation();overlayDrag=null;done()},true)}
 function makeBubble(text,speaker,shape='round'){return{id:id(),text,speaker,shape,voice:'normal',x:.65,y:.24,w:.36,h:.28,size:16,vertical:true,flip:false,tail:shape==='round'}}
 function makePart(kind,characterId){return{id:id(),kind,characterId,x:.5,y:.5,scale:.8,rotation:0,flip:false}}
-function templateName(pg=page()){return '# '+pg.title+'\n場所・時間：\n\n'+pg.board.panels.map((pn,i)=>'## コマ '+(i+1)+'\n状況：'+pn.scene+'\n表情・しぐさ・目線：\n'+(pn.bubble?'セリフ：'+pn.bubble+'\n':'')+(pn.v2?.bubbles||[]).map(b=>'セリフ（'+(project().characters.find(c=>c.id===b.speaker)?.name||'ナレーション')+'）「'+b.text+'」').join('\n')+'\n小道具・音・演出：'+(pn.v2?.effects||[]).map(o=>o.text).join('、')).join('\n\n')}
+function templateName(pg=page()){return '# '+pg.title+'\n場所・時間：\n\n'+groupedPanels(pg).map((pn,i)=>'## '+(pn.scene===undefined?'所属なし':'コマ '+(i+1))+'\n状況：'+(pn.scene||'')+'\n表情・しぐさ・目線：\n'+(pn.bubble?'セリフ：'+pn.bubble+'\n':'')+(pn.v2?.bubbles||[]).map(b=>'セリフ（'+(project().characters.find(c=>c.id===b.speaker)?.name||'ナレーション')+'）「'+b.text+'」').join('\n')+'\n小道具・音・演出：'+(pn.v2?.effects||[]).map(o=>o.text).join('、')).join('\n\n')}
 const cameraOptions={'':'指定なし',high:'俯瞰',low:'あおり',dutch:'斜め視点',side:'横から',back:'背後から','over-shoulder':'肩越し'};
 function figureNote(f){
  const name=k=>project().characters.find(x=>x.id===k)?.name||'未設定';
  return [name(f.characterId)+(f.v2?.heads?'のミニキャラ（'+f.v2.heads+'頭身）':''),f.v2?.outfit&&'服装：'+f.v2.outfit,f.v2?.lookAt&&'視線：'+(f.v2.lookAt==='reader'?'読者':name(f.v2.lookAt))].filter(Boolean).join('／')
 }
-function supplement(pg=page()){const p=project();return '# 画像ネーム補助資料\n\nキャラクターID\n'+p.characters.map((c,i)=>String.fromCharCode(65+i%26)+' '+c.name+'：'+(c.v2.fields['維持する特徴']?.value||c.appearance)).join('\n')+'\n\n'+pg.board.panels.map((pn,i)=>'コマ '+(i+1)+'\n背景：'+backdrops[pn.v2?.backdrop||'auto']+'／'+(pn.v2?.border===0?'枠なし':'枠あり')+'\n人物：'+pn.figures.map(figureNote).join('、')+'\nカメラ：'+(cameraOptions[pn.v2?.camera]||'指定なし')+'\n擬音：'+(pn.v2?.effects||[]).map(x=>x.text+'（'+(effectStyles[x.style]||'太字')+'）').join('、')+'\n吹き出し：'+(pn.v2?.bubbles||[]).map(b=>(p.characters.find(c=>c.id===b.speaker)?.name||'語り')+'／'+(SHAPES[b.shape]||'楕円')+'／'+(voiceOptions[b.voice]||'通常')+(b.offscreen?'・画面外':'')+(b.overflow?'・枠外可':'')+'／位置 '+Math.round(b.x*100)+','+Math.round(b.y*100)+'／'+b.text).join('\n')+'\nパーツ：'+(pn.v2?.parts||[]).map(x=>x.kind).join('、')).join('\n\n')}
+function supplement(pg=page()){const p=project();return '# 画像ネーム補助資料\n\nキャラクターID\n'+p.characters.map((c,i)=>String.fromCharCode(65+i%26)+' '+c.name+'：'+(c.v2.fields['維持する特徴']?.value||c.appearance)).join('\n')+'\n\n'+groupedPanels(pg).map((pn,i)=>(pn.scene===undefined?'所属なし':'コマ '+(i+1))+'\n背景：'+backdrops[pn.v2?.backdrop||'auto']+'／'+(pn.v2?.border===0?'枠なし':'枠あり')+'\n人物：'+pn.figures.map(figureNote).join('、')+'\nカメラ：'+(cameraOptions[pn.v2?.camera]||'指定なし')+'\n擬音：'+(pn.v2?.effects||[]).map(x=>x.text+'（'+(effectStyles[x.style]||'太字')+'）').join('、')+'\n吹き出し：'+(pn.v2?.bubbles||[]).map(b=>(p.characters.find(c=>c.id===b.speaker)?.name||'語り')+'／'+(SHAPES[b.shape]||'楕円')+'／'+(voiceOptions[b.voice]||'通常')+(b.offscreen?'・画面外':'')+(b.overflow?'・枠外可':'')+'／位置 '+Math.round(b.x*100)+','+Math.round(b.y*100)+'／'+b.text).join('\n')+'\nパーツ：'+(pn.v2?.parts||[]).map(x=>x.kind).join('、')).join('\n\n')}
 async function makeArtZip(){const old=boardMode;boardMode='normal';const canvas=document.createElement('canvas');canvas.width=PW;canvas.height=PH;drawPaper(canvas,false);const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));boardMode=old;if(!blob){toast('画像書き出しに失敗しました');return}const files={'画像ネーム.png':new Uint8Array(await blob.arrayBuffer()),'テキストネーム.md':templateName(),'補助情報.md':supplement(),'作画指示.md':buildPrompt()+'\n\n'+supplement(),'ページデータ.json':JSON.stringify({format:'ichigoro-board-page',page:page()})};for(const c of project().characters){for(const [i,img]of c.refs.entries()){const raw=img.split(',')[1];if(raw)files['参照_'+fileName(c.name)+'_'+(i+1)+'.'+imageExt(img)]=Uint8Array.from(atob(raw),x=>x.charCodeAt(0))}}download(fileName(project().name)+'_'+fileName(page().title)+'_作画資料.zip',zipStore(files),'application/zip');toast('作画資料ZIPを保存しました')}
 function polygonTools(pn){
  const n=pn.corners?.length||4;
@@ -393,6 +417,14 @@ case'setHeads':{
  const f=figure(),n=Number(kind);
  if(!f||f.v2.locked||![0,2,3].includes(n)||n===f.v2.heads)return false;
  pushUndo();changeHeads(f,n,rectFor(panelIndex));break}
+case'setOwner':{
+ const type=e.dataset.target,x=type==='figure'?figure():found?.x;
+ if(!x||!['figure','overlay'].includes(type))return false;
+ const choice=document.querySelector('[data-owner="'+type+'"]').value;
+ const owner=choice===''||choice==='none'?choice:b.panels[Number(choice)]?.v2.frameKey;
+ if(owner===undefined)return false;
+ const v=x.v2||x;if((v.owner||'')===owner)return false;
+ pushUndo();v.owner=owner;break}
 case'objectLayer':return moveObjectLayer(b,e.dataset.target==='figure'?figure():found?.x,kind);
 case'lockFigure':{
  const f=figure();if(!f)return false;
@@ -417,7 +449,7 @@ case'deletePanel':{if(b.panels.length<2)return false;if(!await confirmDelete('�
 case'mergePanel':{if(b.panels.length<2)return false;let rs=boardRects(),i=panelIndex,j=i+1<rs.length?i+1:i-1;if(b.panels[j].v2.locked){toast('隣のコマが固定されています');return false}if(!await confirmDelete('隣のコマと統合しますか？ 取り消しできます。'))return false;pushUndo();const aa=rs[i],bb=rs[j],x=Math.min(aa[0],bb[0]),y=Math.min(aa[1],bb[1]),rr=Math.max(aa[0]+aa[2],bb[0]+bb[2]),bot=Math.max(aa[1]+aa[3],bb[1]+bb[3]);const pa=b.panels[i],pb=b.panels[j];pa.figures.push(...pb.figures);pa.scene=[pa.scene,pb.scene].filter(Boolean).join(' / ');for(const key of ['bubbles','parts','effects'])pa.v2[key].push(...pb.v2[key]);rs[i]=[x,y,rr-x,bot-y];rs.splice(j,1);b.panels.splice(j,1);setRects(rs);panelIndex=i>j?i-1:i;break}
 case'replacePanel':{const [f]=await filePick('image/jpeg,image/png,image/webp');if(!f)return false;pushUndo();pn.replacement=await resizeImage(f);break}
 case'clearPanel':pushUndo();pn.replacement='';break;
-case'redoBoard':if(!redoStack.length)return false;undoBoard.push(clone(b));pg.board=redoStack.pop();panelIndex=clamp(panelIndex,0,pg.board.panels.length-1);selectedOverlay='';break;
+case'redoBoard':if(!redoStack.length)return false;undoBoard.push(clone(b));pg.board=redoStack.pop();panelIndex=clamp(panelIndex,0,pg.board.panels.length-1);figureId=figure()?.id||'';if(!findOverlay())selectedOverlay='';break;
 case'prevPage':case'nextPage':{const all=project().chapters.flatMap(ch=>ch.pages.map(pg=>[ch.id,pg.id])),i=all.findIndex(x=>x[1]===pageId),t=all[i+(a==='prevPage'?-1:1)];if(!t){toast('これ以上ページがありません');return false}[chapterId,pageId]=t;panelIndex=0;undoBoard=[];redoStack=[];selectedOverlay='';break}
 case'setPaper':{
  const aspectId=X('paperChoice')?.value;if(!Object.hasOwn(paperTypes,aspectId))return false;
